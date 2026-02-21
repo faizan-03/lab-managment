@@ -1,0 +1,334 @@
+// ============================================================
+// Lab Management System — Prisma Schema
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Prisma 7: connection URLs live in prisma.config.ts
+// - prisma.config.ts datasource.url → DIRECT_URL (used by CLI / migrations)
+// - PrismaClient constructor datasourceUrl → DATABASE_URL (transaction pooler, runtime)
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  STUDENT
+  CLASSADMIN
+  ADMIN
+}
+
+enum TaskStatus {
+  COMPLETE
+  INCOMPLETE
+  PENDING
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum RequestType {
+  ADD
+  UPDATE
+  DELETE
+  ATTENDANCE_CORRECTION
+}
+
+enum AuditAction {
+  USER_LOGIN
+  USER_LOGOUT
+  PASSWORD_CHANGED
+  PROFILE_COMPLETED
+  OTP_VERIFIED
+  OTP_FAILED
+  TOKEN_REFRESHED
+  STUDENT_CREATED
+  STUDENT_SOFT_DELETED
+  STUDENT_RESTORED
+  CLASSADMIN_PROMOTED
+  SECTION_CREATED
+  TASK_CREATED
+  TASK_ASSIGNED
+  ATTENDANCE_MARKED
+  ATTENDANCE_CORRECTION_REQUESTED
+  ATTENDANCE_CORRECTION_APPROVED
+  ATTENDANCE_CORRECTION_REJECTED
+  TASK_EVALUATED
+  STUDENT_REQUEST_SUBMITTED
+  STUDENT_REQUEST_APPROVED
+  STUDENT_REQUEST_REJECTED
+  FILE_UPLOADED
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+model User {
+  id                   String    @id @default(cuid())
+  name                 String
+  email                String    @unique
+  password_hash        String
+  role                 Role      @default(STUDENT)
+  roll_number          String?   @unique
+  section_id           String?
+  whatsapp_number      String?
+  // Supabase Storage object path — e.g. "avatars/uuid.jpg"
+  // Never store a permanent URL — generate signed URLs server-side per request
+  profile_picture_path String?
+  must_change_password Boolean   @default(true)
+  is_verified          Boolean   @default(false)
+  // is_active = false → soft deleted, excluded from all queries via Prisma extension
+  is_active            Boolean   @default(true)
+  last_login_at        DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  // ── Relations ──────────────────────────────────────────────
+  section                    Section?                  @relation("SectionStudents", fields: [section_id], references: [id])
+  refresh_tokens             RefreshToken[]
+  audit_logs                 AuditLog[]
+  created_tasks              Task[]                    @relation("TaskCreator")
+  task_evaluations           StudentTaskEvaluation[]   @relation("StudentEvaluations")
+  given_evaluations          StudentTaskEvaluation[]   @relation("EvaluatorEvaluations")
+  marked_sessions            LabSession[]              @relation("SessionMarker")
+  attendance_records         Attendance[]
+  correction_requests        AttendanceUpdateRequest[] @relation("CorrectionRequestor")
+  correction_subjects        AttendanceUpdateRequest[] @relation("CorrectionSubject")
+  correction_reviews         AttendanceUpdateRequest[] @relation("CorrectionReviewer")
+  submitted_student_requests StudentRequest[]          @relation("StudentRequestSubmitter")
+  reviewed_student_requests  StudentRequest[]          @relation("StudentRequestReviewer")
+
+  @@index([section_id])
+  @@index([is_active])
+  @@index([role])
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  user_id    String
+  token_hash String    @unique
+  expires_at DateTime
+  created_at DateTime  @default(now())
+  // Soft-revoke: set on logout or password change (all tokens for user)
+  revoked_at DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("refresh_tokens")
+}
+
+model Section {
+  id         String   @id @default(cuid())
+  name       String
+  batch      String
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  students          User[]             @relation("SectionStudents")
+  task_assignments  TaskAssignment[]
+  lab_sessions      LabSession[]
+  student_requests  StudentRequest[]
+
+  @@map("sections")
+}
+
+model Task {
+  id               String   @id @default(cuid())
+  title            String
+  description      String
+  // Supabase Storage object path — e.g. "task-pdfs/uuid.pdf"
+  // Generate signed URLs server-side (1h expiry) with section membership check
+  pdf_storage_path String?
+  deadline         DateTime
+  guidelines       String?
+  created_by       String
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  creator     User                    @relation("TaskCreator", fields: [created_by], references: [id])
+  assignments TaskAssignment[]
+  evaluations StudentTaskEvaluation[]
+
+  @@index([created_by])
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id          String   @id @default(cuid())
+  task_id     String
+  section_id  String
+  assigned_at DateTime @default(now())
+
+  task    Task    @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  section Section @relation(fields: [section_id], references: [id], onDelete: Cascade)
+
+  @@unique([task_id, section_id])
+  @@index([task_id])
+  @@index([section_id])
+  @@map("task_assignments")
+}
+
+model StudentTaskEvaluation {
+  id           String     @id @default(cuid())
+  task_id      String
+  student_id   String
+  section_id   String
+  status       TaskStatus @default(PENDING)
+  // Private — never returned in list endpoints, only to the owning student
+  feedback     String?
+  evaluated_by String?
+  evaluated_at DateTime?
+  created_at   DateTime   @default(now())
+  updated_at   DateTime   @updatedAt
+
+  task      Task  @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  student   User  @relation("StudentEvaluations", fields: [student_id], references: [id], onDelete: Cascade)
+  evaluator User? @relation("EvaluatorEvaluations", fields: [evaluated_by], references: [id])
+
+  @@unique([task_id, student_id])
+  @@index([task_id])
+  @@index([student_id])
+  @@index([section_id])
+  @@map("student_task_evaluations")
+}
+
+model LabSession {
+  id             String   @id @default(cuid())
+  section_id     String
+  session_date   DateTime @db.Date
+  // 1 or 2 sessions per lab day
+  session_number Int
+  marked_by      String?
+  marked_at      DateTime?
+  // Locked once attendance is marked — requires approved correction request to edit
+  is_locked      Boolean  @default(false)
+  created_at     DateTime @default(now())
+
+  section             Section                  @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  marker              User?                    @relation("SessionMarker", fields: [marked_by], references: [id])
+  attendance_records  Attendance[]
+  correction_requests AttendanceUpdateRequest[]
+
+  @@unique([section_id, session_date, session_number])
+  @@index([section_id])
+  @@index([session_date])
+  @@map("lab_sessions")
+}
+
+model Attendance {
+  id             String           @id @default(cuid())
+  student_id     String
+  lab_session_id String
+  status         AttendanceStatus
+  created_at     DateTime         @default(now())
+
+  student     User       @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  lab_session LabSession @relation(fields: [lab_session_id], references: [id], onDelete: Cascade)
+
+  @@unique([student_id, lab_session_id])
+  @@index([student_id])
+  @@index([lab_session_id])
+  @@map("attendance")
+}
+
+model AttendanceUpdateRequest {
+  id               String           @id @default(cuid())
+  lab_session_id   String
+  requested_by     String
+  student_id       String
+  requested_status AttendanceStatus
+  reason           String
+  status           RequestStatus    @default(PENDING)
+  // Automatically expires 24h after creation
+  expires_at       DateTime
+  reviewed_by      String?
+  reviewed_at      DateTime?
+  created_at       DateTime         @default(now())
+
+  lab_session LabSession @relation(fields: [lab_session_id], references: [id], onDelete: Cascade)
+  requestor   User       @relation("CorrectionRequestor", fields: [requested_by], references: [id])
+  subject     User       @relation("CorrectionSubject", fields: [student_id], references: [id])
+  reviewer    User?      @relation("CorrectionReviewer", fields: [reviewed_by], references: [id])
+
+  @@index([lab_session_id])
+  @@index([requested_by])
+  @@index([student_id])
+  @@index([status])
+  @@map("attendance_update_requests")
+}
+
+model StudentRequest {
+  id           String        @id @default(cuid())
+  type         RequestType
+  section_id   String
+  requested_by String
+  // Structured JSON payload per type:
+  //   ADD:    { "name": "...", "roll_number": "..." }
+  //   UPDATE: { "student_id": "...", "changes": { ... } }
+  //   DELETE: { "student_id": "..." }
+  payload      Json
+  status       RequestStatus @default(PENDING)
+  reviewed_by  String?
+  reviewed_at  DateTime?
+  created_at   DateTime      @default(now())
+
+  section   Section @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  submitter User    @relation("StudentRequestSubmitter", fields: [requested_by], references: [id])
+  reviewer  User?   @relation("StudentRequestReviewer", fields: [reviewed_by], references: [id])
+
+  @@index([section_id])
+  @@index([requested_by])
+  @@index([status])
+  @@map("student_requests")
+}
+
+model OtpCode {
+  id         String   @id @default(cuid())
+  email      String
+  code_hash  String
+  // Max 3 attempts before permanent invalidation
+  attempts   Int      @default(0)
+  expires_at DateTime
+  used       Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  @@index([email])
+  @@map("otp_codes")
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  actor_id    String
+  action      AuditAction
+  entity_type String?
+  entity_id   String?
+  metadata    Json?
+  ip_address  String
+  created_at  DateTime    @default(now())
+
+  actor User @relation(fields: [actor_id], references: [id])
+
+  @@index([actor_id])
+  @@index([action])
+  @@index([created_at])
+  @@index([entity_type, entity_id])
+  @@map("audit_logs")
+}

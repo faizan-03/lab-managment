@@ -6,11 +6,12 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// Prisma 7: connection URLs live in prisma.config.ts
-// - prisma.config.ts datasource.url → DIRECT_URL (used by CLI / migrations)
-// - PrismaClient constructor datasourceUrl → DATABASE_URL (transaction pooler, runtime)
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
+  // Transaction Pooler (port 6543, pgBouncer) — used at runtime by PrismaClient
+  url       = env("DATABASE_URL")
+  // Direct Connection (port 5432) — used ONLY by `prisma migrate deploy` CLI
+  directUrl = env("DIRECT_URL")
 }
 
 // ============================================================

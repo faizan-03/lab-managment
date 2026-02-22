@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TableSkeleton } from "@/components/ui/skeleton";
 
 type CorrectionRequest = {
   id: string;
@@ -89,12 +90,17 @@ export default function AttendanceRequestsPage() {
           : "default";
 
   if (loading)
-    return <p className="text-[--color-muted-foreground]">Loading…</p>;
+    return (
+      <div className="max-w-3xl space-y-4">
+        <div className="h-8 w-56 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <TableSkeleton cols={3} rows={5} />
+      </div>
+    );
 
   return (
     <div className="max-w-3xl space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Attendance Requests</h1>
+        <h1 className="text-2xl font-semibold">Session Record</h1>
         <Button size="sm" onClick={() => setShowForm((v) => !v)}>
           <Plus size={14} /> New Request
         </Button>

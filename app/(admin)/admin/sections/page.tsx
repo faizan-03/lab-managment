@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Plus, Loader2, FolderOpen, ArrowRight, Trash2 } from "lucide-react";
+import { Plus, Loader2, FolderOpen, ArrowRight, Trash2, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,12 @@ export default function SectionsPage() {
   // Deletion state
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Rename state
+  const [sectionToEdit, setSectionToEdit] = useState<Section | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editBatch, setEditBatch] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
 
   function fetchSections() {
     setLoading(true);
@@ -88,6 +94,50 @@ export default function SectionsPage() {
       toast.error(error.message || "Network error");
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  function openRenameDialog(s: Section) {
+    setSectionToEdit(s);
+    setEditName(s.name);
+    setEditBatch(s.batch);
+  }
+
+  async function handleRename() {
+    if (!sectionToEdit) return;
+    const trimmedName  = editName.trim();
+    const trimmedBatch = editBatch.trim();
+    if (!trimmedName && !trimmedBatch) {
+      toast.error("Provide a name or batch");
+      return;
+    }
+    // Skip if nothing changed
+    if (trimmedName === sectionToEdit.name && trimmedBatch === sectionToEdit.batch) {
+      setSectionToEdit(null);
+      return;
+    }
+    setIsRenaming(true);
+    try {
+      const body: Record<string, string> = {};
+      if (trimmedName  !== sectionToEdit.name)  body.name  = trimmedName;
+      if (trimmedBatch !== sectionToEdit.batch) body.batch = trimmedBatch;
+
+      const res = await fetch(`/api/admin/sections/${sectionToEdit.id}`, {
+        method:  "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        throw new Error(data.error ?? "Failed to update");
+      }
+      toast.success(`Section updated successfully`);
+      setSectionToEdit(null);
+      fetchSections();
+    } catch (error: any) {
+      toast.error(error.message || "Network error");
+    } finally {
+      setIsRenaming(false);
     }
   }
 
@@ -212,6 +262,15 @@ export default function SectionsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="h-8 w-8 p-0 text-[--color-muted-foreground] hover:bg-[--color-primary]/10 hover:text-[--color-primary]"
+                          onClick={() => openRenameDialog(s)}
+                          title="Rename section"
+                        >
+                          <Pencil size={14} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           className="h-8 w-8 p-0 text-[--color-destructive] hover:bg-[--color-destructive]/10 hover:text-[--color-destructive]"
                           onClick={() => setSectionToDelete(s)}
                         >
@@ -237,6 +296,40 @@ export default function SectionsPage() {
         confirmText="Delete Section"
         isDestructive
       />
+
+      {/* Rename dialog */}
+      <AlertDialog
+        isOpen={!!sectionToEdit}
+        onClose={() => !isRenaming && setSectionToEdit(null)}
+        onConfirm={handleRename}
+        isLoading={isRenaming}
+        title="Rename Section"
+        description=""
+        confirmText="Save Changes"
+      >
+        <div className="space-y-3 mt-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-name">Section Name</Label>
+            <Input
+              id="edit-name"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              disabled={isRenaming}
+              placeholder="Section name"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-batch">Batch</Label>
+            <Input
+              id="edit-batch"
+              value={editBatch}
+              onChange={(e) => setEditBatch(e.target.value)}
+              disabled={isRenaming}
+              placeholder="Batch"
+            />
+          </div>
+        </div>
+      </AlertDialog>
     </div>
   );
 }

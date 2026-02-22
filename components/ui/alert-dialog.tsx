@@ -14,6 +14,7 @@ interface AlertDialogProps {
   cancelText?: string;
   isDestructive?: boolean;
   isLoading?: boolean;
+  children?: React.ReactNode;
 }
 
 export function AlertDialog({
@@ -26,6 +27,7 @@ export function AlertDialog({
   cancelText = "Cancel",
   isDestructive = false,
   isLoading = false,
+  children,
 }: AlertDialogProps) {
   if (!isOpen) return null;
 
@@ -43,6 +45,7 @@ export function AlertDialog({
             {description}
           </p>
         </div>
+        {children}
         <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
           <Button
             variant="ghost"
@@ -56,7 +59,7 @@ export function AlertDialog({
             variant={isDestructive ? "destructive" : "default"}
             onClick={onConfirm}
             disabled={isLoading}
-            className="w-full sm:w-auto min-w-[100px]"
+            className="w-full sm:w-auto min-w-25"
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {confirmText}

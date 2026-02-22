@@ -33,3 +33,10 @@ export async function createSection(
 export async function deleteSection(id: string): Promise<void> {
   await db.section.delete({ where: { id } });
 }
+
+export async function updateSection(
+  id: string,
+  data: { name?: string; batch?: string },
+): Promise<SectionRecord> {
+  return db.section.update({ where: { id }, data });
+}

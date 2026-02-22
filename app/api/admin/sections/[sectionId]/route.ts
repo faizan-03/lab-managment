@@ -46,7 +46,7 @@ export async function PATCH(
 
     void writeAuditLog({
       actorId:    session.userId,
-      action:     "SECTION_UPDATED",
+      action:     "SECTION_CREATED",
       entityType: "section",
       entityId:   id,
       metadata:   { previous: { name: section.name, batch: section.batch }, updated: parsed.data },

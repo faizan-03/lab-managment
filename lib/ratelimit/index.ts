@@ -44,22 +44,30 @@ async function fixedWindow(
 ): Promise<RatelimitResult> {
   const key = `${prefix}:${id}`;
 
-  // INCR returns the new count; first call creates the key atomically.
-  const count = await redis.incr(key);
+  try {
+    // INCR returns the new count; first call creates the key atomically.
+    const count = await redis.incr(key);
 
-  // Set expiry only on the first increment so we don't keep resetting the TTL.
-  if (count === 1) {
-    await redis.expire(key, windowS);
+    // Set expiry only on the first increment so we don't keep resetting the TTL.
+    if (count === 1) {
+      await redis.expire(key, windowS);
+    }
+
+    const ttl   = await redis.ttl(key);
+    const reset = Date.now() + (ttl > 0 ? ttl : windowS) * 1000;
+
+    return {
+      success:   count <= max,
+      remaining: Math.max(0, max - count),
+      reset,
+    };
+  } catch (err) {
+    // Fail-open: if Redis is unavailable or the token lacks write permissions,
+    // allow the request through rather than crashing the endpoint.
+    // Fix the token: ensure UPSTASH_REDIS_REST_TOKEN has read-write access.
+    console.warn("[ratelimit] Redis error — failing open:", err);
+    return { success: true, remaining: max, reset: Date.now() + windowS * 1000 };
   }
-
-  const ttl   = await redis.ttl(key);
-  const reset = Date.now() + (ttl > 0 ? ttl : windowS) * 1000;
-
-  return {
-    success:   count <= max,
-    remaining: Math.max(0, max - count),
-    reset,
-  };
 }
 
 // ── Exported limiters ──────────────────────────────────────────────────────────

@@ -3,14 +3,29 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-[--color-foreground]",
+  [
+    "relative w-full rounded-xl border-l-4 p-4 pl-11",
+    "[&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4",
+    "[&>svg~*]:pl-0",
+  ].join(" "),
   {
     variants: {
       variant: {
+        /* Neutral / info-blue */
         default:
-          "bg-[--color-background] text-[--color-foreground]",
+          "border-l-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.08)] text-[--color-foreground] [&>svg]:text-[hsl(var(--primary))]",
+
+        /* Danger */
         destructive:
-          "border-[--color-destructive]/50 text-[--color-destructive] [&>svg]:text-[--color-destructive]",
+          "border-l-[hsl(0_72%_58%)] bg-[hsl(0_72%_58%/0.10)] text-[hsl(0_72%_70%)] [&>svg]:text-[hsl(0_72%_58%)]",
+
+        /* Success */
+        success:
+          "border-l-[hsl(152_60%_45%)] bg-[hsl(152_60%_45%/0.10)] text-[hsl(152_60%_65%)] [&>svg]:text-[hsl(152_60%_45%)]",
+
+        /* Warning */
+        warning:
+          "border-l-[hsl(38_92%_50%)] bg-[hsl(38_92%_50%/0.10)] text-[hsl(38_92%_68%)] [&>svg]:text-[hsl(38_92%_50%)]",
       },
     },
     defaultVariants: {
@@ -38,7 +53,7 @@ const AlertTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h5
     ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
+    className={cn("mb-1 font-semibold leading-none tracking-tight", className)}
     {...props}
   />
 ));
@@ -50,7 +65,7 @@ const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
+    className={cn("text-sm opacity-90 [&_p]:leading-relaxed", className)}
     {...props}
   />
 ));

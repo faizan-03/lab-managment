@@ -7,17 +7,32 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
+        /* Indigo — primary */
         default:
-          "border-transparent bg-[--color-primary] text-[--color-primary-foreground]",
+          "border-[hsl(var(--primary)/0.4)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary)/1)] shadow-[0_0_8px_hsl(var(--primary)/0.2)]",
+
+        /* Neutral */
         secondary:
-          "border-transparent bg-[--color-secondary] text-[--color-secondary-foreground]",
+          "border-[--color-border] bg-[--color-secondary] text-[--color-secondary-foreground]",
+
+        /* Danger */
         destructive:
-          "border-transparent bg-[--color-destructive] text-[--color-destructive-foreground]",
-        outline: "text-[--color-foreground]",
+          "border-[hsl(0_72%_58%/0.4)] bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)]",
+
+        /* Outlined only */
+        outline:
+          "border-[--color-border] text-[--color-foreground] bg-transparent",
+
+        /* Success / green */
         success:
-          "border-transparent bg-green-100 text-green-800",
+          "border-[hsl(152_60%_40%/0.45)] bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)]",
+
+        /* Warning / amber */
         warning:
-          "border-transparent bg-yellow-100 text-yellow-800",
+          "border-[hsl(38_92%_50%/0.4)] bg-[hsl(38_92%_50%/0.13)] text-[hsl(38_92%_68%)]",
+
+        /* Info / sky */
+        info: "border-[hsl(200_80%_50%/0.4)] bg-[hsl(200_80%_50%/0.13)] text-[hsl(200_80%_70%)]",
       },
     },
     defaultVariants: {
@@ -27,7 +42,8 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
+  extends
+    React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {

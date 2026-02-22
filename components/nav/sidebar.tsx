@@ -5,65 +5,122 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  LayoutDashboard, ClipboardList, CalendarDays, User,
-  BarChart3, FileText, Users, Settings, LogOut,
-  BookOpen, ChevronRight,
+  LayoutDashboard,
+  ClipboardList,
+  CalendarDays,
+  User,
+  BarChart3,
+  FileText,
+  Users,
+  Settings,
+  LogOut,
+  BookOpen,
+  Cpu,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 type NavItem = {
-  href:  string;
+  href: string;
   label: string;
-  icon:  React.ReactNode;
+  icon: React.ReactNode;
   locked?: boolean;
 };
 
 interface SidebarProps {
-  role:       "STUDENT" | "CLASSADMIN" | "ADMIN";
+  role: "STUDENT" | "CLASSADMIN" | "ADMIN";
   isVerified?: boolean;
 }
 
 const studentNav: NavItem[] = [
-  { href: "/student/dashboard",   label: "Dashboard",  icon: <LayoutDashboard size={18} /> },
-  { href: "/student/tasks",       label: "Tasks",       icon: <BookOpen size={18} /> },
-  { href: "/student/attendance",  label: "Attendance",  icon: <CalendarDays size={18} /> },
-  { href: "/student/task-report", label: "Task Report", icon: <FileText size={18} /> },
-  { href: "/student/profile",     label: "Profile",     icon: <User size={18} /> },
+  {
+    href: "/student/dashboard",
+    label: "Dashboard",
+    icon: <LayoutDashboard size={16} />,
+  },
+  { href: "/student/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
+  {
+    href: "/student/attendance",
+    label: "Attendance",
+    icon: <CalendarDays size={16} />,
+  },
+  {
+    href: "/student/task-report",
+    label: "Task Report",
+    icon: <FileText size={16} />,
+  },
+  { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
 
 const classadminNav: NavItem[] = [
-  { href: "/classadmin/dashboard",            label: "Dashboard",       icon: <LayoutDashboard size={18} /> },
-  { href: "/classadmin/attendance/mark",      label: "Mark Attendance", icon: <CalendarDays size={18} /> },
-  { href: "/classadmin/attendance/requests",  label: "Attendance Req.", icon: <ClipboardList size={18} /> },
-  { href: "/classadmin/students/requests",    label: "Student Req.",    icon: <Users size={18} /> },
+  {
+    href: "/classadmin/dashboard",
+    label: "Dashboard",
+    icon: <LayoutDashboard size={16} />,
+  },
+  {
+    href: "/classadmin/attendance/mark",
+    label: "Mark Attendance",
+    icon: <CalendarDays size={16} />,
+  },
+  {
+    href: "/classadmin/attendance/requests",
+    label: "Attendance Req.",
+    icon: <ClipboardList size={16} />,
+  },
+  {
+    href: "/classadmin/students/requests",
+    label: "Student Req.",
+    icon: <Users size={16} />,
+  },
 ];
 
 const adminNav: NavItem[] = [
-  { href: "/admin/dashboard",    label: "Dashboard",  icon: <LayoutDashboard size={18} /> },
-  { href: "/admin/students",     label: "Students",   icon: <Users size={18} /> },
-  { href: "/admin/sections",     label: "Sections",   icon: <Settings size={18} /> },
-  { href: "/admin/tasks/create", label: "Tasks",      icon: <BookOpen size={18} /> },
-  { href: "/admin/requests",     label: "Requests",   icon: <ClipboardList size={18} /> },
-  { href: "/admin/audit-logs",   label: "Audit Logs", icon: <FileText size={18} /> },
-  { href: "/admin/analytics",    label: "Analytics",  icon: <BarChart3 size={18} /> },
+  {
+    href: "/admin/dashboard",
+    label: "Dashboard",
+    icon: <LayoutDashboard size={16} />,
+  },
+  { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
+  { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
+  { href: "/admin/tasks/create", label: "Tasks", icon: <BookOpen size={16} /> },
+  {
+    href: "/admin/requests",
+    label: "Requests",
+    icon: <ClipboardList size={16} />,
+  },
+  {
+    href: "/admin/audit-logs",
+    label: "Audit Logs",
+    icon: <FileText size={16} />,
+  },
+  {
+    href: "/admin/analytics",
+    label: "Analytics",
+    icon: <BarChart3 size={16} />,
+  },
 ];
 
 const navByRole: Record<SidebarProps["role"], NavItem[]> = {
-  STUDENT:    studentNav,
+  STUDENT: studentNav,
   CLASSADMIN: classadminNav,
-  ADMIN:      adminNav,
+  ADMIN: adminNav,
 };
 
 const roleLabel: Record<SidebarProps["role"], string> = {
-  STUDENT:    "Student",
+  STUDENT: "Student",
   CLASSADMIN: "Class Admin",
-  ADMIN:      "Admin",
+  ADMIN: "Admin",
+};
+
+const roleAccent: Record<SidebarProps["role"], string> = {
+  ADMIN: "from-indigo-600 to-violet-600",
+  CLASSADMIN: "from-sky-600 to-cyan-500",
+  STUDENT: "from-emerald-600 to-teal-500",
 };
 
 export function Sidebar({ role, isVerified = true }: SidebarProps) {
   const pathname = usePathname();
-  const router   = useRouter();
-  const items    = navByRole[role];
+  const router = useRouter();
+  const items = navByRole[role];
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -72,62 +129,134 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
   }
 
   return (
-    <aside className="flex h-full w-56 flex-col border-r border-[--color-border] bg-[--color-card]">
-      {/* Brand */}
-      <div className="flex items-center gap-2 border-b border-[--color-border] px-4 py-4">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[--color-primary] text-[--color-primary-foreground] text-sm font-bold">
-          LM
+    <aside
+      className="flex h-full w-60 flex-col"
+      style={{
+        background: "var(--sidebar-bg)",
+        borderRight: "1px solid var(--sidebar-border)",
+      }}
+    >
+      {/* ── Brand ────────────────────────────────────────────────────────── */}
+      <div
+        className="flex items-center gap-3 px-4 py-5"
+        style={{ borderBottom: "1px solid var(--sidebar-border)" }}
+      >
+        <div
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br text-white text-sm font-bold shadow-lg",
+            roleAccent[role],
+          )}
+        >
+          <Cpu size={18} />
         </div>
         <div>
-          <p className="text-sm font-semibold">Lab Mgmt</p>
-          <p className="text-xs text-[--color-muted-foreground]">{roleLabel[role]}</p>
+          <p
+            className="text-sm font-semibold"
+            style={{ color: "var(--sidebar-text-bright)" }}
+          >
+            Lab Management
+          </p>
+          <p
+            className="text-[11px] font-medium mt-0.5"
+            style={{ color: "var(--sidebar-text)" }}
+          >
+            {roleLabel[role]} Portal
+          </p>
         </div>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+      {/* ── Nav label ────────────────────────────────────────────────────── */}
+      <div className="px-4 pt-5 pb-1">
+        <span
+          className="text-[10px] font-semibold uppercase tracking-widest"
+          style={{ color: "var(--sidebar-text)" }}
+        >
+          Navigation
+        </span>
+      </div>
+
+      {/* ── Nav links ────────────────────────────────────────────────────── */}
+      <nav className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
         {items.map((item) => {
-          const isLocked  = role === "STUDENT" && !isVerified && item.href !== "/student/profile";
-          const isActive  = pathname === item.href || pathname.startsWith(item.href + "/");
+          const isLocked =
+            role === "STUDENT" &&
+            !isVerified &&
+            item.href !== "/student/profile";
+          const isActive =
+            pathname === item.href || pathname.startsWith(item.href + "/");
 
           return (
             <Link
               key={item.href}
               href={isLocked ? "#" : item.href}
               title={isLocked ? "Email verification required" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                isActive
-                  ? "bg-[--color-primary] text-[--color-primary-foreground]"
-                  : "text-[--color-muted-foreground] hover:bg-[--color-accent] hover:text-[--color-accent-foreground]",
-                isLocked && "opacity-50 cursor-not-allowed",
-              )}
               onClick={isLocked ? (e) => e.preventDefault() : undefined}
-            >
-              {item.icon}
-              <span className="flex-1">{item.label}</span>
-              {isLocked && (
-                <span className="text-[10px] border border-current rounded px-1 opacity-70">
-                  🔒
-                </span>
+              className={cn(
+                "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150",
+                isLocked && "opacity-40 cursor-not-allowed",
               )}
-              {isActive && !isLocked && <ChevronRight size={14} />}
+              style={
+                isActive
+                  ? {
+                      background:
+                        "linear-gradient(90deg, hsl(var(--primary)/0.25), hsl(var(--primary)/0.05))",
+                      color: "hsl(var(--primary-foreground))",
+                      boxShadow: "inset 3px 0 0 hsl(var(--primary))",
+                    }
+                  : { color: "var(--sidebar-text)" }
+              }
+              onMouseEnter={(e) => {
+                if (!isActive) {
+                  (e.currentTarget as HTMLElement).style.background =
+                    "var(--sidebar-hover-bg)";
+                  (e.currentTarget as HTMLElement).style.color =
+                    "var(--sidebar-text-bright)";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isActive) {
+                  (e.currentTarget as HTMLElement).style.background = "";
+                  (e.currentTarget as HTMLElement).style.color =
+                    "var(--sidebar-text)";
+                }
+              }}
+            >
+              <span
+                className="shrink-0 transition-colors"
+                style={{ color: isActive ? "hsl(var(--primary))" : undefined }}
+              >
+                {item.icon}
+              </span>
+              <span className="flex-1">{item.label}</span>
+              {isLocked && <span className="text-[10px]">🔒</span>}
             </Link>
           );
         })}
       </nav>
 
-      {/* Logout */}
-      <div className="border-t border-[--color-border] p-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-3 text-[--color-muted-foreground]"
+      {/* ── Footer / Logout ───────────────────────────────────────────────── */}
+      <div
+        className="p-3"
+        style={{ borderTop: "1px solid var(--sidebar-border)" }}
+      >
+        <button
           onClick={handleLogout}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 cursor-pointer"
+          style={{ color: "var(--sidebar-text)" }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.background =
+              "hsl(0 72% 58% / 0.12)";
+            (e.currentTarget as HTMLElement).style.color = "hsl(0 72% 68%)";
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.background = "";
+            (e.currentTarget as HTMLElement).style.color =
+              "var(--sidebar-text)";
+          }}
         >
           <LogOut size={16} />
-          Sign Out
-        </Button>
+          <span>Sign Out</span>
+        </button>
       </div>
     </aside>
   );

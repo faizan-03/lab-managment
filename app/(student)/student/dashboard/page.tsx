@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatSkeleton, CardSkeleton } from "@/components/ui/skeleton";
 
 type Task = {
   id: string;
@@ -59,11 +60,24 @@ export default function StudentDashboardPage() {
         : "secondary";
 
   if (loading)
-    return <p className="text-[--color-muted-foreground]">Loading…</p>;
+    return (
+      <div className="space-y-6 max-w-4xl animate-in fade-in duration-300">
+        <div className="h-8 w-36 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <StatSkeleton count={3} />
+        <CardSkeleton rows={5} />
+      </div>
+    );
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <div>
+        <h1 className="text-2xl font-bold text-[--color-foreground]">
+          Dashboard
+        </h1>
+        <p className="text-sm text-[--color-muted-foreground] mt-1">
+          Your lab overview
+        </p>
+      </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

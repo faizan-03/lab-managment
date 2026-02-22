@@ -85,7 +85,7 @@ export async function assignTaskToSections(
 
     // Auto-create evaluation rows for every active student in the section
     const students = await db.user.findMany({
-      where:  { section_id: sectionId, role: "STUDENT" },
+      where:  { section_id: sectionId, role: { in: ["STUDENT", "CLASSADMIN"] } },
       select: { id: true },
     });
 

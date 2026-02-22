@@ -65,8 +65,8 @@ const classadminNavGroups: NavGroup[] = [
         icon: <LayoutDashboard size={16} />,
       },
       {
-        href: "/classadmin/attendance/mark",
-        label: "Mark Attendance",
+        href: "/classadmin/attendance/sessions",
+        label: "Sessions",
         icon: <CalendarDays size={16} />,
       },
       {
@@ -85,22 +85,30 @@ const classadminNavGroups: NavGroup[] = [
     label: "Student View",
     items: [
       {
-        href: "/student/dashboard",
+        href: "/classadmin/student-view/dashboard",
         label: "Dashboard",
         icon: <LayoutDashboard size={16} />,
       },
-      { href: "/student/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
       {
-        href: "/student/attendance",
+        href: "/classadmin/student-view/tasks",
+        label: "Tasks",
+        icon: <BookOpen size={16} />,
+      },
+      {
+        href: "/classadmin/student-view/attendance",
         label: "Attendance",
         icon: <CalendarDays size={16} />,
       },
       {
-        href: "/student/task-report",
+        href: "/classadmin/student-view/task-report",
         label: "Task Report",
         icon: <FileText size={16} />,
       },
-      { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
+      {
+        href: "/classadmin/student-view/profile",
+        label: "Profile",
+        icon: <User size={16} />,
+      },
     ],
   },
 ];
@@ -113,7 +121,7 @@ const adminNav: NavItem[] = [
   },
   { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
   { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
-  { href: "/admin/tasks/create", label: "Tasks", icon: <BookOpen size={16} /> },
+  { href: "/admin/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
   {
     href: "/admin/requests",
     label: "Requests",

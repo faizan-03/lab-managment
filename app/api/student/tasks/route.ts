@@ -70,14 +70,15 @@ export async function GET(request: Request): Promise<Response> {
     const taskIds = assignments.map((a) => a.task_id);
     const evaluations = await db.studentTaskEvaluation.findMany({
       where:  { student_id: session.userId, task_id: { in: taskIds } },
-      select: { task_id: true, status: true },
+      select: { task_id: true, status: true, feedback: true },
     });
 
-    const evalMap = new Map(evaluations.map((e) => [e.task_id, e.status]));
+    const evalMap = new Map(evaluations.map((e) => [e.task_id, { status: e.status, feedback: e.feedback }]));
 
     const tasks = assignments.map((a) => ({
       ...a.task,
-      status: evalMap.get(a.task_id) ?? "PENDING",
+      status:   evalMap.get(a.task_id)?.status   ?? "PENDING",
+      feedback: evalMap.get(a.task_id)?.feedback ?? null,
     }));
 
     return NextResponse.json({ tasks });

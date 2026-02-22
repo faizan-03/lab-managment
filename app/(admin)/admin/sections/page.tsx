@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Plus, Loader2, FolderOpen, ArrowRight } from "lucide-react";
+import { Plus, Loader2, FolderOpen, ArrowRight, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 
 type Section = { id: string; name: string; batch: string; created_at: string };
 
@@ -19,6 +20,10 @@ export default function SectionsPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [batch, setBatch] = useState("");
+
+  // Deletion state
+  const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   function fetchSections() {
     setLoading(true);
@@ -62,6 +67,27 @@ export default function SectionsPage() {
       toast.error("Network error");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!sectionToDelete) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/admin/sections/${sectionToDelete.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        throw new Error(data.error ?? "Failed to delete");
+      }
+      toast.success(`Section "${sectionToDelete.name}" deleted`);
+      setSectionToDelete(null);
+      fetchSections();
+    } catch (error: any) {
+      toast.error(error.message || "Network error");
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -177,11 +203,21 @@ export default function SectionsPage() {
                       {s.id}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link href={`/admin/sections/${s.id}`}>
-                        <Button variant="ghost" size="sm" className="gap-1">
-                          View <ArrowRight size={13} />
+                      <div className="flex items-center justify-end gap-2">
+                        <Link href={`/admin/sections/${s.id}`}>
+                          <Button variant="ghost" size="sm" className="gap-1">
+                            View <ArrowRight size={13} />
+                          </Button>
+                        </Link>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 p-0 text-[--color-destructive] hover:bg-[--color-destructive]/10 hover:text-[--color-destructive]"
+                          onClick={() => setSectionToDelete(s)}
+                        >
+                          <Trash2 size={14} />
                         </Button>
-                      </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -190,6 +226,17 @@ export default function SectionsPage() {
           </CardContent>
         </Card>
       )}
+
+      <AlertDialog
+        isOpen={!!sectionToDelete}
+        onClose={() => setSectionToDelete(null)}
+        onConfirm={handleDelete}
+        isLoading={isDeleting}
+        title="Delete Section?"
+        description={`This will permanently delete ${sectionToDelete?.name} (${sectionToDelete?.batch}) and all its associated data (sessions, attendance, assignments). This action cannot be undone.`}
+        confirmText="Delete Section"
+        isDestructive
+      />
     </div>
   );
 }

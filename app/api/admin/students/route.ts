@@ -13,6 +13,7 @@ import { getAllUsers, getUsersBySection } from "@/lib/db/users";
 import {
   bulkCreateStudents,
   promoteToClassAdmin,
+  demoteToStudent,
   softDeleteStudent,
   restoreStudent,
 } from "@/lib/services/userService";
@@ -25,6 +26,7 @@ const bulkCreateSchema = z.object({
 });
 
 const promoteSchema = z.object({ studentId: z.string().min(1) });
+const demoteSchema  = z.object({ studentId: z.string().min(1) });
 const deleteSchema  = z.object({ studentId: z.string().min(1) });
 const restoreSchema = z.object({ studentId: z.string().min(1) });
 
@@ -72,6 +74,13 @@ export async function POST(request: Request): Promise<Response> {
       const parsed = promoteSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
       await promoteToClassAdmin({ studentId: parsed.data.studentId, promotedBy: session.userId, ipAddress: ip });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "demote") {
+      const parsed = demoteSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+      await demoteToStudent({ studentId: parsed.data.studentId, demotedBy: session.userId, ipAddress: ip });
       return NextResponse.json({ success: true });
     }
 

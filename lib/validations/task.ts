@@ -13,9 +13,7 @@ export const gradeStudentsSchema = z.object({
     .array(
       z.object({
         studentId: z.string().min(1, "studentId is required"),
-        status:    z.enum(["COMPLETE", "INCOMPLETE"]).refine(Boolean, {
-          message: 'status must be "COMPLETE" or "INCOMPLETE"',
-        }),
+        status:    z.enum(["COMPLETE", "INCOMPLETE", "PENDING"]),
         feedback: z.string().max(2000, "Feedback must be at most 2000 characters").optional(),
       }),
     )

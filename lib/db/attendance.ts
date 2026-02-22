@@ -54,16 +54,17 @@ export async function getSessionsForSection(
 
 export async function getStudentAttendance(
   studentId: string,
-): Promise<Array<{ labSession: LabSessionRecord; status: AttendanceStatus }>> {
+): Promise<Array<{ id: string; lab_session: LabSessionRecord; status: AttendanceStatus }>> {
   const records = await db.attendance.findMany({
     where:   { student_id: studentId },
     include: { lab_session: true },
     orderBy: { lab_session: { session_date: "desc" } },
   });
 
-  return (records as Array<{ lab_session: LabSessionRecord; status: AttendanceStatus }>)
+  return (records as Array<{ id: string; lab_session: LabSessionRecord; status: AttendanceStatus }>)
     .map((r) => ({
-      labSession: r.lab_session,
-      status:     r.status,
+      id:          r.id,
+      lab_session: r.lab_session,
+      status:      r.status,
     }));
 }

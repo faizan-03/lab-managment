@@ -29,3 +29,7 @@ export async function createSection(
 ): Promise<SectionRecord> {
   return db.section.create({ data });
 }
+
+export async function deleteSection(id: string): Promise<void> {
+  await db.section.delete({ where: { id } });
+}

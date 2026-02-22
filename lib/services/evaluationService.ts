@@ -38,7 +38,7 @@ export interface EvaluationRecord {
 
 export interface GradeEntry {
   studentId: string;
-  status:    "COMPLETE" | "INCOMPLETE";
+  status:    "COMPLETE" | "INCOMPLETE" | "PENDING";
   feedback?: string;
 }
 

@@ -3,10 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FileText, Loader2 } from "lucide-react";
+import {
+  FileText,
+  Loader2,
+  Calendar,
+  Clock,
+  ArrowRight,
+  ClipboardList,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardSkeleton } from "@/components/ui/skeleton";
 
 type Task = {
   id: string;
@@ -17,6 +25,39 @@ type Task = {
   created_at: string;
   status: "PENDING" | "COMPLETE" | "INCOMPLETE";
 };
+
+const STATUS_CONFIG = {
+  PENDING: {
+    variant: "warning" as const,
+    label: "Pending",
+  },
+  COMPLETE: {
+    variant: "success" as const,
+    label: "Complete",
+  },
+  INCOMPLETE: {
+    variant: "destructive" as const,
+    label: "Incomplete",
+  },
+};
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function StudentTasksPage() {
   const router = useRouter();
@@ -56,18 +97,16 @@ export default function StudentTasksPage() {
     }
   }
 
-  const statusVariant = (s: string) =>
-    s === "COMPLETE"
-      ? "success"
-      : s === "INCOMPLETE"
-        ? "destructive"
-        : "secondary";
-
   if (loading)
-    return <p className="text-[--color-muted-foreground]">Loading…</p>;
+    return (
+      <div className="max-w-3xl space-y-4 animate-in fade-in duration-300">
+        <div className="h-8 w-36 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <CardSkeleton rows={4} />
+      </div>
+    );
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-3xl space-y-5">
       <h1 className="text-2xl font-semibold">My Tasks</h1>
 
       {tasks.length === 0 ? (
@@ -75,57 +114,98 @@ export default function StudentTasksPage() {
           No tasks assigned to your section yet.
         </p>
       ) : (
-        tasks.map((t) => (
-          <Card key={t.id}>
-            <CardHeader className="pb-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1">
-                  <CardTitle className="text-base">{t.title}</CardTitle>
-                  {t.deadline && (
-                    <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-                      Due {new Date(t.deadline).toLocaleDateString()}
-                    </p>
-                  )}
+        tasks.map((t) => {
+          const cfg = STATUS_CONFIG[t.status];
+          return (
+            <Card key={t.id} className="overflow-hidden">
+              {/* Status accent bar */}
+              <div
+                className={
+                  t.status === "COMPLETE"
+                    ? "h-1 bg-[hsl(152_60%_40%/0.7)]"
+                    : t.status === "INCOMPLETE"
+                      ? "h-1 bg-[hsl(0_72%_58%/0.7)]"
+                      : "h-1 bg-[hsl(38_92%_50%/0.7)]"
+                }
+              />
+
+              <CardHeader className="pb-2 pt-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <CardTitle className="text-base leading-snug">
+                      {t.title}
+                    </CardTitle>
+
+                    {/* Timestamps row */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
+                      <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
+                        <Clock size={11} />
+                        Assigned {formatDateTime(t.created_at)}
+                      </span>
+                      {t.deadline && (
+                        <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
+                          <Calendar size={11} />
+                          Due {formatDate(t.deadline)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <Badge variant={cfg.variant} className="shrink-0 mt-0.5">
+                    {cfg.label}
+                  </Badge>
                 </div>
-                <Badge variant={statusVariant(t.status)}>{t.status}</Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {t.description && (
-                <p className="text-sm text-[--color-muted-foreground]">
-                  {t.description}
-                </p>
-              )}
-              {t.guidelines && (
-                <p className="text-sm italic text-[--color-muted-foreground]">
-                  {t.guidelines}
-                </p>
-              )}
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => openPdf(t.id)}
-                  disabled={downloading === t.id}
-                >
-                  {downloading === t.id ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <FileText size={14} />
-                  )}
-                  View PDF
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => router.push(`/student/tasks/${t.id}`)}
-                >
-                  Details
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))
+              </CardHeader>
+
+              <CardContent className="space-y-3 pb-4">
+                {t.description && (
+                  <p className="text-sm text-[--color-muted-foreground] leading-relaxed">
+                    {t.description}
+                  </p>
+                )}
+
+                {t.guidelines && (
+                  <div className="rounded-md border border-[hsl(220_16%_22%)] bg-[hsl(220_16%_11%)] p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <ClipboardList size={13} className="text-[--color-muted-foreground]" />
+                      <span className="text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide">
+                        Guidelines
+                      </span>
+                    </div>
+                    <p className="text-sm text-[--color-foreground] whitespace-pre-wrap leading-relaxed">
+                      {t.guidelines}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openPdf(t.id)}
+                    disabled={downloading === t.id}
+                  >
+                    {downloading === t.id ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <FileText size={13} />
+                    )}
+                    View PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => router.push(`/student/tasks/${t.id}`)}
+                    className="gap-1"
+                  >
+                    Details
+                    <ArrowRight size={13} />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })
       )}
     </div>
   );

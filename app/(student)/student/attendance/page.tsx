@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 
 type AttendanceRecord = {
   id: string;
@@ -15,18 +16,36 @@ type AttendanceRecord = {
   };
 };
 
+type UserProfile = {
+  name: string;
+  roll_number: string | null;
+};
+
 export default function StudentAttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/student/attendance", { signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ records?: AttendanceRecord[] }>;
+    Promise.all([
+      fetch("/api/student/attendance", { signal: controller.signal }).then(
+        async (r) => {
+          if (!r.ok) throw new Error(await r.text());
+          return r.json() as Promise<{ records?: AttendanceRecord[] }>;
+        },
+      ),
+      fetch("/api/student/profile", { signal: controller.signal }).then(
+        async (r) => {
+          if (!r.ok) return { user: null };
+          return r.json() as Promise<{ user?: UserProfile }>;
+        },
+      ),
+    ])
+      .then(([att, prof]) => {
+        setRecords(att.records ?? []);
+        if (prof.user) setProfile(prof.user);
       })
-      .then((d) => setRecords(d.records ?? []))
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         toast.error("Failed to load attendance");
@@ -34,9 +53,7 @@ export default function StudentAttendancePage() {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, []);
 
   const total = records.length;
@@ -49,13 +66,32 @@ export default function StudentAttendancePage() {
     s === "PRESENT" ? "success" : s === "LATE" ? "secondary" : "destructive";
 
   if (loading)
-    return <p className="text-[--color-muted-foreground]">Loading…</p>;
+    return (
+      <div className="max-w-3xl space-y-4 animate-in fade-in duration-300">
+        <div className="h-8 w-48 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <StatSkeleton count={4} />
+        <TableSkeleton cols={2} rows={6} />
+      </div>
+    );
 
   return (
     <div className="max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold">My Attendance</h1>
+      {/* Header with roll number */}
+      <div>
+        <h1 className="text-2xl font-semibold">My Attendance</h1>
+        {profile && (
+          <p className="text-sm text-[--color-muted-foreground] mt-0.5">
+            {profile.name}
+            {profile.roll_number && (
+              <span className="ml-2 font-medium text-[--color-foreground]">
+                · Roll No: {profile.roll_number}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
 
-      {/* Summary */}
+      {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: "Total", value: total, cls: "" },
@@ -118,7 +154,16 @@ export default function StudentAttendancePage() {
                         — Session {r.lab_session.session_number}
                       </p>
                     </div>
-                    <Badge variant={variant(r.status)}>{r.status}</Badge>
+                    <Badge
+                      variant={
+                        variant(r.status) as
+                          | "success"
+                          | "secondary"
+                          | "destructive"
+                      }
+                    >
+                      {r.status}
+                    </Badge>
                   </li>
                 ))}
             </ul>

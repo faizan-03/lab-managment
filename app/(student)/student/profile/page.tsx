@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Profile = {
   id: string;
@@ -108,7 +109,21 @@ export default function StudentProfilePage() {
   }
 
   if (loading)
-    return <p className="text-[--color-muted-foreground]">Loading…</p>;
+    return (
+      <div className="max-w-xl space-y-4 animate-in fade-in duration-300">
+        <div className="h-8 w-36 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <div className="flex flex-col items-center gap-3 py-4">
+          <Skeleton className="h-24 w-24 rounded-full" />
+          <Skeleton className="h-4 w-32" />
+        </div>
+        <div className="space-y-3">
+          {[...Array(4)].map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      </div>
+    );
+
   if (!profile)
     return <p className="text-[--color-destructive]">Profile not found.</p>;
 

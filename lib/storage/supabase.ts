@@ -21,8 +21,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 // ── Bucket names ──────────────────────────────────────────────────────────────
 
 export const BUCKETS = {
-  AVATARS:   "avatars",
-  TASK_PDFS: "task-pdfs",
+  AVATARS:   "labs",
+  TASK_PDFS: "labs",
 } as const;
 
 export type BucketName = (typeof BUCKETS)[keyof typeof BUCKETS];

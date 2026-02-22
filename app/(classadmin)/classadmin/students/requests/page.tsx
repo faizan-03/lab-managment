@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
 
-type StudentRequest = {
+type Student = {
+  id: string;
+  name: string;
+  email: string;
+  roll_number: string | null;
+  whatsapp_number: string | null;
+  is_active: boolean;
+};
+
+type RequestRecord = {
   id: string;
   type: string;
   status: string;
@@ -18,221 +27,383 @@ type StudentRequest = {
   reviewed_at: string | null;
 };
 
-type RequestType = "ADD" | "UPDATE" | "DELETE";
+type EditState = {
+  studentId: string;
+  name: string;
+  rollNumber: string;
+};
 
 export default function StudentRequestsPage() {
-  const [requests, setRequests] = useState<StudentRequest[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [reqType, setReqType] = useState<RequestType>("ADD");
-
-  // ADD fields
-  const [name, setName] = useState("");
-  const [rollNumber, setRollNumber] = useState("");
-  // UPDATE fields
-  const [studentId, setStudentId] = useState("");
-  const [updateName, setUpdateName] = useState("");
-  const [updateWhatsapp, setUpdateWhatsapp] = useState("");
-  // DELETE field
-  const [deleteStudentId, setDeleteStudentId] = useState("");
-
+  const [showAdd, setShowAdd] = useState(false);
+  const [editState, setEditState] = useState<EditState | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null); // studentId being deleted
 
-  function fetchRequests() {
+  // Add-student form fields
+  const [addName, setAddName] = useState("");
+  const [addRoll, setAddRoll] = useState("");
+  const [addEmail, setAddEmail] = useState("");
+
+  function load() {
     setLoading(true);
-    fetch("/api/classadmin/requests")
-      .then(async (r) => {
+    Promise.all([
+      fetch("/api/classadmin/students").then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ studentRequests?: StudentRequest[] }>;
+        return r.json() as Promise<{ students?: Student[] }>;
+      }),
+      fetch("/api/classadmin/requests").then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json() as Promise<{ studentRequests?: RequestRecord[] }>;
+      }),
+    ])
+      .then(([sd, rq]) => {
+        setStudents(sd.students ?? []);
+        setRequests(rq.studentRequests ?? []);
       })
-      .then((d) => setRequests(d.studentRequests ?? []))
-      .catch(() => toast.error("Failed to load requests"))
+      .catch(() => toast.error("Failed to load data"))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => {
-    fetchRequests();
+    load();
   }, []);
 
-  async function handleSubmit(e: React.FormEvent) {
+  // ── Submit helpers ────────────────────────────────────────────────────────
+
+  async function submitRequest(body: Record<string, unknown>) {
+    const res = await fetch("/api/classadmin/requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) throw new Error(data.error ?? "Failed to submit request");
+  }
+
+  async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
-
-    let payload: Record<string, unknown>;
-    if (reqType === "ADD") payload = { name, roll_number: rollNumber };
-    else if (reqType === "UPDATE") {
-      const changes: Record<string, string> = {};
-      if (updateName) changes["name"] = updateName;
-      if (updateWhatsapp) changes["whatsapp_number"] = updateWhatsapp;
-      if (Object.keys(changes).length === 0) {
-        toast.error(
-          "Provide at least one field to update (name or WhatsApp number)",
-        );
-        setSubmitting(false);
-        return;
-      }
-      payload = { student_id: studentId, changes };
-    } else {
-      payload = { student_id: deleteStudentId };
-    }
-
     try {
-      const res = await fetch("/api/classadmin/requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestCategory: "student",
-          type: reqType,
-          payload,
-        }),
+      await submitRequest({
+        requestCategory: "student",
+        type: "ADD",
+        payload: { name: addName, roll_number: addRoll, email: addEmail },
       });
-      if (res.ok) {
-        toast.success("Request submitted");
-        setShowForm(false);
-        fetchRequests();
-      } else {
-        let msg = "Failed to submit";
-        try {
-          const d = (await res.json()) as { error?: string };
-          msg = d.error ?? msg;
-        } catch {
-          try {
-            msg = await res.text();
-          } catch {
-            /* ignore */
-          }
-        }
-        toast.error(msg);
-      }
-    } catch {
-      toast.error("Network error");
+      toast.success("Add student request sent to admin for approval.");
+      setShowAdd(false);
+      setAddName("");
+      setAddRoll("");
+      setAddEmail("");
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editState) return;
+    const changes: Record<string, string> = {};
+    if (editState.name.trim()) changes["name"] = editState.name.trim();
+    if (editState.rollNumber.trim())
+      changes["roll_number"] = editState.rollNumber.trim();
+    if (Object.keys(changes).length === 0) {
+      toast.error("Enter at least one field to update.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await submitRequest({
+        requestCategory: "student",
+        type: "UPDATE",
+        payload: { student_id: editState.studentId, changes },
+      });
+      toast.success("Update request sent to admin for approval.");
+      setEditState(null);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(student: Student) {
+    if (
+      !confirm(
+        `Remove ${student.name} (${student.roll_number ?? student.email}) from section? This sends a request to admin.`,
+      )
+    )
+      return;
+    setDeleting(student.id);
+    try {
+      await submitRequest({
+        requestCategory: "student",
+        type: "DELETE",
+        payload: { student_id: student.id },
+      });
+      toast.success("Delete request sent to admin for approval.");
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setDeleting(null);
     }
   }
 
   const statusVariant = (
     s: string,
   ): "default" | "success" | "destructive" | "secondary" =>
-    s === "APPROVED" ? "success" : s === "REJECTED" ? "destructive" : "default";
+    s === "APPROVED"
+      ? "success"
+      : s === "REJECTED"
+        ? "destructive"
+        : s === "EXPIRED"
+          ? "secondary"
+          : "default";
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="max-w-3xl space-y-4">
+      <div className="max-w-4xl space-y-4">
         <div className="h-8 w-56 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
-        <TableSkeleton cols={3} rows={5} />
+        <TableSkeleton cols={4} rows={6} />
       </div>
     );
+  }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-4xl space-y-5">
+      {/* Page header */}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Update Student Data</h1>
-        <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-          <Plus size={14} /> New Request
+        <Button
+          size="sm"
+          onClick={() => {
+            setShowAdd((v) => !v);
+            setEditState(null);
+          }}
+        >
+          <Plus size={14} className="mr-1" />
+          Add New Student
         </Button>
       </div>
 
-      {showForm && (
+      {/* Add student form */}
+      {showAdd && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Submit Request</CardTitle>
+            <CardTitle className="text-base flex items-center justify-between">
+              Add New Student
+              <button
+                onClick={() => setShowAdd(false)}
+                className="text-[--color-muted-foreground] hover:text-[--color-foreground]"
+              >
+                <X size={16} />
+              </button>
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-3">
+            <form onSubmit={handleAdd} className="grid grid-cols-3 gap-3">
               <div className="space-y-1">
-                <Label>Request Type</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm"
-                  value={reqType}
-                  onChange={(e) => setReqType(e.target.value as RequestType)}
-                >
-                  <option value="ADD">Add Student</option>
-                  <option value="UPDATE">Update Student</option>
-                  <option value="DELETE">Delete Student</option>
-                </select>
+                <Label htmlFor="add-name">Full Name</Label>
+                <Input
+                  id="add-name"
+                  value={addName}
+                  onChange={(e) => setAddName(e.target.value)}
+                  required
+                />
               </div>
-
-              {reqType === "ADD" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label>Student Name</Label>
-                    <Input
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Roll Number</Label>
-                    <Input
-                      value={rollNumber}
-                      onChange={(e) => setRollNumber(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-              )}
-
-              {reqType === "UPDATE" && (
-                <div className="space-y-3">
-                  <div className="space-y-1">
-                    <Label>Student ID</Label>
-                    <Input
-                      value={studentId}
-                      onChange={(e) => setStudentId(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label>New Name (optional)</Label>
-                      <Input
-                        value={updateName}
-                        onChange={(e) => setUpdateName(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label>New WhatsApp (optional)</Label>
-                      <Input
-                        value={updateWhatsapp}
-                        onChange={(e) => setUpdateWhatsapp(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {reqType === "DELETE" && (
-                <div className="space-y-1">
-                  <Label>Student ID</Label>
-                  <Input
-                    value={deleteStudentId}
-                    onChange={(e) => setDeleteStudentId(e.target.value)}
-                    required
-                  />
-                </div>
-              )}
-
-              <Button type="submit" disabled={submitting}>
-                {submitting && <Loader2 className="animate-spin" size={14} />}
-                Submit Request
-              </Button>
+              <div className="space-y-1">
+                <Label htmlFor="add-roll">Roll Number</Label>
+                <Input
+                  id="add-roll"
+                  value={addRoll}
+                  onChange={(e) => setAddRoll(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="add-email">Email</Label>
+                <Input
+                  id="add-email"
+                  type="email"
+                  value={addEmail}
+                  onChange={(e) => setAddEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="col-span-3 flex gap-2">
+                <Button type="submit" size="sm" disabled={submitting}>
+                  {submitting && (
+                    <Loader2 size={14} className="animate-spin mr-1" />
+                  )}
+                  Send Add Request to Admin
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowAdd(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
             </form>
           </CardContent>
         </Card>
       )}
 
+      {/* Students table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">My Requests</CardTitle>
+          <CardTitle className="text-base">
+            My Section Students ({students.length})
+          </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          {requests.length === 0 ? (
+          {students.length === 0 ? (
             <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">
-              No requests yet.
+              No students in your section yet.
             </p>
           ) : (
+            <>
+              {/* Table header */}
+              <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
+                <span>Name</span>
+                <span>Roll No.</span>
+                <span>Email / WhatsApp</span>
+                <span>Actions</span>
+              </div>
+
+              <ul className="divide-y divide-[--color-border]">
+                {students.map((s) => (
+                  <li key={s.id}>
+                    {/* Normal row */}
+                    {editState?.studentId !== s.id ? (
+                      <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 items-center px-6 py-3">
+                        <span className="text-sm font-medium truncate">
+                          {s.name}
+                        </span>
+                        <span className="text-sm text-[--color-muted-foreground]">
+                          {s.roll_number ?? "—"}
+                        </span>
+                        <span className="text-sm text-[--color-muted-foreground] truncate">
+                          {s.email}
+                          {s.whatsapp_number && (
+                            <span className="ml-2 text-xs opacity-60">
+                              {s.whatsapp_number}
+                            </span>
+                          )}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setEditState({
+                                studentId: s.id,
+                                name: s.name,
+                                rollNumber: s.roll_number ?? "",
+                              })
+                            }
+                          >
+                            <Pencil size={13} className="mr-1" />
+                            Update
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={deleting === s.id}
+                            onClick={() => handleDelete(s)}
+                          >
+                            {deleting === s.id ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={13} />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      /* Inline edit row */
+                      <form
+                        onSubmit={handleUpdate}
+                        className="px-6 py-3 space-y-2 bg-[hsl(220_16%_14%/0.8)]"
+                      >
+                        <p className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wider">
+                          Editing: {s.name}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <Label>New Name</Label>
+                            <Input
+                              placeholder={s.name}
+                              value={editState.name}
+                              onChange={(e) =>
+                                setEditState({
+                                  ...editState,
+                                  name: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>New Roll Number</Label>
+                            <Input
+                              placeholder={s.roll_number ?? "e.g. 2023-CS-01"}
+                              value={editState.rollNumber}
+                              onChange={(e) =>
+                                setEditState({
+                                  ...editState,
+                                  rollNumber: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="flex gap-2 pt-1">
+                          <Button type="submit" size="sm" disabled={submitting}>
+                            {submitting ? (
+                              <Loader2
+                                size={13}
+                                className="animate-spin mr-1"
+                              />
+                            ) : (
+                              <Check size={13} className="mr-1" />
+                            )}
+                            Send Update Request
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditState(null)}
+                          >
+                            <X size={13} className="mr-1" /> Cancel
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* My pending requests history */}
+      {requests.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">My Submitted Requests</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
             <ul className="divide-y divide-[--color-border]">
               {requests.map((r) => (
                 <li
@@ -240,18 +411,20 @@ export default function StudentRequestsPage() {
                   className="flex items-center justify-between px-6 py-3"
                 >
                   <div>
-                    <p className="text-sm font-medium">{r.type}</p>
+                    <p className="text-sm font-medium">{r.type} Student</p>
                     <p className="text-xs text-[--color-muted-foreground]">
                       {new Date(r.created_at).toLocaleString()}
+                      {r.reviewed_at &&
+                        ` · Reviewed: ${new Date(r.reviewed_at).toLocaleString()}`}
                     </p>
                   </div>
                   <Badge variant={statusVariant(r.status)}>{r.status}</Badge>
                 </li>
               ))}
             </ul>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

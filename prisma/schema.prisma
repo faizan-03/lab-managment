@@ -74,6 +74,8 @@ enum AuditAction {
   STUDENT_REQUEST_APPROVED
   STUDENT_REQUEST_REJECTED
   FILE_UPLOADED
+  SESSION_DELETED
+  SECTION_DELETED
 }
 
 // ============================================================
@@ -143,10 +145,10 @@ model Section {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  students          User[]             @relation("SectionStudents")
-  task_assignments  TaskAssignment[]
-  lab_sessions      LabSession[]
-  student_requests  StudentRequest[]
+  students         User[]           @relation("SectionStudents")
+  task_assignments TaskAssignment[]
+  lab_sessions     LabSession[]
+  student_requests StudentRequest[]
 
   @@map("sections")
 }
@@ -212,19 +214,19 @@ model StudentTaskEvaluation {
 }
 
 model LabSession {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   section_id     String
-  session_date   DateTime @db.Date
+  session_date   DateTime  @db.Date
   // 1 or 2 sessions per lab day
   session_number Int
   marked_by      String?
   marked_at      DateTime?
   // Locked once attendance is marked — requires approved correction request to edit
-  is_locked      Boolean  @default(false)
-  created_at     DateTime @default(now())
+  is_locked      Boolean   @default(false)
+  created_at     DateTime  @default(now())
 
-  section             Section                  @relation(fields: [section_id], references: [id], onDelete: Cascade)
-  marker              User?                    @relation("SessionMarker", fields: [marked_by], references: [id])
+  section             Section                   @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  marker              User?                     @relation("SessionMarker", fields: [marked_by], references: [id])
   attendance_records  Attendance[]
   correction_requests AttendanceUpdateRequest[]
 

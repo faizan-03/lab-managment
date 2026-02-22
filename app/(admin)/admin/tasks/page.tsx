@@ -1,0 +1,686 @@
+"use client";
+
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { toast } from "sonner";
+import {
+  Loader2,
+  CheckSquare,
+  Square,
+  Calendar,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Users,
+  ClipboardCheck,
+  Trash2,
+  History,
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select-dark";
+import { CardSkeleton } from "@/components/ui/skeleton";
+import { AlertDialog } from "@/components/ui/alert-dialog";
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+type Section = { id: string; name: string; batch: string };
+
+type OngoingSection = {
+  sectionId:  string;
+  name:       string;
+  batch:      string;
+  total:      number;
+  complete:   number;
+  incomplete: number;
+  pending:    number;
+};
+
+type TaskRecord = {
+  id:         string;
+  title:      string;
+  deadline:   string;
+  created_at: string;
+  sections:   OngoingSection[];
+};
+
+type EvalStatus = "COMPLETE" | "INCOMPLETE" | "PENDING";
+
+type EvalRow = {
+  evalId:         string;
+  studentId:      string;
+  name:           string;
+  rollNumber:     string | null;
+  status:         EvalStatus;
+  originalStatus: EvalStatus;
+  feedback:       string;
+  saving:         boolean;
+  justSaved:      boolean;
+};
+
+type TabKey = "create" | "ongoing" | "previous";
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmtDateTime(iso: string) {
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric", month: "short", year: "numeric",
+  });
+}
+
+function statusKey(s: EvalStatus): "complete" | "incomplete" | "pending" {
+  return s === "COMPLETE" ? "complete" : s === "INCOMPLETE" ? "incomplete" : "pending";
+}
+
+// ── Page ──────────────────────────────────────────────────────────────────────
+
+export default function AdminTasksPage() {
+  const [tab, setTab] = useState<TabKey>("create");
+
+  // ── Create-form state ──────────────────────────────────────────────────────
+  const [title,       setTitle]       = useState("");
+  const [description, setDescription] = useState("");
+  const [deadline,    setDeadline]    = useState("");
+  const [guidelines,  setGuidelines]  = useState("");
+  const [pdfFile,     setPdfFile]     = useState<File | null>(null);
+  const [sections,    setSections]    = useState<Section[]>([]);
+  const [selected,    setSelected]    = useState<string[]>([]);
+  const [submitting,  setSubmitting]  = useState(false);
+  const [fetchingSections, setFetchingSections] = useState(true);
+
+  // ── Task list state (shared between ongoing + previous tabs) ───────────────
+  const [allTasks,     setAllTasks]     = useState<TaskRecord[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+
+  // ── Eval panel state ───────────────────────────────────────────────────────
+  const [openKey,      setOpenKey]      = useState<string | null>(null);
+  const [panelEvals,   setPanelEvals]   = useState<EvalRow[]>([]);
+  const [panelLoading, setPanelLoading] = useState(false);
+
+  // ── Delete task state ──────────────────────────────────────────────────────
+  const [deleteTask, setDeleteTask] = useState<{ id: string; title: string } | null>(null);
+  const [deleting,   setDeleting]   = useState(false);
+
+  // ── Derived: split tasks by deadline ──────────────────────────────────────
+  const now = useMemo(() => new Date(), []);
+  const activeTasks   = useMemo(() => allTasks.filter((t) => new Date(t.deadline) >= now), [allTasks, now]);
+  const previousTasks = useMemo(() => allTasks.filter((t) => new Date(t.deadline) <  now), [allTasks, now]);
+
+  // ── Load sections once ─────────────────────────────────────────────────────
+  useEffect(() => {
+    fetch("/api/admin/sections")
+      .then((r) => r.json() as Promise<{ sections?: Section[] }>)
+      .then((d) => setSections(d.sections ?? []))
+      .catch(() => toast.error("Failed to load sections"))
+      .finally(() => setFetchingSections(false));
+  }, []);
+
+  // ── Load all tasks (ongoing + previous share one fetch) ────────────────────
+  const loadTasks = useCallback(() => {
+    setLoadingTasks(true);
+    fetch("/api/admin/tasks/ongoing")
+      .then((r) => r.json() as Promise<{ tasks?: TaskRecord[] }>)
+      .then((d) => setAllTasks(d.tasks ?? []))
+      .catch(() => toast.error("Failed to load tasks"))
+      .finally(() => setLoadingTasks(false));
+  }, []);
+
+  useEffect(() => {
+    if (tab === "ongoing" || tab === "previous") loadTasks();
+  }, [tab, loadTasks]);
+
+  // ── Eval row helpers ───────────────────────────────────────────────────────
+  function updateRow(evalId: string, patch: Partial<EvalRow>) {
+    setPanelEvals((prev) =>
+      prev.map((r) => (r.evalId === evalId ? { ...r, ...patch } : r)),
+    );
+  }
+
+  // ── Open / close section eval panel ───────────────────────────────────────
+  async function handleOpenSection(taskId: string, sectionId: string) {
+    const key = `${taskId}:${sectionId}`;
+    if (openKey === key) { setOpenKey(null); return; }
+
+    setOpenKey(key);
+    setPanelLoading(true);
+    setPanelEvals([]);
+
+    try {
+      const res  = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`);
+      const data = (await res.json()) as {
+        evaluations?: {
+          id: string; status: EvalStatus; feedback: string | null;
+          student: { id: string; name: string; rollNumber: string | null };
+        }[];
+      };
+
+      if (!res.ok) { toast.error("Failed to load evaluations"); return; }
+
+      setPanelEvals(
+        (data.evaluations ?? []).map((e) => ({
+          evalId:         e.id,
+          studentId:      e.student.id,
+          name:           e.student.name,
+          rollNumber:     e.student.rollNumber,
+          status:         e.status,
+          originalStatus: e.status,
+          feedback:       e.feedback ?? "",
+          saving:         false,
+          justSaved:      false,
+        })),
+      );
+    } catch {
+      toast.error("Failed to load evaluations");
+    } finally {
+      setPanelLoading(false);
+    }
+  }
+
+  // ── Save a single student's evaluation ────────────────────────────────────
+  async function saveEval(taskId: string, sectionId: string, row: EvalRow) {
+    updateRow(row.evalId, { saving: true });
+    try {
+      const res = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`, {
+        method:  "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          evaluations: [{
+            studentId: row.studentId,
+            status:    row.status,
+            feedback:  row.feedback || undefined,
+          }],
+        }),
+      });
+
+      if (!res.ok) {
+        const d = (await res.json()) as { error?: string };
+        toast.error(d.error ?? "Failed to save");
+        return;
+      }
+
+      // Update summary counts locally
+      setAllTasks((prev) =>
+        prev.map((task) => {
+          if (task.id !== taskId) return task;
+          return {
+            ...task,
+            sections: task.sections.map((s) => {
+              if (s.sectionId !== sectionId) return s;
+              if (row.originalStatus === row.status) return s;
+              const updated = { ...s };
+              updated[statusKey(row.originalStatus)] = Math.max(0, s[statusKey(row.originalStatus)] - 1);
+              updated[statusKey(row.status)]        += 1;
+              return updated;
+            }),
+          };
+        }),
+      );
+
+      updateRow(row.evalId, { justSaved: true, originalStatus: row.status });
+      setTimeout(() => updateRow(row.evalId, { justSaved: false }), 2500);
+    } catch {
+      toast.error("Network error");
+    } finally {
+      updateRow(row.evalId, { saving: false });
+    }
+  }
+
+  // ── Delete task ────────────────────────────────────────────────────────────
+  async function handleDeleteTask() {
+    if (!deleteTask) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/admin/tasks/${deleteTask.id}`, { method: "DELETE" });
+      if (res.ok) {
+        toast.success(`"${deleteTask.title}" deleted`);
+        // Close panel if it was open for this task
+        if (openKey?.startsWith(deleteTask.id + ":")) setOpenKey(null);
+        setAllTasks((prev) => prev.filter((t) => t.id !== deleteTask.id));
+        setDeleteTask(null);
+      } else {
+        const d = (await res.json()) as { error?: string };
+        toast.error(d.error ?? "Failed to delete task");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // ── Create task ────────────────────────────────────────────────────────────
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append("title",       title);
+      fd.append("description", description);
+      fd.append("deadline",    new Date(deadline).toISOString());
+      if (guidelines) fd.append("guidelines", guidelines);
+      if (pdfFile)    fd.append("pdf", pdfFile);
+      selected.forEach((id) => fd.append("sectionIds", id));
+
+      const res  = await fetch("/api/admin/tasks", { method: "POST", body: fd });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) { toast.error(data.error ?? "Failed to create task"); return; }
+
+      toast.success("Task created and assigned");
+      setTitle(""); setDescription(""); setDeadline("");
+      setGuidelines(""); setPdfFile(null); setSelected([]);
+      setOpenKey(null);
+      setTab("ongoing");
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ── Shared task card renderer ──────────────────────────────────────────────
+  function renderTaskCard(task: TaskRecord, isPast: boolean) {
+    return (
+      <Card key={task.id} className="overflow-hidden">
+        {/* Accent bar */}
+        <div className={isPast
+          ? "h-1 bg-[hsl(38_92%_50%/0.55)]"
+          : "h-1 bg-[hsl(var(--primary)/0.65)]"}
+        />
+
+        <CardHeader className="pb-2 pt-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              <CardTitle className="text-base leading-snug">{task.title}</CardTitle>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
+                <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
+                  <Clock size={11} />
+                  Created {fmtDateTime(task.created_at)}
+                </span>
+                <span className={[
+                  "flex items-center gap-1 text-xs",
+                  isPast ? "text-[hsl(38_92%_68%)]" : "text-[--color-muted-foreground]",
+                ].join(" ")}>
+                  <Calendar size={11} />
+                  {isPast ? "Expired" : "Due"} {fmtDate(task.deadline)}
+                </span>
+              </div>
+            </div>
+
+            {/* Right side: badge + delete */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Badge variant={isPast ? "warning" : "info"}>
+                {isPast ? "Expired" : "Active"}
+              </Badge>
+              <Button
+                size="xs"
+                variant="destructive"
+                onClick={() => setDeleteTask({ id: task.id, title: task.title })}
+                title="Delete task"
+              >
+                <Trash2 size={12} />
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="pb-4 space-y-3">
+          <p className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
+            Assigned Sections — click to manage evaluations
+          </p>
+
+          {/* Section chips */}
+          <div className="flex flex-wrap gap-2">
+            {task.sections.map((sec) => {
+              const key    = `${task.id}:${sec.sectionId}`;
+              const isOpen = openKey === key;
+              return (
+                <button
+                  key={sec.sectionId}
+                  onClick={() => handleOpenSection(task.id, sec.sectionId)}
+                  className={[
+                    "flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-all",
+                    isOpen
+                      ? "border-[hsl(var(--primary)/0.55)] bg-[hsl(var(--primary)/0.09)]"
+                      : "border-[--color-border] bg-[hsl(220_16%_11%)] hover:border-[hsl(var(--primary)/0.4)] hover:bg-[hsl(var(--primary)/0.05)]",
+                  ].join(" ")}
+                >
+                  <Users size={14} className="text-[--color-muted-foreground] shrink-0" />
+                  <div className="leading-none">
+                    <p className="font-medium">{sec.name}</p>
+                    <p className="text-[10px] text-[--color-muted-foreground] mt-0.5">{sec.batch}</p>
+                  </div>
+                  <div className="flex gap-1 ml-1">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)] font-medium">
+                      {sec.complete}✓
+                    </span>
+                    {sec.incomplete > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)] font-medium">
+                        {sec.incomplete}✗
+                      </span>
+                    )}
+                    {sec.pending > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(38_92%_50%/0.13)] text-[hsl(38_92%_68%)] font-medium">
+                        {sec.pending}⏳
+                      </span>
+                    )}
+                  </div>
+                  {isOpen
+                    ? <ChevronUp   size={14} className="text-[--color-muted-foreground] shrink-0" />
+                    : <ChevronDown size={14} className="text-[--color-muted-foreground] shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Evaluation panel */}
+          {task.sections.some((sec) => openKey === `${task.id}:${sec.sectionId}`) && (
+            <div className="mt-1 rounded-lg border border-[--color-border] overflow-hidden">
+              {panelLoading ? (
+                <div className="flex items-center gap-2 p-4 text-sm text-[--color-muted-foreground]">
+                  <Loader2 size={14} className="animate-spin" />
+                  Loading students…
+                </div>
+              ) : panelEvals.length === 0 ? (
+                <p className="p-4 text-sm text-[--color-muted-foreground]">
+                  No students found in this section for this task.
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
+                    <ClipboardCheck size={14} className="text-[--color-muted-foreground]" />
+                    <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
+                      Student Evaluations — {panelEvals.length} students
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
+                          {["Student", "Roll No.", "Status", "Feedback", ""].map((h, i) => (
+                            <th
+                              key={i}
+                              className={[
+                                "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide",
+                                i === 0 ? "text-left" : i === 4 ? "w-24" : "text-left",
+                                i === 1 ? "w-20" : i === 2 ? "w-40" : "",
+                              ].join(" ")}
+                            >
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[--color-border]">
+                        {panelEvals.map((row) => {
+                          const [tId, sId] = (openKey ?? ":").split(":");
+                          return (
+                            <tr key={row.evalId} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
+                              <td className="px-4 py-3 font-medium whitespace-nowrap">{row.name}</td>
+                              <td className="px-4 py-3 text-[--color-muted-foreground] text-xs whitespace-nowrap">
+                                {row.rollNumber ?? "—"}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Select
+                                  value={row.status}
+                                  onChange={(e) => updateRow(row.evalId, { status: e.target.value as EvalStatus })}
+                                >
+                                  <option value="PENDING">Pending</option>
+                                  <option value="COMPLETE">Complete</option>
+                                  <option value="INCOMPLETE">Incomplete</option>
+                                </Select>
+                              </td>
+                              <td className="px-4 py-3">
+                                <input
+                                  className="w-full rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-2.5 py-1.5 text-sm text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
+                                  value={row.feedback}
+                                  onChange={(e) => updateRow(row.evalId, { feedback: e.target.value })}
+                                  placeholder="Add feedback…"
+                                  maxLength={2000}
+                                />
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant={row.justSaved ? "success" : "outline"}
+                                  onClick={() => saveEval(tId, sId, row)}
+                                  disabled={row.saving}
+                                  className="min-w-[64px]"
+                                >
+                                  {row.saving ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : row.justSaved ? (
+                                    <><Check size={12} /> Saved</>
+                                  ) : (
+                                    "Save"
+                                  )}
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // ── Shared task list renderer ──────────────────────────────────────────────
+  function renderTaskList(tasks: TaskRecord[], isPast: boolean, emptyMsg: string) {
+    if (loadingTasks)
+      return (
+        <div className="space-y-4 animate-in fade-in duration-300">
+          <div className="h-5 w-44 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
+          <CardSkeleton rows={3} />
+        </div>
+      );
+
+    if (tasks.length === 0)
+      return <p className="text-sm text-[--color-muted-foreground]">{emptyMsg}</p>;
+
+    return (
+      <div className="space-y-4">
+        {tasks.map((task) => renderTaskCard(task, isPast))}
+      </div>
+    );
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  return (
+    <div className="max-w-4xl pb-10">
+
+      {/* Delete task confirmation */}
+      <AlertDialog
+        isOpen={!!deleteTask}
+        onClose={() => !deleting && setDeleteTask(null)}
+        onConfirm={handleDeleteTask}
+        isLoading={deleting}
+        isDestructive
+        title="Delete Task"
+        description={`Delete "${deleteTask?.title}"? This will permanently remove the task and all student evaluations. This cannot be undone.`}
+        confirmText="Delete Task"
+      />
+
+      <h1 className="text-2xl font-semibold mb-5">Tasks</h1>
+
+      {/* Tab strip */}
+      <div className="flex gap-0 mb-6 border-b border-[--color-border]">
+        {([
+          { key: "create",   label: "Create Task",    count: null as number | null, icon: null as React.ReactNode },
+          { key: "ongoing",  label: "Ongoing Tasks",  count: loadingTasks ? null : activeTasks.length,   icon: null as React.ReactNode },
+          { key: "previous", label: "Previous Tasks", count: loadingTasks ? null : previousTasks.length, icon: <History size={13} /> as React.ReactNode },
+        ] as const).map(({ key, label, count, icon }) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={[
+              "flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px",
+              tab === key
+                ? "border-[hsl(var(--primary))] text-[hsl(var(--primary))]"
+                : "border-transparent text-[--color-muted-foreground] hover:text-[--color-foreground]",
+            ].join(" ")}
+          >
+            {icon}
+            {label}
+            {count !== undefined && count !== null && count > 0 && (
+              <span className={[
+                "ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold",
+                tab === key
+                  ? "bg-[hsl(var(--primary)/0.2)] text-[hsl(var(--primary))]"
+                  : "bg-[--color-secondary] text-[--color-secondary-foreground]",
+              ].join(" ")}>
+                {count}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Create Task ───────────────────────────────────────────────────────── */}
+      {tab === "create" && (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle className="text-base">Task Details</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="title">Title</Label>
+                <Input
+                  id="title" value={title} maxLength={200} required
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Enter task title"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="description">Description</Label>
+                <textarea
+                  id="description"
+                  className="flex min-h-[100px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm placeholder:text-[--color-muted-foreground] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  value={description} maxLength={5000} required
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe the task..."
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="deadline">Deadline</Label>
+                  <Input
+                    id="deadline" type="datetime-local"
+                    value={deadline} required
+                    onChange={(e) => setDeadline(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="pdf">PDF (optional, max 20 MB)</Label>
+                  <Input
+                    id="pdf" type="file" accept="application/pdf"
+                    onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="guidelines">Guidelines (optional)</Label>
+                <textarea
+                  id="guidelines"
+                  className="flex min-h-[80px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm placeholder:text-[--color-muted-foreground] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  value={guidelines} maxLength={5000}
+                  onChange={(e) => setGuidelines(e.target.value)}
+                  placeholder="Include any specific instructions..."
+                />
+              </div>
+
+              <div className="space-y-3">
+                <Label>Assign to Sections</Label>
+                {fetchingSections ? (
+                  <div className="flex items-center text-sm text-[--color-muted-foreground]">
+                    <Loader2 size={14} className="animate-spin mr-2" />
+                    Loading sections…
+                  </div>
+                ) : sections.length === 0 ? (
+                  <p className="text-sm text-[--color-destructive]">
+                    No sections found. Create sections first.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border border-[--color-border] rounded-md bg-[--color-muted]/10">
+                    {sections.map((s) => (
+                      <button
+                        key={s.id} type="button"
+                        onClick={() =>
+                          setSelected((prev) =>
+                            prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id],
+                          )
+                        }
+                        className="flex items-center gap-2 p-2 rounded-md hover:bg-[--color-muted]/20 text-left transition-colors"
+                      >
+                        {selected.includes(s.id)
+                          ? <CheckSquare size={16} className="text-[--color-primary]" />
+                          : <Square size={16} className="text-[--color-muted-foreground]" />}
+                        <span className="text-sm font-medium">
+                          {s.name}{" "}
+                          <span className="text-[10px] text-[--color-muted-foreground]">({s.batch})</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[10px] text-[--color-muted-foreground]">
+                  {selected.length} section(s) selected. Evaluations will be created for all students in these sections.
+                </p>
+              </div>
+
+              <Button type="submit" className="w-full" disabled={submitting || fetchingSections}>
+                {submitting && <Loader2 className="animate-spin" size={16} />}
+                {submitting ? "Creating & Assigning…" : "Create & Deploy Task"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Ongoing Tasks ─────────────────────────────────────────────────────── */}
+      {tab === "ongoing" && renderTaskList(
+        activeTasks,
+        false,
+        "No active tasks. All assigned tasks have passed their deadline — check \"Previous Tasks\".",
+      )}
+
+      {/* ── Previous Tasks ────────────────────────────────────────────────────── */}
+      {tab === "previous" && (
+        <div className="space-y-4">
+          {/* Info banner */}
+          {!loadingTasks && previousTasks.length > 0 && (
+            <div className="flex items-center gap-2 rounded-lg border border-[hsl(38_92%_50%/0.3)] bg-[hsl(38_92%_50%/0.07)] px-4 py-2.5 text-sm text-[hsl(38_92%_68%)]">
+              <History size={14} className="shrink-0" />
+              Showing {previousTasks.length} expired task{previousTasks.length !== 1 ? "s" : ""}.
+              You can still change student statuses and add feedback.
+            </div>
+          )}
+          {renderTaskList(
+            previousTasks,
+            true,
+            "No previous tasks yet. Tasks will appear here once their deadline passes.",
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

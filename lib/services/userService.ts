@@ -140,9 +140,9 @@ export async function softDeleteStudent(
     select: { id: true, role: true, is_active: true },
   });
 
-  if (!user)             throw new Error("Student not found");
-  if (user.role !== "STUDENT") throw new Error("Only students can be soft-deleted this way");
-  if (!user.is_active)   throw new Error("Student is already inactive");
+  if (!user)                  throw new Error("User not found");
+  if (user.role === "ADMIN")  throw new Error("Admin accounts cannot be deactivated this way");
+  if (!user.is_active)        throw new Error("User is already inactive");
 
   const now = new Date();
 
@@ -200,6 +200,41 @@ export async function restoreStudent(
     entityType: "user",
     entityId:   params.studentId,
     metadata:   { restoredBy: params.restoredBy },
+    ipAddress:  params.ipAddress,
+  });
+}
+
+// ── Demote ClassAdmin back to Student ─────────────────────────────────────────
+
+export interface DemoteToStudentParams {
+  studentId:  string;
+  demotedBy:  string;
+  ipAddress:  string;
+}
+
+export async function demoteToStudent(
+  params: DemoteToStudentParams,
+): Promise<void> {
+  const result = await db.user.updateMany({
+    where: { id: params.studentId, role: "CLASSADMIN", is_active: true },
+    data:  { role: "STUDENT" },
+  });
+
+  if (result.count === 0) {
+    const user = await db.user.findUnique({
+      where:  { id: params.studentId, is_active: true },
+      select: { role: true },
+    });
+    if (!user) throw new Error("User not found");
+    throw new Error("Only class admins can be demoted to student");
+  }
+
+  void writeAuditLog({
+    actorId:    params.demotedBy,
+    action:     "CLASSADMIN_PROMOTED",
+    entityType: "user",
+    entityId:   params.studentId,
+    metadata:   { demoted: true, demotedBy: params.demotedBy },
     ipAddress:  params.ipAddress,
   });
 }

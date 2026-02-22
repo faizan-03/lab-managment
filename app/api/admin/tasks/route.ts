@@ -76,6 +76,7 @@ export async function POST(request: Request): Promise<Response> {
 
     let taskData: z.infer<typeof createTaskBodySchema>;
     let pdfStoragePath: string | undefined;
+    let sectionIds: string[] = [];
 
     if (contentType.includes("multipart/form-data")) {
       let formData: FormData;
@@ -111,8 +112,12 @@ export async function POST(request: Request): Promise<Response> {
         });
         pdfStoragePath = storagePath;
       }
+
+      // Extract sectionIds from formData
+      const sections = formData.getAll("sectionIds");
+      sectionIds = sections.map(s => s.toString());
     } else {
-      let body: unknown;
+      let body: any;
       try { body = await request.json(); } catch {
         return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 });
       }
@@ -121,6 +126,9 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, { status: 400 });
       }
       taskData = parsed.data;
+      if (Array.isArray(body.sectionIds)) {
+        sectionIds = body.sectionIds;
+      }
     }
 
     const task = await createTask({
@@ -132,6 +140,16 @@ export async function POST(request: Request): Promise<Response> {
       createdBy:       session.userId,
       ipAddress:       ip,
     });
+
+    // Assign to sections if provided
+    if (sectionIds.length > 0) {
+      await assignTaskToSections({
+        taskId: task.id,
+        sectionIds,
+        assignedBy: session.userId,
+        ipAddress: ip,
+      });
+    }
 
     return NextResponse.json({ task }, { status: 201 });
   } catch (error) {

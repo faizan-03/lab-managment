@@ -1,6 +1,7 @@
 /**
  * GET /api/admin/audit-logs
- * Returns the 100 most recent audit log entries (Admin only).
+ * Returns the 200 most recent audit log entries (Admin only),
+ * with actor name, roll_number, and section_id joined in.
  */
 
 import { NextResponse } from "next/server";
@@ -13,16 +14,26 @@ export async function GET(_request: Request): Promise<Response> {
 
     const logs = await db.auditLog.findMany({
       orderBy: { created_at: "desc" },
-      take:    100,
+      take:    200,
       select: {
         id:          true,
         action:      true,
-        actor_id:    true,
         entity_type: true,
         entity_id:   true,
         ip_address:  true,
-        created_at:  true,
         metadata:    true,
+        created_at:  true,
+        actor: {
+          select: {
+            id:          true,
+            name:        true,
+            roll_number: true,
+            role:        true,
+            section:     {
+              select: { name: true },
+            },
+          },
+        },
       },
     });
 

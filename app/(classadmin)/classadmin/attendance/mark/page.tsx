@@ -15,7 +15,7 @@ type AttendanceEntry = {
 
 export default function MarkAttendancePage() {
   const [sessionDate, setSessionDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    new Date().toLocaleDateString("en-CA"), // YYYY-MM-DD in local time
   );
   const [sessionNumber, setSessionNumber] = useState<1 | 2>(1);
   const [entries, setEntries] = useState<AttendanceEntry[]>([

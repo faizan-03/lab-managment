@@ -63,6 +63,13 @@ export default function StudentRequestsPage() {
       const changes: Record<string, string> = {};
       if (updateName) changes["name"] = updateName;
       if (updateWhatsapp) changes["whatsapp_number"] = updateWhatsapp;
+      if (Object.keys(changes).length === 0) {
+        toast.error(
+          "Provide at least one field to update (name or WhatsApp number)",
+        );
+        setSubmitting(false);
+        return;
+      }
       payload = { student_id: studentId, changes };
     } else {
       payload = { student_id: deleteStudentId };
@@ -78,14 +85,24 @@ export default function StudentRequestsPage() {
           payload,
         }),
       });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        toast.error(data.error ?? "Failed to submit");
-        return;
+      if (res.ok) {
+        toast.success("Request submitted");
+        setShowForm(false);
+        fetchRequests();
+      } else {
+        let msg = "Failed to submit";
+        try {
+          const d = (await res.json()) as { error?: string };
+          msg = d.error ?? msg;
+        } catch {
+          try {
+            msg = await res.text();
+          } catch {
+            /* ignore */
+          }
+        }
+        toast.error(msg);
       }
-      toast.success("Request submitted");
-      setShowForm(false);
-      fetchRequests();
     } catch {
       toast.error("Network error");
     } finally {

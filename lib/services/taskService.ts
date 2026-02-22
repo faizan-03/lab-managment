@@ -71,25 +71,6 @@ export async function assignTaskToSections(
       await db.taskAssignment.create({
         data: { task_id: params.taskId, section_id: sectionId },
       });
-      assigned++;
-
-      // Auto-create evaluation rows for every active student in the section
-      const students = await db.user.findMany({
-        where:  { section_id: sectionId, role: "STUDENT" },
-        select: { id: true },
-      });
-
-      if (students.length > 0) {
-        const { count } = await db.studentTaskEvaluation.createMany({
-          data: students.map((s) => ({
-            task_id:    params.taskId,
-            student_id: s.id,
-            section_id: sectionId,
-          })),
-          skipDuplicates: true,
-        });
-        evaluationsCreated += count;
-      }
     } catch (err) {
       // Unique constraint violation — assignment already exists, skip
       if (
@@ -99,6 +80,25 @@ export async function assignTaskToSections(
         continue;
       }
       throw err;
+    }
+    assigned++;
+
+    // Auto-create evaluation rows for every active student in the section
+    const students = await db.user.findMany({
+      where:  { section_id: sectionId, role: "STUDENT" },
+      select: { id: true },
+    });
+
+    if (students.length > 0) {
+      const { count } = await db.studentTaskEvaluation.createMany({
+        data: students.map((s) => ({
+          task_id:    params.taskId,
+          student_id: s.id,
+          section_id: sectionId,
+        })),
+        skipDuplicates: true,
+      });
+      evaluationsCreated += count;
     }
   }
 

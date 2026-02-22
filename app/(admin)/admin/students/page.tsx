@@ -96,32 +96,54 @@ export default function AdminStudentsPage() {
   }
 
   async function handlePromote(studentId: string) {
-    const res = await fetch("/api/admin/students?action=promote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId }),
-    });
-    if (res.ok) {
-      toast.success("Promoted to Class Admin");
-      fetchUsers();
-    } else {
-      const d = (await res.json()) as { error?: string };
-      toast.error(d.error ?? "Failed");
+    try {
+      const res = await fetch("/api/admin/students?action=promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId }),
+      });
+      if (res.ok) {
+        toast.success("Promoted to Class Admin");
+        fetchUsers();
+      } else {
+        let msg = "Failed";
+        try {
+          const d = (await res.json()) as { error?: string };
+          msg = d.error ?? msg;
+        } catch {
+          /* non-JSON body */
+        }
+        toast.error(msg);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Network error");
     }
   }
 
   async function handleDelete(studentId: string) {
-    const res = await fetch("/api/admin/students?action=delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId }),
-    });
-    if (res.ok) {
-      toast.success("Student deactivated");
-      fetchUsers();
-    } else {
-      const d = (await res.json()) as { error?: string };
-      toast.error(d.error ?? "Failed");
+    try {
+      const res = await fetch("/api/admin/students?action=delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId }),
+      });
+      if (res.ok) {
+        toast.success("Student deactivated");
+        fetchUsers();
+      } else {
+        let msg = "Failed";
+        try {
+          const d = (await res.json()) as { error?: string };
+          msg = d.error ?? msg;
+        } catch {
+          /* non-JSON body */
+        }
+        toast.error(msg);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Network error");
     }
   }
 

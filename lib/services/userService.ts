@@ -91,16 +91,16 @@ export interface PromoteToClassAdminParams {
 export async function promoteToClassAdmin(
   params: PromoteToClassAdminParams,
 ): Promise<void> {
-  // Atomic conditional update: only update if the user exists and is a STUDENT
+  // Atomic conditional update: only update if the user exists, is a STUDENT, and is active
   const result = await db.user.updateMany({
-    where: { id: params.studentId, role: "STUDENT" },
+    where: { id: params.studentId, role: "STUDENT", is_active: true },
     data:  { role: "CLASSADMIN" },
   });
 
   if (result.count === 0) {
     // Distinguish between "not found" and "wrong role"
     const user = await db.user.findUnique({
-      where:  { id: params.studentId, is_active: undefined },
+      where:  { id: params.studentId, is_active: true },
       select: { role: true },
     });
     if (!user) throw new Error("Student not found");
@@ -178,17 +178,16 @@ export interface RestoreStudentParams {
 export async function restoreStudent(
   params: RestoreStudentParams,
 ): Promise<void> {
-  // Atomically restore — only updates a row that is currently soft-deleted (is_active: false)
-  // Using updateMany so we can detect "not found or already active" via count
+  // Atomically restore — only updates a row that is currently soft-deleted (is_active: false) and is a STUDENT
   const result = await db.user.updateMany({
-    where: { id: params.studentId, is_active: false },
+    where: { id: params.studentId, is_active: false, role: "STUDENT" },
     data:  { is_active: true },
   });
 
   if (result.count === 0) {
     // Determine whether the user simply doesn't exist or is already active
     const user = await db.user.findUnique({
-      where:  { id: params.studentId, is_active: undefined },
+      where:  { id: params.studentId, role: "STUDENT" },
       select: { is_active: true },
     });
     if (!user) throw new Error("Student not found");

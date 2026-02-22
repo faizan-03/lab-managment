@@ -128,7 +128,10 @@ function createPrismaClient() {
           }
           const result = await query(args) as Record<string, unknown>;
           if (result.is_active === false) {
-            throw new Error("Record not found");
+            throw new Prisma.PrismaClientKnownRequestError("Record not found", {
+              code: "P2025",
+              clientVersion: Prisma.prismaVersion.client,
+            });
           }
           if (hadExplicitSelect && originalSelect && !("is_active" in (originalSelect as Record<string, unknown>))) {
             delete result.is_active;

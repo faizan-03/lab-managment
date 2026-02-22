@@ -109,36 +109,36 @@ export async function markAttendance(
   const now = new Date();
 
   // ── 3. Atomically lock the session and create attendance rows ─────────────
-  // The updateMany for locking uses is_locked: false in the where clause so that
-  // if a concurrent request already locked it, this update returns count = 0.
-  const [lockResult, createResult] = await db.$transaction([
-    db.labSession.updateMany({
+  // Interactive transaction: check the lock count BEFORE inserting rows so that
+  // a concurrent request's SessionAlreadyLockedError causes a full rollback.
+  const markedCount = await db.$transaction(async (tx) => {
+    const lockResult = await tx.labSession.updateMany({
       where: { id: labSession.id, is_locked: false },
       data:  {
         is_locked:  true,
         marked_by:  params.classAdminId,
         marked_at:  now,
       },
-    }),
-    db.attendance.createMany({
+    });
+
+    if (lockResult.count === 0) {
+      throw new SessionAlreadyLockedError(
+        "Attendance for this session has already been marked and locked. " +
+          "Submit an attendance correction request to make changes.",
+      );
+    }
+
+    const createResult = await tx.attendance.createMany({
       data: params.records.map((r) => ({
         student_id:     r.studentId,
         lab_session_id: labSession.id,
         status:         r.status,
       })),
       skipDuplicates: true,
-    }),
-  ]);
+    });
 
-  if (lockResult.count === 0) {
-    throw new SessionAlreadyLockedError(
-      "Attendance for this session has already been marked and locked. " +
-        "Submit an attendance correction request to make changes.",
-    );
-  }
-
-  // Use actual inserted count (skipDuplicates may have skipped some)
-  const markedCount = createResult.count;
+    return createResult.count;
+  });
 
   // ── 4. Audit log ──────────────────────────────────────────────────────────
   await writeAuditLog({

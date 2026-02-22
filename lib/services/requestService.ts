@@ -156,25 +156,27 @@ async function executeStudentRequestApproval(
     const email        = `${payload.roll_number}@uog.edu.pk`;
     const passwordHash = await hashPassword(payload.roll_number);
 
-    const updateResult = await db.studentRequest.updateMany({
-      where: { id: request.id, status: "PENDING" },
-      data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
-    });
-    if (updateResult.count === 0) {
-      throw new Error("Request was already processed by another reviewer");
-    }
+    await db.$transaction(async (tx) => {
+      const updateResult = await tx.studentRequest.updateMany({
+        where: { id: request.id, status: "PENDING" },
+        data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
+      });
+      if (updateResult.count === 0) {
+        throw new Error("Request was already processed by another reviewer");
+      }
 
-    await db.user.create({
-      data: {
-        name:                 payload.name,
-        email,
-        password_hash:        passwordHash,
-        role:                 "STUDENT",
-        roll_number:          payload.roll_number,
-        section_id:           request.section_id,
-        must_change_password: true,
-        is_verified:          false,
-      },
+      await tx.user.create({
+        data: {
+          name:                 payload.name,
+          email,
+          password_hash:        passwordHash,
+          role:                 "STUDENT",
+          roll_number:          payload.roll_number,
+          section_id:           request.section_id,
+          must_change_password: true,
+          is_verified:          false,
+        },
+      });
     });
 
     await Promise.all([

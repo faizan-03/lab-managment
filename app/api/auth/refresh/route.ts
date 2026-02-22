@@ -24,9 +24,9 @@ import {
   verifyRefreshToken,
   signAccessToken,
   signRefreshToken,
-  hashToken,
   refreshTokenExpiresAt,
 } from "@/lib/auth/jwt";
+import { hashToken } from "@/lib/auth/hash";
 import {
   setAuthCookies,
   clearAuthCookies,
@@ -76,6 +76,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       id:                   true,
       email:                true,
       role:                 true,
+      section_id:           true,
       must_change_password: true,
       is_verified:          true,
     },
@@ -88,6 +89,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     userId:             user.id,
     role:               user.role,
     email:              user.email,
+    sectionId:          user.section_id,
     mustChangePassword: user.must_change_password,
     isVerified:         user.is_verified,
   });
@@ -123,7 +125,11 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   if (!isApiCaller) {
     // Browser redirect path: set cookies directly on the redirect response
-    const safeCallbackUrl = callbackUrl.startsWith("/") ? callbackUrl : "/";
+    // Reject protocol-relative URLs (//evil.com) which browsers treat as https://evil.com
+    const safeCallbackUrl =
+      callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+        ? callbackUrl
+        : "/";
     const response = NextResponse.redirect(new URL(safeCallbackUrl, request.url));
     setAuthCookiesOnResponse(response, tokens);
     return response;

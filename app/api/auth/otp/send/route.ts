@@ -21,19 +21,19 @@ import { sendOtpEmail }   from "@/lib/email/brevo";
 export async function POST(request: Request): Promise<Response> {
   const ip = getIpAddress(request);
 
-  // ── 1. Rate limit ───────────────────────────────────────────────────────────
-  const { success: withinLimit } = await otpRatelimit.limit(ip);
+  // ── 1. Require authentication (before rate limit to prevent unauthenticated DoS) ──
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+
+  // ── 2. Rate limit (keyed per user ID, not IP, to prevent shared-IP false positives) ─
+  const { success: withinLimit } = await otpRatelimit.limit(session.userId);
   if (!withinLimit) {
     return NextResponse.json(
       { error: "Too many OTP requests. Try again in 15 minutes." },
       { status: 429 },
     );
-  }
-
-  // ── 2. Require authentication ───────────────────────────────────────────────
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
   // ── 3. Reject if already verified ──────────────────────────────────────────

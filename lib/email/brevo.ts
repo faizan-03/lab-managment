@@ -28,6 +28,7 @@ async function sendEmail(payload: BrevoEmailPayload): Promise<void> {
   if (!apiKey) throw new Error("BREVO_API_KEY is not configured");
 
   const response = await fetch(BREVO_API_URL, {
+    signal: AbortSignal.timeout(10_000), // 10s timeout for the API request
     method: "POST",
     headers: {
       "Content-Type": "application/json",

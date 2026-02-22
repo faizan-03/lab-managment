@@ -11,7 +11,8 @@ import { db }                    from "@/lib/db/prisma";
 import { writeAuditLog, getIpAddress } from "@/lib/db/audit";
 import { getRefreshTokenFromCookies, clearAuthCookies } from "@/lib/auth/cookies";
 import { getSession }            from "@/lib/auth/session";
-import { verifyRefreshToken, hashToken } from "@/lib/auth/jwt";
+import { verifyRefreshToken } from "@/lib/auth/jwt";
+import { hashToken } from "@/lib/auth/hash";
 
 export async function POST(request: Request): Promise<Response> {
   const ip      = getIpAddress(request);
@@ -28,11 +29,15 @@ export async function POST(request: Request): Promise<Response> {
     if (payload) {
       const tokenHash = hashToken(rawRefreshToken);
 
-      // Mark this specific token as revoked — does not affect other sessions
-      await db.refreshToken.updateMany({
-        where: { token_hash: tokenHash, revoked_at: null },
-        data:  { revoked_at: new Date() },
-      });
+      try {
+        // Mark this specific token as revoked — does not affect other sessions
+        await db.refreshToken.updateMany({
+          where: { token_hash: tokenHash, revoked_at: null },
+          data:  { revoked_at: new Date() },
+        });
+      } catch {
+        // Best-effort revocation; continue to clear cookies regardless
+      }
     }
   }
 

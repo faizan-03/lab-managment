@@ -80,6 +80,7 @@ export async function POST(request: Request): Promise<Response> {
     userId:             session.userId,
     role:               session.role,
     email:              session.email,
+    sectionId:          session.sectionId,
     mustChangePassword: session.mustChangePassword,
     isVerified:         true, // updated
   });

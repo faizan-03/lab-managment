@@ -69,7 +69,7 @@ export function getStorageClient(): SupabaseClient {
 
 export interface UploadFileParams {
   bucket: BucketName;
-  /** Full storage object path, e.g. "avatars/uuid.jpg" */
+  /** Storage object path within the bucket, e.g. "user-id/uuid.jpg" (no leading slash, no ..) */
   path: string;
   file: File | Blob | Buffer | ArrayBuffer;
   contentType: string;
@@ -87,6 +87,11 @@ export async function uploadFile({
   file,
   contentType,
 }: UploadFileParams): Promise<string> {
+  // Guard against path traversal attacks
+  if (path.includes("..") || path.startsWith("/")) {
+    throw new Error(`Invalid storage path: ${path}`);
+  }
+
   const supabase = getStorageClient();
 
   const { error } = await supabase.storage

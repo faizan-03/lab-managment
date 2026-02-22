@@ -1,14 +1,13 @@
 /**
  * lib/ratelimit/index.ts
  *
- * Upstash Redis sliding-window rate limiters.
+ * Upstash Redis rate limiters.
  *
- * Why Upstash Redis exclusively (never in-memory):
- *   Vercel serverless functions are stateless and can run across many isolated
- *   global containers. Any module-level or in-memory state (Map, Set, counters)
- *   is lost between invocations and offers a false security guarantee. Upstash
- *   Redis provides a shared, persistent rate-limit store that works correctly
- *   across all concurrent Vercel function instances.
+ * Why fixedWindow instead of slidingWindow:
+ *   slidingWindow uses Lua scripts (EVALSHA) internally which requires the
+ *   "scripting" ACL permission. Many Upstash free-tier tokens lack this
+ *   permission, causing NOPERM runtime errors. fixedWindow uses only simple
+ *   Redis commands (SET/INCR/EXPIRE) and works on all permission levels.
  *
  * Required env vars:
  *   UPSTASH_REDIS_REST_URL   — Upstash REST endpoint
@@ -27,7 +26,7 @@ const redis = Redis.fromEnv();
  */
 export const otpRatelimit = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(3, "15 m"),
+  limiter: Ratelimit.fixedWindow(3, "15 m"),
   prefix: "rl:otp",
   analytics: false,
 });
@@ -38,7 +37,7 @@ export const otpRatelimit = new Ratelimit({
  */
 export const loginRatelimit = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(10, "15 m"),
+  limiter: Ratelimit.fixedWindow(10, "15 m"),
   prefix: "rl:login",
   analytics: false,
 });

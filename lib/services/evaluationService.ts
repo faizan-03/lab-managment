@@ -1,0 +1,174 @@
+/**
+ * lib/services/evaluationService.ts
+ *
+ * Admin-only task evaluation service.
+ *
+ * Responsibilities:
+ *   - Fetch all student evaluations for a task+section (Admin view)
+ *   - Bulk-grade students with status + private feedback
+ *   - Emit TASK_EVALUATED audit log per student graded
+ *
+ * RBAC is enforced at the route-handler layer (requireRole("ADMIN")).
+ * This service trusts that the caller is already verified as Admin.
+ *
+ * Privacy rules:
+ *   - feedback is returned in the Admin view (Admin has full access)
+ *   - feedback must NEVER be returned to students via /api/student/* routes
+ */
+
+import type { TaskStatus } from "@prisma/client";
+import { db }              from "@/lib/db/prisma";
+import { writeAuditLog }   from "@/lib/db/audit";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+export interface EvaluationRecord {
+  id:          string;
+  status:      TaskStatus;
+  feedback:    string | null;
+  evaluatedAt: Date | null;
+  evaluatedBy: string | null;
+  student: {
+    id:          string;
+    name:        string;
+    email:       string;
+    rollNumber:  string | null;
+  };
+}
+
+export interface GradeEntry {
+  studentId: string;
+  status:    "COMPLETE" | "INCOMPLETE";
+  feedback?: string;
+}
+
+export interface GradeStudentsParams {
+  taskId:      string;
+  sectionId:   string;
+  gradedBy:    string;
+  entries:     GradeEntry[];
+  ipAddress:   string;
+}
+
+// ── Queries ───────────────────────────────────────────────────────────────────
+
+/**
+ * Returns all evaluations for the given task+section combination.
+ * Includes private feedback — Admin eyes only.
+ *
+ * Throws a descriptive error if the task is not assigned to the section.
+ */
+export async function getTaskSectionEvaluations(
+  taskId:    string,
+  sectionId: string,
+): Promise<EvaluationRecord[]> {
+  // Verify the assignment exists
+  const assignment = await db.taskAssignment.findUnique({
+    where: { task_id_section_id: { task_id: taskId, section_id: sectionId } },
+    select: { id: true },
+  });
+
+  if (!assignment) {
+    throw new Error("Task is not assigned to this section");
+  }
+
+  const rows = await db.studentTaskEvaluation.findMany({
+    where:   { task_id: taskId, section_id: sectionId },
+    orderBy: { student: { roll_number: "asc" } },
+    select: {
+      id:           true,
+      status:       true,
+      feedback:     true,
+      evaluated_at: true,
+      evaluated_by: true,
+      student: {
+        select: {
+          id:          true,
+          name:        true,
+          email:       true,
+          roll_number: true,
+        },
+      },
+    },
+  });
+
+  return rows.map((r) => ({
+    id:          r.id,
+    status:      r.status,
+    feedback:    r.feedback,
+    evaluatedAt: r.evaluated_at,
+    evaluatedBy: r.evaluated_by,
+    student: {
+      id:         r.student.id,
+      name:       r.student.name,
+      email:      r.student.email,
+      rollNumber: r.student.roll_number,
+    },
+  }));
+}
+
+// ── Commands ──────────────────────────────────────────────────────────────────
+
+/**
+ * Bulk-grades students on a task within a section.
+ *
+ * Each entry sets the student's status (COMPLETE | INCOMPLETE) and optional
+ * private feedback. Only evaluations for students actually in the
+ * StudentTaskEvaluation table for this task+section are updated —
+ * attempts to grade students outside the assignment are silently skipped
+ * (the DB unique constraint prevents phantom rows).
+ *
+ * All updates run inside a single transaction.
+ * Audit logs are written per-student after the transaction commits.
+ */
+export async function gradeStudents(params: GradeStudentsParams): Promise<void> {
+  // Verify task → section assignment
+  const assignment = await db.taskAssignment.findUnique({
+    where:  { task_id_section_id: { task_id: params.taskId, section_id: params.sectionId } },
+    select: { id: true },
+  });
+
+  if (!assignment) {
+    throw new Error("Task is not assigned to this section");
+  }
+
+  const now = new Date();
+
+  // Atomic bulk update inside a transaction
+  await db.$transaction(
+    params.entries.map((entry) =>
+      db.studentTaskEvaluation.updateMany({
+        where: {
+          task_id:    params.taskId,
+          student_id: entry.studentId,
+          section_id: params.sectionId,
+        },
+        data: {
+          status:       entry.status as TaskStatus,
+          feedback:     entry.feedback ?? null,
+          evaluated_by: params.gradedBy,
+          evaluated_at: now,
+        },
+      }),
+    ),
+  );
+
+  // Audit log per student — non-blocking Promise.all
+  await Promise.all(
+    params.entries.map((entry) =>
+      writeAuditLog({
+        actorId:    params.gradedBy,
+        action:     "TASK_EVALUATED",
+        entityType: "student_task_evaluation",
+        entityId:   entry.studentId,
+        metadata: {
+          taskId:    params.taskId,
+          sectionId: params.sectionId,
+          studentId: entry.studentId,
+          status:    entry.status,
+        },
+        ipAddress: params.ipAddress,
+      }),
+    ),
+  );
+}

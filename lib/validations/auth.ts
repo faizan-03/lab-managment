@@ -86,7 +86,10 @@ export async function parseBody<T>(
   const result = schema.safeParse(raw);
   if (!result.success) {
     const message = result.error.issues
-      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .map((issue) =>issue.path.length > 0 
+          ? `${issue.path.join(".")}: ${issue.message}` 
+        : issue.message
+     )
       .join("; ");
     return { data: null, error: message };
   }

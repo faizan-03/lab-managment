@@ -17,7 +17,8 @@ import { db }                  from "@/lib/db/prisma";
 import { writeAuditLog, getIpAddress } from "@/lib/db/audit";
 import { loginRatelimit }      from "@/lib/ratelimit/index";
 import { verifyPassword }      from "@/lib/auth/password";
-import { signAccessToken, signRefreshToken, hashToken, refreshTokenExpiresAt } from "@/lib/auth/jwt";
+import { signAccessToken, signRefreshToken, refreshTokenExpiresAt } from "@/lib/auth/jwt";
+import { hashToken } from "@/lib/auth/hash";
 import { setAuthCookies }      from "@/lib/auth/cookies";
 import { loginSchema, parseBody } from "@/lib/validations/auth";
 
@@ -63,6 +64,13 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  if (!user.password_hash) {
+   return NextResponse.json(
+     { error: "Invalid email or password" },
+     { status: 401 },
+   );
+ }
+
   const passwordValid = await verifyPassword(data.password, user.password_hash);
   if (!passwordValid) {
     return NextResponse.json(
@@ -76,6 +84,7 @@ export async function POST(request: Request): Promise<Response> {
     userId:             user.id,
     role:               user.role,
     email:              user.email,
+    sectionId:          user.section_id,
     mustChangePassword: user.must_change_password,
     isVerified:         user.is_verified,
   });

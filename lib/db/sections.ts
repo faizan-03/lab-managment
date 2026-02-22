@@ -1,0 +1,31 @@
+/**
+ * lib/db/sections.ts
+ *
+ * Typed data-access queries for the Section model.
+ */
+
+import { db } from "@/lib/db/prisma";
+
+export type SectionRecord = {
+  id:         string;
+  name:       string;
+  batch:      string;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export async function getAllSections(): Promise<SectionRecord[]> {
+  return db.section.findMany({
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function getSectionById(id: string): Promise<SectionRecord | null> {
+  return db.section.findUnique({ where: { id } });
+}
+
+export async function createSection(
+  data: { name: string; batch: string },
+): Promise<SectionRecord> {
+  return db.section.create({ data });
+}

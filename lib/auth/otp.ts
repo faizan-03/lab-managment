@@ -11,7 +11,7 @@
  *   - Creating a new OTP invalidates all previous unused OTPs for that email
  */
 
-import { createHash, randomInt } from "crypto";
+import { createHash, randomInt, timingSafeEqual } from "crypto";
 import { db } from "@/lib/db/prisma";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -30,6 +30,15 @@ export function generateOtpCode(): string {
 /** SHA-256 hex hash of an OTP code. Used for DB storage and comparison. */
 export function hashOtpCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
+}
+
+/**
+ * Constant-time hex comparison — prevents timing-based OTP enumeration.
+ * Both inputs must be hex strings of equal length (SHA-256 = 64 chars).
+ */
+function safeCompareHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 }
 
 // ── DB operations ─────────────────────────────────────────────────────────────
@@ -76,7 +85,7 @@ export type VerifyOtpResult =
  * Side effects:
  *   - Increments the attempt counter on failure
  *   - Permanently invalidates the record when attempts reach MAX_OTP_ATTEMPTS
- *   - Marks the record as used on success
+ *   - Marks the record as used on success via atomic updateMany (TOCTOU-safe)
  */
 export async function verifyOtpCode(
   email: string,
@@ -113,9 +122,9 @@ export async function verifyOtpCode(
     return { success: false, reason: "too_many_attempts" };
   }
 
-  // Compare hashes
-  const inputHash = hashOtpCode(code);
-  const isMatch   = inputHash === record.code_hash;
+  // Constant-time hash comparison — prevents timing-based enumeration
+  const inputHash   = hashOtpCode(code);
+  const isMatch     = safeCompareHex(inputHash, record.code_hash);
   const newAttempts = record.attempts + 1;
 
   if (!isMatch) {
@@ -131,12 +140,17 @@ export async function verifyOtpCode(
     return { success: false, reason: "invalid" };
   }
 
-  // ✓ Correct code — mark as used
-  await db.otpCode.update({
-    where:  { id: record.id },
-    data:   { used: true },
-    select: { id: true },
+  // ✓ Correct code — atomic mark-as-used with used: false guard (TOCTOU-safe).
+  // If a concurrent request already consumed this OTP, updateMany returns count=0.
+  const result = await db.otpCode.updateMany({
+    where: { id: record.id, used: false },
+    data:  { used: true },
   });
+
+  if (result.count === 0) {
+    // Another concurrent request already consumed this OTP
+    return { success: false, reason: "not_found" };
+  }
 
   return { success: true };
 }

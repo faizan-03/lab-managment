@@ -4,7 +4,7 @@
  * Prisma client singleton with a soft-delete extension for the User model.
  *
  * Soft delete behaviour:
- *   - findMany / findFirst / findFirstOrThrow / count on `user` automatically
+ *   - findMany / findFirst / findFirstOrThrow / findUnique / findUniqueOrThrow / count on `user` automatically
  *     append `where: { is_active: true }` unless the caller explicitly includes
  *     an `is_active` key in their where clause.
  *   - Admin bypass: pass `is_active: false` (deleted only) or
@@ -79,6 +79,32 @@ function createPrismaClient() {
         }) {
           if (shouldApplyFilter(args.where as Record<string, unknown>)) {
             args.where = { ...args.where, is_active: true };
+          }
+          return query(args);
+        },
+
+        async findUnique({
+          args,
+          query,
+        }: {
+          args: Prisma.UserFindUniqueArgs;
+          query: (a: Prisma.UserFindUniqueArgs) => Promise<unknown>;
+        }) {
+          if (shouldApplyFilter(args.where as Record<string, unknown>)) {
+            args.where = { ...args.where, is_active: true } as Prisma.UserFindUniqueArgs["where"];
+          }
+          return query(args);
+        },
+
+        async findUniqueOrThrow({
+          args,
+          query,
+        }: {
+          args: Prisma.UserFindUniqueOrThrowArgs;
+          query: (a: Prisma.UserFindUniqueOrThrowArgs) => Promise<unknown>;
+        }) {
+          if (shouldApplyFilter(args.where as Record<string, unknown>)) {
+            args.where = { ...args.where, is_active: true } as Prisma.UserFindUniqueOrThrowArgs["where"];
           }
           return query(args);
         },

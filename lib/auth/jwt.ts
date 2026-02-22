@@ -17,16 +17,16 @@
  *   JWT_REFRESH_SECRET  — generate: openssl rand -base64 64
  */
 
-import { createHash } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import type { Role } from "@prisma/client";
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 
 export interface AccessTokenPayload {
-  userId: string;
-  role: Role;
-  email: string;
+  userId:    string;
+  role:      Role;
+  email:     string;
+  sectionId: string | null;
   /** When true, middleware redirects the user to /change-password on every request. */
   mustChangePassword: boolean;
   /** When false, the dashboard tabs are locked (UI enforced, not middleware-blocked). */
@@ -78,13 +78,24 @@ export async function verifyAccessToken(
   try {
     const { payload } = await jwtVerify(token, getSecret("JWT_ACCESS_SECRET"));
 
-    // Explicit field extraction — never blindly spread untrusted payload
+    // Runtime validation — type assertions compile away; check fields actually exist
+    if (
+      typeof payload["userId"]             !== "string"  ||
+      typeof payload["role"]               !== "string"  ||
+      typeof payload["email"]              !== "string"  ||
+      typeof payload["mustChangePassword"] !== "boolean" ||
+      typeof payload["isVerified"]         !== "boolean"
+    ) {
+      return null;
+    }
+
     return {
-      userId:              payload["userId"] as string,
-      role:                payload["role"] as Role,
-      email:               payload["email"] as string,
-      mustChangePassword:  payload["mustChangePassword"] as boolean,
-      isVerified:          payload["isVerified"] as boolean,
+      userId:             payload["userId"],
+      role:               payload["role"] as Role,
+      email:              payload["email"],
+      sectionId:          typeof payload["sectionId"] === "string" ? payload["sectionId"] : null,
+      mustChangePassword: payload["mustChangePassword"],
+      isVerified:         payload["isVerified"],
     };
   } catch {
     return null;
@@ -118,22 +129,16 @@ export async function verifyRefreshToken(
 ): Promise<RefreshTokenPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret("JWT_REFRESH_SECRET"));
-    return { userId: payload["userId"] as string };
+    if (typeof payload["userId"] !== "string") {
+     return null;
+    }
+    return { userId: payload["userId"]};
   } catch {
     return null;
   }
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
-
-/**
- * SHA-256 hex digest of any string value.
- * Use to hash refresh tokens and OTP codes before persisting to DB.
- * The plaintext is never stored.
- */
-export function hashToken(raw: string): string {
-  return createHash("sha256").update(raw).digest("hex");
-}
 
 /**
  * Returns the refresh token expiry Date (7 days from now).

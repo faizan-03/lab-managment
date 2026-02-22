@@ -32,14 +32,30 @@ const BASE_COOKIE_OPTIONS = {
   path:     "/",
 };
 
+/** Converts a duration string ("30d", "15m", etc.) to seconds. */
+function parseDurationSeconds(duration: string, fallback: number): number {
+  const m = duration.match(/^(\d+)(d|h|m|s)$/);
+  if (!m) return fallback;
+  const n = parseInt(m[1]);
+  switch (m[2]) {
+    case "d": return n * 86400;
+    case "h": return n * 3600;
+    case "m": return n * 60;
+    case "s": return n;
+    default:  return fallback;
+  }
+}
+
 const ACCESS_TOKEN_OPTIONS = {
   ...BASE_COOKIE_OPTIONS,
-  maxAge: 15 * 60, // 15 minutes
+  // Matches JWT_ACCESS_EXPIRY so cookie and token expire together
+  maxAge: parseDurationSeconds(process.env.JWT_ACCESS_EXPIRY ?? "15m", 15 * 60),
 };
 
 const REFRESH_TOKEN_OPTIONS = {
   ...BASE_COOKIE_OPTIONS,
-  maxAge: 7 * 24 * 60 * 60, // 7 days
+  // Matches JWT_REFRESH_EXPIRY so cookie and token expire together
+  maxAge: parseDurationSeconds(process.env.JWT_REFRESH_EXPIRY ?? "7d", 7 * 24 * 60 * 60),
 };
 
 // ── Route Handler helpers (next/headers) ──────────────────────────────────────

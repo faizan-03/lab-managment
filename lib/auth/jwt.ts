@@ -54,7 +54,8 @@ function getSecret(envKey: string): Uint8Array {
 // ── Access token ──────────────────────────────────────────────────────────────
 
 /**
- * Signs a new access token with a 15-minute expiry.
+ * Signs a new access token.
+ * Expiry is controlled by JWT_ACCESS_EXPIRY env var (default: 15m).
  * Store in an httpOnly, secure, SameSite=strict cookie.
  */
 export async function signAccessToken(
@@ -63,7 +64,7 @@ export async function signAccessToken(
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("15m")
+    .setExpirationTime(process.env.JWT_ACCESS_EXPIRY ?? "15m")
     .sign(getSecret("JWT_ACCESS_SECRET"));
 }
 
@@ -105,7 +106,8 @@ export async function verifyAccessToken(
 // ── Refresh token ─────────────────────────────────────────────────────────────
 
 /**
- * Signs a new refresh token with a 7-day expiry.
+ * Signs a new refresh token.
+ * Expiry is controlled by JWT_REFRESH_EXPIRY env var (default: 7d).
  * Store in a separate httpOnly, secure, SameSite=strict cookie.
  * The raw token is NEVER stored in the DB — only its SHA-256 hash is.
  * Call hashToken(rawToken) to get the value to persist.
@@ -116,7 +118,7 @@ export async function signRefreshToken(
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime(process.env.JWT_REFRESH_EXPIRY ?? "7d")
     .sign(getSecret("JWT_REFRESH_SECRET"));
 }
 
@@ -141,9 +143,27 @@ export async function verifyRefreshToken(
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
 /**
- * Returns the refresh token expiry Date (7 days from now).
+ * Parses a duration string like "30d", "7d", "15m", "3600s" into milliseconds.
+ */
+function parseDurationMs(duration: string, fallbackMs: number): number {
+  const m = duration.match(/^(\d+)(d|h|m|s)$/);
+  if (!m) return fallbackMs;
+  const n = parseInt(m[1]);
+  switch (m[2]) {
+    case "d": return n * 86_400_000;
+    case "h": return n *  3_600_000;
+    case "m": return n *     60_000;
+    case "s": return n *      1_000;
+    default:  return fallbackMs;
+  }
+}
+
+/**
+ * Returns the refresh token expiry Date.
+ * Controlled by JWT_REFRESH_EXPIRY env var (default: 7d).
  * Pass this as `expires_at` when creating a RefreshToken DB row.
  */
 export function refreshTokenExpiresAt(): Date {
-  return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const ms = parseDurationMs(process.env.JWT_REFRESH_EXPIRY ?? "7d", 7 * 24 * 60 * 60 * 1000);
+  return new Date(Date.now() + ms);
 }

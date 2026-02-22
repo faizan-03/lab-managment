@@ -28,6 +28,14 @@ export default function StudentProfilePage() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
+  // Revoke the object URL when the component unmounts to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     fetch("/api/student/profile")
       .then(async (r) => {
@@ -51,6 +59,8 @@ export default function StudentProfilePage() {
       toast.error("Image must be under 5 MB");
       return;
     }
+    // Revoke the previous preview URL before creating a new one
+    if (preview) URL.revokeObjectURL(preview);
     setFile(f);
     setPreview(URL.createObjectURL(f));
   }
@@ -73,12 +83,22 @@ export default function StudentProfilePage() {
         method: "POST",
         body: formData,
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; user?: Profile };
       if (!res.ok) {
         toast.error(data.error ?? "Failed to save");
         return;
       }
       toast.success("Profile updated");
+      // Update local state so the avatar/whatsapp reflect the saved values immediately
+      if (data.user) {
+        setProfile(data.user);
+        setWhatsapp(data.user.whatsapp_number ?? "");
+      }
+      // Revoke the blob URL — it's no longer needed once saved
+      if (preview) {
+        URL.revokeObjectURL(preview);
+        setPreview(null);
+      }
       setFile(null);
     } catch {
       toast.error("Network error");

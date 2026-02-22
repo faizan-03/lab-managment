@@ -20,14 +20,23 @@ export default function StudentAttendancePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/student/attendance")
+    const controller = new AbortController();
+    fetch("/api/student/attendance", { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return r.json() as Promise<{ records?: AttendanceRecord[] }>;
       })
       .then((d) => setRecords(d.records ?? []))
-      .catch(() => toast.error("Failed to load attendance"))
-      .finally(() => setLoading(false));
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        toast.error("Failed to load attendance");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   const total = records.length;
@@ -101,7 +110,11 @@ export default function StudentAttendancePage() {
                       <p className="text-sm font-medium">
                         {new Date(
                           r.lab_session.session_date,
-                        ).toLocaleDateString()}{" "}
+                        ).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}{" "}
                         — Session {r.lab_session.session_number}
                       </p>
                     </div>

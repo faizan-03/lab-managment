@@ -44,6 +44,10 @@ export default function StudentTasksPage() {
         toast.error(data.error ?? "Could not get PDF");
         return;
       }
+      if (!data.url) {
+        toast.error("Could not get PDF");
+        return;
+      }
       window.open(data.url, "_blank");
     } catch {
       toast.error("Network error");

@@ -27,14 +27,23 @@ export default function StudentTaskDetailPage() {
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
-    fetch("/api/student/tasks")
+    const controller = new AbortController();
+    fetch("/api/student/tasks", { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return r.json() as Promise<{ tasks?: Task[] }>;
       })
       .then((d) => setTask(d.tasks?.find((t) => t.id === taskId) ?? null))
-      .catch(() => toast.error("Failed to load task"))
-      .finally(() => setLoading(false));
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        toast.error("Failed to load task");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
   }, [taskId]);
 
   async function openPdf() {
@@ -44,6 +53,10 @@ export default function StudentTaskDetailPage() {
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "Could not get PDF");
+        return;
+      }
+      if (!data.url) {
+        toast.error("PDF URL missing");
         return;
       }
       window.open(data.url, "_blank");

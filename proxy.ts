@@ -30,6 +30,7 @@ import type { Role } from "@prisma/client";
 /** Fully public — no token needed. */
 const PUBLIC_PATHS = new Set([
   "/login",
+  "/about",
   "/api/auth/login",
   "/api/auth/otp/send",
   "/api/auth/otp/verify",
@@ -162,17 +163,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return withSessionHeaders(request, session);
 }
 
-// ── Matcher ───────────────────────────────────────────────────────────────────
-
 export const config = {
   matcher: [
     /*
-     * Match every path except:
-     *   - _next/static  (static bundle files)
+     * Match all paths EXCEPT:
+     *   - _next/static  (JS/CSS bundles, fonts)
      *   - _next/image   (image optimisation)
-     *   - favicon.ico
-     *   - public/doc/*  (the prompt + phases files)
+     *   - favicon.ico, sitemap.xml, robots.txt
+     *   - common static extensions
      */
-    "/((?!_next/static|_next/image|favicon\\.ico|doc/).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|sitemap\\.xml|robots\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

@@ -1,0 +1,155 @@
+/**
+ * GET /api/admin/sections/[sectionId]/report
+ *
+ * Returns a full class report for a section:
+ *   - Section meta
+ *   - All members (students + classadmin), sorted by role then name
+ *   - Total lab sessions & per-student attendance breakdown
+ *   - Tasks assigned to the section & per-student evaluation breakdown
+ */
+
+import { NextResponse }    from "next/server";
+import { requireSession }  from "@/lib/auth/session";
+import { db }              from "@/lib/db/prisma";
+
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ sectionId: string }> },
+): Promise<Response> {
+  try {
+    const session = await requireSession();
+    if (session.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { sectionId } = await params;
+
+    // ── 1. Section ─────────────────────────────────────────────────────────
+    const section = await db.section.findUnique({
+      where: { id: sectionId },
+      select: { id: true, name: true, batch: true },
+    });
+    if (!section) {
+      return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    // ── 2. All active members of the section ───────────────────────────────
+    const members = await db.user.findMany({
+      where:   { section_id: sectionId, is_active: true, role: { in: ["STUDENT", "CLASSADMIN"] } },
+      select:  { id: true, name: true, email: true, roll_number: true, role: true },
+      orderBy: [{ role: "asc" }, { name: "asc" }],
+    });
+
+    const memberIds = members.map((m) => m.id);
+
+    // ── 3. Lab sessions for section ────────────────────────────────────────
+    const sessions = await db.labSession.findMany({
+      where:   { section_id: sectionId },
+      select:  { id: true, session_date: true, session_number: true, is_locked: true },
+      orderBy: [{ session_date: "asc" }, { session_number: "asc" }],
+    });
+    const totalSessions = sessions.length;
+    const sessionIds    = sessions.map((s) => s.id);
+
+    // ── 4. Attendance for all members ──────────────────────────────────────
+    const attendanceRows = memberIds.length > 0 && sessionIds.length > 0
+      ? await db.attendance.findMany({
+          where:  { student_id: { in: memberIds }, lab_session_id: { in: sessionIds } },
+          select: { student_id: true, status: true },
+        })
+      : [];
+
+    // Build per-student attendance maps
+    const attMap: Record<string, { present: number; late: number; absent: number }> = {};
+    for (const m of members) {
+      attMap[m.id] = { present: 0, late: 0, absent: 0 };
+    }
+    for (const row of attendanceRows) {
+      if (!attMap[row.student_id]) continue;
+      if (row.status === "PRESENT") attMap[row.student_id]!.present++;
+      else if (row.status === "LATE") attMap[row.student_id]!.late++;
+      else                           attMap[row.student_id]!.absent++;
+    }
+
+    // ── 5. Tasks assigned to section ──────────────────────────────────────
+    const taskAssignments = await db.taskAssignment.findMany({
+      where:   { section_id: sectionId },
+      include: { task: { select: { id: true, title: true, deadline: true } } },
+      orderBy: { task: { deadline: "asc" } },
+    });
+    const totalTasks = taskAssignments.length;
+    const taskIds    = taskAssignments.map((a) => a.task.id);
+
+    // ── 6. Evaluations for all members across section tasks ────────────────
+    const evalRows = memberIds.length > 0 && taskIds.length > 0
+      ? await db.studentTaskEvaluation.findMany({
+          where:  { student_id: { in: memberIds }, task_id: { in: taskIds } },
+          select: { student_id: true, task_id: true, status: true },
+        })
+      : [];
+
+    // Build per-student task maps
+    const taskMap: Record<string, { complete: number; incomplete: number; pending: number }> = {};
+    for (const m of members) {
+      taskMap[m.id] = { complete: 0, incomplete: 0, pending: 0 };
+    }
+    for (const row of evalRows) {
+      if (!taskMap[row.student_id]) continue;
+      if (row.status === "COMPLETE")   taskMap[row.student_id]!.complete++;
+      else if (row.status === "INCOMPLETE") taskMap[row.student_id]!.incomplete++;
+      else                              taskMap[row.student_id]!.pending++;
+    }
+
+    // ── 7. Tasks list (for column headers / per-task breakdown) ───────────
+    const tasks = taskAssignments.map((a) => ({
+      id:       a.task.id,
+      title:    a.task.title,
+      deadline: a.task.deadline,
+    }));
+
+    // Per-student per-task evaluation status map
+    const perTaskMap: Record<string, Record<string, string>> = {};
+    for (const m of members) {
+      perTaskMap[m.id] = {};
+      for (const tid of taskIds) perTaskMap[m.id]![tid] = "PENDING";
+    }
+    for (const row of evalRows) {
+      if (perTaskMap[row.student_id]) {
+        perTaskMap[row.student_id]![row.task_id] = row.status;
+      }
+    }
+
+    // ── 8. Assemble response ───────────────────────────────────────────────
+    const students = members.map((m) => ({
+      id:          m.id,
+      name:        m.name,
+      email:       m.email,
+      rollNumber:  m.roll_number,
+      role:        m.role,
+      attendance:  { ...attMap[m.id]!, total: totalSessions },
+      tasks:       { ...taskMap[m.id]!, total: totalTasks },
+      taskDetails: perTaskMap[m.id] ?? {},
+    }));
+
+    // Overall section stats
+    const overall = {
+      totalMembers:    members.length,
+      totalSessions,
+      totalTasks,
+      totalPresent:    attendanceRows.filter((r) => r.status === "PRESENT").length,
+      totalLate:       attendanceRows.filter((r) => r.status === "LATE").length,
+      totalAbsent:     attendanceRows.filter((r) => r.status === "ABSENT").length,
+      totalComplete:   evalRows.filter((r) => r.status === "COMPLETE").length,
+      totalIncomplete: evalRows.filter((r) => r.status === "INCOMPLETE").length,
+      totalPending:    evalRows.filter((r) => r.status === "PENDING").length,
+    };
+
+    return NextResponse.json({ section, students, tasks, overall });
+  } catch (error) {
+    if (error instanceof Error && error.name === "UnauthenticatedError") {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    console.error("[admin/sections/report GET]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

@@ -10,7 +10,6 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
-  Check,
   Users,
   ClipboardCheck,
   Trash2,
@@ -50,15 +49,12 @@ type TaskRecord = {
 type EvalStatus = "COMPLETE" | "INCOMPLETE" | "PENDING";
 
 type EvalRow = {
-  evalId:         string;
-  studentId:      string;
-  name:           string;
-  rollNumber:     string | null;
-  status:         EvalStatus;
-  originalStatus: EvalStatus;
-  feedback:       string;
-  saving:         boolean;
-  justSaved:      boolean;
+  evalId:     string;
+  studentId:  string;
+  name:       string;
+  rollNumber: string | null;
+  status:     EvalStatus;
+  feedback:   string;
 };
 
 type TabKey = "create" | "ongoing" | "previous";
@@ -76,10 +72,6 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric",
   });
-}
-
-function statusKey(s: EvalStatus): "complete" | "incomplete" | "pending" {
-  return s === "COMPLETE" ? "complete" : s === "INCOMPLETE" ? "incomplete" : "pending";
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
@@ -106,6 +98,7 @@ export default function AdminTasksPage() {
   const [openKey,      setOpenKey]      = useState<string | null>(null);
   const [panelEvals,   setPanelEvals]   = useState<EvalRow[]>([]);
   const [panelLoading, setPanelLoading] = useState(false);
+  const [panelSaving,  setPanelSaving]  = useState(false);
 
   // ── Delete task state ──────────────────────────────────────────────────────
   const [deleteTask, setDeleteTask] = useState<{ id: string; title: string } | null>(null);
@@ -168,15 +161,12 @@ export default function AdminTasksPage() {
 
       setPanelEvals(
         (data.evaluations ?? []).map((e) => ({
-          evalId:         e.id,
-          studentId:      e.student.id,
-          name:           e.student.name,
-          rollNumber:     e.student.rollNumber,
-          status:         e.status,
-          originalStatus: e.status,
-          feedback:       e.feedback ?? "",
-          saving:         false,
-          justSaved:      false,
+          evalId:     e.id,
+          studentId:  e.student.id,
+          name:       e.student.name,
+          rollNumber: e.student.rollNumber,
+          status:     e.status,
+          feedback:   e.feedback ?? "",
         })),
       );
     } catch {
@@ -186,19 +176,21 @@ export default function AdminTasksPage() {
     }
   }
 
-  // ── Save a single student's evaluation ────────────────────────────────────
-  async function saveEval(taskId: string, sectionId: string, row: EvalRow) {
-    updateRow(row.evalId, { saving: true });
+  // ── Save ALL evaluations in the open panel ─────────────────────────────────
+  async function saveAllEvals() {
+    const [taskId, sectionId] = (openKey ?? ":").split(":");
+    if (!taskId || !sectionId) return;
+    setPanelSaving(true);
     try {
       const res = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`, {
         method:  "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          evaluations: [{
-            studentId: row.studentId,
-            status:    row.status,
-            feedback:  row.feedback || undefined,
-          }],
+          evaluations: panelEvals.map((r) => ({
+            studentId: r.studentId,
+            status:    r.status,
+            feedback:  r.feedback || undefined,
+          })),
         }),
       });
 
@@ -208,30 +200,15 @@ export default function AdminTasksPage() {
         return;
       }
 
-      // Update summary counts locally
-      setAllTasks((prev) =>
-        prev.map((task) => {
-          if (task.id !== taskId) return task;
-          return {
-            ...task,
-            sections: task.sections.map((s) => {
-              if (s.sectionId !== sectionId) return s;
-              if (row.originalStatus === row.status) return s;
-              const updated = { ...s };
-              updated[statusKey(row.originalStatus)] = Math.max(0, s[statusKey(row.originalStatus)] - 1);
-              updated[statusKey(row.status)]        += 1;
-              return updated;
-            }),
-          };
-        }),
-      );
+      const d = (await res.json()) as { graded?: number };
+      toast.success(`Saved evaluations for ${d.graded ?? panelEvals.length} student(s)`);
 
-      updateRow(row.evalId, { justSaved: true, originalStatus: row.status });
-      setTimeout(() => updateRow(row.evalId, { justSaved: false }), 2500);
+      // Refresh task summary counts
+      loadTasks();
     } catch {
       toast.error("Network error");
     } finally {
-      updateRow(row.evalId, { saving: false });
+      setPanelSaving(false);
     }
   }
 
@@ -396,22 +373,27 @@ export default function AdminTasksPage() {
                 </p>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
-                    <ClipboardCheck size={14} className="text-[--color-muted-foreground]" />
-                    <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                      Student Evaluations — {panelEvals.length} students
-                    </span>
+                  <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
+                    <div className="flex items-center gap-2">
+                      <ClipboardCheck size={14} className="text-[--color-muted-foreground]" />
+                      <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
+                        Student Evaluations — {panelEvals.length} students
+                      </span>
+                    </div>
+                    <Button size="sm" onClick={saveAllEvals} disabled={panelSaving || panelEvals.length === 0}>
+                      {panelSaving ? <Loader2 size={12} className="animate-spin" /> : null}
+                      {panelSaving ? "Saving…" : "Save All"}
+                    </Button>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
-                          {["Student", "Roll No.", "Status", "Feedback", ""].map((h, i) => (
+                          {["Student", "Roll No.", "Status", "Feedback"].map((h, i) => (
                             <th
                               key={i}
                               className={[
-                                "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide",
-                                i === 0 ? "text-left" : i === 4 ? "w-24" : "text-left",
+                                "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide text-left",
                                 i === 1 ? "w-20" : i === 2 ? "w-40" : "",
                               ].join(" ")}
                             >
@@ -422,7 +404,6 @@ export default function AdminTasksPage() {
                       </thead>
                       <tbody className="divide-y divide-[--color-border]">
                         {panelEvals.map((row) => {
-                          const [tId, sId] = (openKey ?? ":").split(":");
                           return (
                             <tr key={row.evalId} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
                               <td className="px-4 py-3 font-medium whitespace-nowrap">{row.name}</td>
@@ -448,23 +429,7 @@ export default function AdminTasksPage() {
                                   maxLength={2000}
                                 />
                               </td>
-                              <td className="px-4 py-3 text-right">
-                                <Button
-                                  size="sm"
-                                  variant={row.justSaved ? "success" : "outline"}
-                                  onClick={() => saveEval(tId, sId, row)}
-                                  disabled={row.saving}
-                                  className="min-w-[64px]"
-                                >
-                                  {row.saving ? (
-                                    <Loader2 size={12} className="animate-spin" />
-                                  ) : row.justSaved ? (
-                                    <><Check size={12} /> Saved</>
-                                  ) : (
-                                    "Save"
-                                  )}
-                                </Button>
-                              </td>
+
                             </tr>
                           );
                         })}

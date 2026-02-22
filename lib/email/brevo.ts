@@ -5,9 +5,9 @@
  * Used exclusively for OTP delivery — no third-party SDK dependency needed.
  *
  * Required env vars:
- *   BREVO_API_KEY      — Brevo API key (v3)
- *   BREVO_FROM_EMAIL   — Verified sender email address
- *   BREVO_FROM_NAME    — Sender display name
+ *   BREVO_API_KEY        — Brevo API key (v3)
+ *   BREVO_SENDER_EMAIL   — Verified sender email address
+ *   BREVO_SENDER_NAME    — Sender display name
  */
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
@@ -64,10 +64,10 @@ export interface SendOtpEmailParams {
  * Throws if the Brevo API request fails, so callers must handle errors.
  */
 export async function sendOtpEmail({ to, otp }: SendOtpEmailParams): Promise<void> {
-  const fromEmail = process.env.BREVO_FROM_EMAIL;
-  const fromName  = process.env.BREVO_FROM_NAME ?? "Lab Management System";
+  const fromEmail = process.env.BREVO_SENDER_EMAIL ?? process.env.BREVO_FROM_EMAIL;
+  const fromName  = process.env.BREVO_SENDER_NAME  ?? process.env.BREVO_FROM_NAME ?? "Lab Management System";
 
-  if (!fromEmail) throw new Error("BREVO_FROM_EMAIL is not configured");
+  if (!fromEmail) throw new Error("BREVO_SENDER_EMAIL is not configured");
 
   await sendEmail({
     sender: { name: fromName, email: fromEmail },

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -16,6 +17,8 @@ import {
   LogOut,
   BookOpen,
   Cpu,
+  GraduationCap,
+  Info,
 } from "lucide-react";
 
 type NavItem = {
@@ -137,6 +140,11 @@ const adminNav: NavItem[] = [
     label: "Analytics",
     icon: <BarChart3 size={16} />,
   },
+  {
+    href: "/admin/class-report",
+    label: "Class Report",
+    icon: <GraduationCap size={16} />,
+  },
 ];
 
 const navByRole: Record<SidebarProps["role"], NavItem[]> = {
@@ -157,10 +165,33 @@ const roleAccent: Record<SidebarProps["role"], string> = {
   STUDENT: "from-emerald-600 to-teal-500",
 };
 
+type MeData = { name: string; email: string; avatarUrl: string | null };
+
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 export function Sidebar({ role, isVerified = true }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const items = navByRole[role];
+
+  const [me, setMe] = useState<MeData | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then(async (r) => {
+        if (!r.ok) return;
+        const d = (await r.json()) as MeData;
+        setMe(d);
+      })
+      .catch(() => undefined);
+  }, []);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -349,9 +380,70 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
 
       {/* ── Footer / Logout ───────────────────────────────────────────────── */}
       <div
-        className="p-3"
+        className="p-3 space-y-1"
         style={{ borderTop: "1px solid var(--sidebar-border)" }}
       >
+        {/* User profile strip */}
+        {me && (
+          <div
+            className="flex items-center gap-3 rounded-lg px-3 py-2"
+            style={{ color: "var(--sidebar-text-bright)" }}
+          >
+            {/* Avatar or initials */}
+            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[--color-border]">
+              {me.avatarUrl ? (
+                <img
+                  src={me.avatarUrl}
+                  alt={me.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div
+                  className={cn(
+                    "flex h-full w-full items-center justify-center text-[11px] font-bold text-white bg-linear-to-br",
+                    roleAccent[role],
+                  )}
+                >
+                  {getInitials(me.name)}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p
+                className="truncate text-xs font-semibold leading-tight"
+                style={{ color: "var(--sidebar-text-bright)" }}
+              >
+                {me.name}
+              </p>
+              <p
+                className="truncate text-[10px] leading-tight"
+                style={{ color: "var(--sidebar-text)" }}
+              >
+                {roleLabel[role]}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <Link
+          href="/about"
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150"
+          style={{ color: "var(--sidebar-text)" }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.background =
+              "hsl(245 73% 66% / 0.12)";
+            (e.currentTarget as HTMLElement).style.color = "hsl(245 73% 76%)";
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.background = "";
+            (e.currentTarget as HTMLElement).style.color =
+              "var(--sidebar-text)";
+          }}
+        >
+          <Info size={16} />
+          <span>About Developer</span>
+        </Link>
+
         <button
           onClick={handleLogout}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 cursor-pointer"

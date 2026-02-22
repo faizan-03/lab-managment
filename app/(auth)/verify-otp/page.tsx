@@ -77,6 +77,7 @@ export default function VerifyOtpPage() {
   }
 
   return (
+    <div className="flex justify-center">
     <Card className="w-full max-w-sm">
       <CardHeader className="text-center">
         <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[--color-primary]/10">
@@ -121,5 +122,6 @@ export default function VerifyOtpPage() {
         </form>
       </CardContent>
     </Card>
+    </div>
   );
 }

@@ -1,55 +1,23 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Users, BookOpen, ClipboardList, LayoutDashboard } from "lucide-react";
-import { StatSkeleton } from "@/components/ui/skeleton";
+import { db } from "@/lib/db/prisma";
 
-export default function AdminDashboardPage() {
-  const [stats, setStats] = useState({
-    users: 0,
-    tasks: 0,
-    sections: 0,
-    pendingRequests: 0,
-  });
-  const [loading, setLoading] = useState(true);
+/**
+ * Server component — data is fetched at request time using lightweight
+ * COUNT queries instead of downloading every record.  The h1 (LCP element)
+ * is part of the initial server-rendered HTML so it paints instantly.
+ */
+export default async function AdminDashboardPage() {
+  const [users, tasks, sections, pendingStudentReqs, pendingCorrectionReqs] =
+    await Promise.all([
+      db.user.count(),
+      db.task.count(),
+      db.section.count(),
+      db.studentRequest.count({ where: { status: "PENDING" } }),
+      db.attendanceUpdateRequest.count({ where: { status: "PENDING" } }),
+    ]);
 
-  useEffect(() => {
-    Promise.all([
-      fetch("/api/admin/students").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ users?: unknown[] }>;
-      }),
-      fetch("/api/admin/tasks").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ tasks?: unknown[] }>;
-      }),
-      fetch("/api/admin/sections").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ sections?: unknown[] }>;
-      }),
-      fetch("/api/admin/requests").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{
-          studentRequests?: unknown[];
-          correctionRequests?: unknown[];
-        }>;
-      }),
-    ])
-      .then(([u, t, s, r]) => {
-        setStats({
-          users: u.users?.length ?? 0,
-          tasks: t.tasks?.length ?? 0,
-          sections: s.sections?.length ?? 0,
-          pendingRequests:
-            (r.studentRequests?.length ?? 0) +
-            (r.correctionRequests?.length ?? 0),
-        });
-      })
-      .catch(() => toast.error("Failed to load stats"))
-      .finally(() => setLoading(false));
-  }, []);
+  const pendingRequests = pendingStudentReqs + pendingCorrectionReqs;
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -62,33 +30,29 @@ export default function AdminDashboardPage() {
         </p>
       </div>
 
-      {loading ? (
-        <StatSkeleton count={4} />
-      ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <StatCard
-            icon={<Users size={20} />}
-            label="Total Users"
-            value={stats.users}
-          />
-          <StatCard
-            icon={<BookOpen size={20} />}
-            label="Tasks"
-            value={stats.tasks}
-          />
-          <StatCard
-            icon={<LayoutDashboard size={20} />}
-            label="Sections"
-            value={stats.sections}
-          />
-          <StatCard
-            icon={<ClipboardList size={20} />}
-            label="Pending Requests"
-            value={stats.pendingRequests}
-            highlight={stats.pendingRequests > 0}
-          />
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <StatCard
+          icon={<Users size={20} />}
+          label="Total Users"
+          value={users}
+        />
+        <StatCard
+          icon={<BookOpen size={20} />}
+          label="Tasks"
+          value={tasks}
+        />
+        <StatCard
+          icon={<LayoutDashboard size={20} />}
+          label="Sections"
+          value={sections}
+        />
+        <StatCard
+          icon={<ClipboardList size={20} />}
+          label="Pending Requests"
+          value={pendingRequests}
+          highlight={pendingRequests > 0}
+        />
+      </div>
     </div>
   );
 }

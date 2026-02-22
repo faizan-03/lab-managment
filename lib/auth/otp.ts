@@ -53,6 +53,7 @@ function safeCompareHex(a: string, b: string): boolean {
  */
 export async function createOtpRecord(email: string): Promise<string> {
   const code      = generateOtpCode();
+  
   const codeHash  = hashOtpCode(code);
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
 

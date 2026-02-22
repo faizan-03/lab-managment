@@ -1,7 +1,3 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Users,
@@ -12,67 +8,34 @@ import {
   ClipboardList,
   TrendingUp,
 } from "lucide-react";
-import { StatSkeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { db } from "@/lib/db/prisma";
 
-type Stats = {
-  totalStudents: number;
-  verifiedStudents: number;
-  totalTasks: number;
-  totalSections: number;
-  pendingRequests: number;
-};
+/**
+ * Server component — lightweight COUNT queries instead of fetching all records.
+ */
+export default async function AnalyticsPage() {
+  const [
+    totalStudents,
+    verifiedStudents,
+    totalTasks,
+    totalSections,
+    pendingStudentReqs,
+    pendingCorrectionReqs,
+  ] = await Promise.all([
+    db.user.count({ where: { role: "STUDENT" } }),
+    db.user.count({ where: { role: "STUDENT", is_verified: true } }),
+    db.task.count(),
+    db.section.count(),
+    db.studentRequest.count({ where: { status: "PENDING" } }),
+    db.attendanceUpdateRequest.count({ where: { status: "PENDING" } }),
+  ]);
 
-export default function AnalyticsPage() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setLoading(true);
-    // Aggregate from existing endpoints
-    Promise.all([
-      fetch("/api/admin/students").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{
-          users?: Array<{ is_verified: boolean; role: string }>;
-        }>;
-      }),
-      fetch("/api/admin/tasks").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ tasks?: unknown[] }>;
-      }),
-      fetch("/api/admin/sections").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ sections?: unknown[] }>;
-      }),
-      fetch("/api/admin/requests").then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{
-          studentRequests?: unknown[];
-          correctionRequests?: unknown[];
-        }>;
-      }),
-    ])
-      .then(([studentsData, tasksData, sectionsData, requestsData]) => {
-        const students = (studentsData.users || []).filter(
-          (u) => u.role === "STUDENT",
-        );
-        const tasks = tasksData.tasks || [];
-        const sections = sectionsData.sections || [];
-        const sRequests = requestsData.studentRequests || [];
-        const cRequests = requestsData.correctionRequests || [];
-
-        setStats({
-          totalStudents: students.length,
-          verifiedStudents: students.filter((u) => u.is_verified).length,
-          totalTasks: tasks.length,
-          totalSections: sections.length,
-          pendingRequests: sRequests.length + cRequests.length,
-        });
-      })
-      .catch(() => toast.error("Failed to load analytics"))
-      .finally(() => setLoading(false));
-  }, []);
+  const pendingRequests = pendingStudentReqs + pendingCorrectionReqs;
+  const verifiedPercent =
+    totalStudents > 0
+      ? Math.round((verifiedStudents / totalStudents) * 100)
+      : 0;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -91,39 +54,33 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatSkeleton count={4} />
-        </div>
-      ) : stats ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            icon={<Users className="text-blue-500" size={20} />}
-            label="Total Students"
-            value={stats.totalStudents}
-            description={`${stats.verifiedStudents} verified`}
-          />
-          <StatCard
-            icon={<CheckCircle className="text-green-500" size={20} />}
-            label="Verified Enrollment"
-            value={stats.verifiedStudents}
-            description={`${Math.round((stats.verifiedStudents / stats.totalStudents) * 100) || 0}% of total`}
-          />
-          <StatCard
-            icon={<BookOpen className="text-purple-500" size={20} />}
-            label="Lab Tasks"
-            value={stats.totalTasks}
-            description="Across all sections"
-          />
-          <StatCard
-            icon={<Clock className="text-amber-500" size={20} />}
-            label="Pending Actions"
-            value={stats.pendingRequests}
-            description="Requests needing review"
-            highlight={stats.pendingRequests > 0}
-          />
-        </div>
-      ) : null}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          icon={<Users className="text-blue-500" size={20} />}
+          label="Total Students"
+          value={totalStudents}
+          description={`${verifiedStudents} verified`}
+        />
+        <StatCard
+          icon={<CheckCircle className="text-green-500" size={20} />}
+          label="Verified Enrollment"
+          value={verifiedStudents}
+          description={`${verifiedPercent}% of total`}
+        />
+        <StatCard
+          icon={<BookOpen className="text-purple-500" size={20} />}
+          label="Lab Tasks"
+          value={totalTasks}
+          description="Across all sections"
+        />
+        <StatCard
+          icon={<Clock className="text-amber-500" size={20} />}
+          label="Pending Actions"
+          value={pendingRequests}
+          description="Requests needing review"
+          highlight={pendingRequests > 0}
+        />
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
@@ -138,11 +95,7 @@ export default function AnalyticsPage() {
               <span className="text-sm text-[--color-muted-foreground]">
                 Total Sections
               </span>
-              {loading ? (
-                <div className="h-5 w-10 bg-[--color-muted] animate-pulse rounded" />
-              ) : (
-                <span className="font-semibold">{stats?.totalSections}</span>
-              )}
+              <span className="font-semibold">{totalSections}</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-[--color-border] last:border-0">
               <span className="text-sm text-[--color-muted-foreground]">
@@ -179,12 +132,11 @@ export default function AnalyticsPage() {
           <CardContent>
             <p className="text-sm text-[--color-muted-foreground] leading-relaxed">
               The system currently manages{" "}
-              <strong>{stats?.totalSections} lab sections</strong> with a total
-              of
-              <strong> {stats?.totalStudents} registered students</strong>.
-              {stats?.pendingRequests && stats.pendingRequests > 0 ? (
+              <strong>{totalSections} lab sections</strong> with a total of
+              <strong> {totalStudents} registered students</strong>.
+              {pendingRequests > 0 ? (
                 <span className="text-amber-500 font-medium block mt-2">
-                  Attention: There are {stats.pendingRequests} requests awaiting
+                  Attention: There are {pendingRequests} requests awaiting
                   admin approval.
                 </span>
               ) : (

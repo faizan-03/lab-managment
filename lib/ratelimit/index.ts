@@ -22,7 +22,11 @@ const redis = Redis.fromEnv();
 
 /**
  * OTP send endpoint limiter.
- * Allows 3 OTP requests per 15 minutes per IP address.
+ * Allows 3 OTP requests per 15 minutes per user ID.
+ *
+ * Note: fixedWindow(3, "15 m") permits up to 6 requests at a window boundary
+ * (worst-case double-burst). This is acceptable for OTP given the rate is low,
+ * but callers should be aware of this behavior.
  */
 export const otpRatelimit = new Ratelimit({
   redis,

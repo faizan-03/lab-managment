@@ -79,6 +79,13 @@ export async function POST(request: Request): Promise<Response> {
 
     const { requestId, decision } = parsed.data;
 
+    if (type !== "attendance" && type !== "student") {
+      return NextResponse.json(
+        { error: `Invalid type "${type ?? ""}". Must be "student" or "attendance".` },
+        { status: 400 },
+      );
+    }
+
     if (type === "attendance") {
       await reviewAttendanceCorrectionRequest({
         requestId,
@@ -87,7 +94,6 @@ export async function POST(request: Request): Promise<Response> {
         ipAddress:  ip,
       });
     } else {
-      // Default: student request
       await reviewStudentRequest({
         requestId,
         reviewedBy: session.userId,

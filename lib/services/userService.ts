@@ -5,6 +5,7 @@
  * All side-effects run in DB transactions followed by audit logs.
  */
 
+import { Prisma }      from "@prisma/client";
 import { db }           from "@/lib/db/prisma";
 import { hashPassword } from "@/lib/auth/password";
 import { writeAuditLog } from "@/lib/db/audit";
@@ -52,18 +53,29 @@ export async function bulkCreateStudents(
         },
       });
       created++;
-    } catch {
-      // Unique constraint violation (duplicate email or roll_number) → skip
-      skipped.push(row.roll_number);
+    } catch (err) {
+      // Only swallow unique-constraint violations (duplicate email or roll_number)
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        skipped.push(row.roll_number);
+      } else {
+        throw err;
+      }
     }
   }
 
-  void writeAuditLog({
-    actorId:   params.createdBy,
-    action:    "STUDENT_CREATED",
-    metadata:  { sectionId: params.sectionId, count: created, skipped },
-    ipAddress: params.ipAddress,
-  });
+  try {
+    await writeAuditLog({
+      actorId:   params.createdBy,
+      action:    "STUDENT_CREATED",
+      metadata:  { sectionId: params.sectionId, count: created, skipped },
+      ipAddress: params.ipAddress,
+    });
+  } catch (auditErr) {
+    console.error("[bulkCreateStudents] writeAuditLog failed:", auditErr);
+  }
 
   return { created, skipped };
 }
@@ -79,20 +91,26 @@ export interface PromoteToClassAdminParams {
 export async function promoteToClassAdmin(
   params: PromoteToClassAdminParams,
 ): Promise<void> {
-  const student = await db.user.findUnique({
-    where:  { id: params.studentId },
-    select: { id: true, role: true, section_id: true },
+  // Atomic conditional update: only update if the user exists and is a STUDENT
+  const result = await db.user.updateMany({
+    where: { id: params.studentId, role: "STUDENT" },
+    data:  { role: "CLASSADMIN" },
   });
 
-  if (!student) throw new Error("Student not found");
-  if (student.role !== "STUDENT") {
+  if (result.count === 0) {
+    // Distinguish between "not found" and "wrong role"
+    const user = await db.user.findUnique({
+      where:  { id: params.studentId, is_active: undefined },
+      select: { role: true },
+    });
+    if (!user) throw new Error("Student not found");
     throw new Error("Only students can be promoted to ClassAdmin");
   }
 
-  await db.user.update({
+  // Fetch section for audit (best-effort after update)
+  const updated = await db.user.findUnique({
     where:  { id: params.studentId },
-    data:   { role: "CLASSADMIN" },
-    select: { id: true },
+    select: { section_id: true },
   });
 
   void writeAuditLog({
@@ -100,7 +118,7 @@ export async function promoteToClassAdmin(
     action:     "CLASSADMIN_PROMOTED",
     entityType: "user",
     entityId:   params.studentId,
-    metadata:   { sectionId: student.section_id, promotedBy: params.promotedBy },
+    metadata:   { sectionId: updated?.section_id, promotedBy: params.promotedBy },
     ipAddress:  params.ipAddress,
   });
 }
@@ -116,6 +134,16 @@ export interface SoftDeleteStudentParams {
 export async function softDeleteStudent(
   params: SoftDeleteStudentParams,
 ): Promise<void> {
+  // Verify the user exists, is a student, and is currently active
+  const user = await db.user.findUnique({
+    where:  { id: params.studentId },
+    select: { id: true, role: true, is_active: true },
+  });
+
+  if (!user)             throw new Error("Student not found");
+  if (user.role !== "STUDENT") throw new Error("Only students can be soft-deleted this way");
+  if (!user.is_active)   throw new Error("Student is already inactive");
+
   const now = new Date();
 
   await db.$transaction([
@@ -150,12 +178,22 @@ export interface RestoreStudentParams {
 export async function restoreStudent(
   params: RestoreStudentParams,
 ): Promise<void> {
-  // Bypass soft-delete extension by passing is_active: undefined key
-  await db.user.update({
-    where:  { id: params.studentId, is_active: undefined },
-    data:   { is_active: true },
-    select: { id: true },
+  // Atomically restore — only updates a row that is currently soft-deleted (is_active: false)
+  // Using updateMany so we can detect "not found or already active" via count
+  const result = await db.user.updateMany({
+    where: { id: params.studentId, is_active: false },
+    data:  { is_active: true },
   });
+
+  if (result.count === 0) {
+    // Determine whether the user simply doesn't exist or is already active
+    const user = await db.user.findUnique({
+      where:  { id: params.studentId, is_active: undefined },
+      select: { is_active: true },
+    });
+    if (!user) throw new Error("Student not found");
+    throw new Error("Student is already active");
+  }
 
   void writeAuditLog({
     actorId:    params.restoredBy,

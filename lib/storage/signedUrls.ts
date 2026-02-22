@@ -23,6 +23,7 @@ import {
   getStorageClient,
   BUCKETS,
   SIGNED_URL_EXPIRY,
+  validateStoragePath,
 } from "@/lib/storage/supabase";
 
 // ── Internal: generate the signed URL ────────────────────────────────────────
@@ -80,6 +81,10 @@ export async function getAvatarSignedUrl(
   }
 
   // Prevent path traversal — storagePath must be within the avatars bucket
+  // Reject paths with ".." segments or leading slashes, then verify prefix
+  try { validateStoragePath(params.storagePath); } catch {
+    throw new InvalidStoragePathError(params.storagePath, "avatars");
+  }
   if (!params.storagePath.startsWith("avatars/")) {
     throw new InvalidStoragePathError(params.storagePath, "avatars");
   }
@@ -111,7 +116,10 @@ export interface TaskPdfSignedUrlParams {
 export async function getTaskPdfSignedUrl(
   params: TaskPdfSignedUrlParams,
 ): Promise<string> {
-  // Prevent path traversal
+  // Prevent path traversal — reject ".." segments and validate prefix
+  try { validateStoragePath(params.storagePath); } catch {
+    throw new InvalidStoragePathError(params.storagePath, "task-pdfs");
+  }
   if (!params.storagePath.startsWith("task-pdfs/")) {
     throw new InvalidStoragePathError(params.storagePath, "task-pdfs");
   }

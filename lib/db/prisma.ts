@@ -90,10 +90,24 @@ function createPrismaClient() {
           args: Prisma.UserFindUniqueArgs;
           query: (a: Prisma.UserFindUniqueArgs) => Promise<unknown>;
         }) {
-          if (shouldApplyFilter(args.where as Record<string, unknown>)) {
-            args.where = { ...args.where, is_active: true } as Prisma.UserFindUniqueArgs["where"];
+          // findUnique requires unique-field-only where clauses; is_active is not unique.
+          // Apply soft-delete as a post-fetch check instead of injecting into where.
+          if (!shouldApplyFilter(args.where as Record<string, unknown>)) {
+            return query(args);
           }
-          return query(args);
+          // Ensure is_active is selected so we can post-filter
+          const hadExplicitSelect = !!args.select;
+          const originalSelect = args.select;
+          if (hadExplicitSelect) {
+            args.select = { ...(args.select as Record<string, unknown>), is_active: true } as Prisma.UserFindUniqueArgs["select"];
+          }
+          const result = await query(args) as Record<string, unknown> | null;
+          if (!result || result.is_active === false) return null;
+          // Strip the injected is_active field if the caller did not request it
+          if (hadExplicitSelect && originalSelect && !("is_active" in (originalSelect as Record<string, unknown>))) {
+            delete result.is_active;
+          }
+          return result;
         },
 
         async findUniqueOrThrow({
@@ -103,10 +117,23 @@ function createPrismaClient() {
           args: Prisma.UserFindUniqueOrThrowArgs;
           query: (a: Prisma.UserFindUniqueOrThrowArgs) => Promise<unknown>;
         }) {
-          if (shouldApplyFilter(args.where as Record<string, unknown>)) {
-            args.where = { ...args.where, is_active: true } as Prisma.UserFindUniqueOrThrowArgs["where"];
+          // Same post-filter approach as findUnique to avoid adding non-unique fields to where
+          if (!shouldApplyFilter(args.where as Record<string, unknown>)) {
+            return query(args);
           }
-          return query(args);
+          const hadExplicitSelect = !!args.select;
+          const originalSelect = args.select;
+          if (hadExplicitSelect) {
+            args.select = { ...(args.select as Record<string, unknown>), is_active: true } as Prisma.UserFindUniqueOrThrowArgs["select"];
+          }
+          const result = await query(args) as Record<string, unknown>;
+          if (result.is_active === false) {
+            throw new Error("Record not found");
+          }
+          if (hadExplicitSelect && originalSelect && !("is_active" in (originalSelect as Record<string, unknown>))) {
+            delete result.is_active;
+          }
+          return result;
         },
 
         async count({

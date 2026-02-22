@@ -65,6 +65,19 @@ export function getStorageClient(): SupabaseClient {
   return _client;
 }
 
+// ── Path validation helper ────────────────────────────────────────────────────
+
+/**
+ * Validates a storage path to prevent path traversal attacks.
+ * Rejects paths with ".." segments or leading slashes.
+ * Throws if invalid.
+ */
+export function validateStoragePath(path: string): void {
+  if (path.startsWith("/") || path.includes("..")) {
+    throw new Error(`Invalid storage path: ${path}`);
+  }
+}
+
 // ── Upload helper ─────────────────────────────────────────────────────────────
 
 export interface UploadFileParams {
@@ -88,9 +101,7 @@ export async function uploadFile({
   contentType,
 }: UploadFileParams): Promise<string> {
   // Guard against path traversal attacks
-  if (path.includes("..") || path.startsWith("/")) {
-    throw new Error(`Invalid storage path: ${path}`);
-  }
+  validateStoragePath(path);
 
   const supabase = getStorageClient();
 
@@ -115,6 +126,7 @@ export async function uploadFile({
  * Safe to call even if the file does not exist (Supabase does not error).
  */
 export async function deleteFile(bucket: BucketName, path: string): Promise<void> {
+  validateStoragePath(path);
   const supabase = getStorageClient();
 
   const { error } = await supabase.storage.from(bucket).remove([path]);

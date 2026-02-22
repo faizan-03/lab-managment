@@ -6,7 +6,7 @@
  * Responsibilities:
  *   - Fetch all student evaluations for a task+section (Admin view)
  *   - Bulk-grade students with status + private feedback
- *   - Emit TASK_EVALUATED audit log per student graded
+ *   - Emit TASK_EVALUATED audit log per student actually graded
  *
  * RBAC is enforced at the route-handler layer (requireRole("ADMIN")).
  * This service trusts that the caller is already verified as Admin.
@@ -114,12 +114,10 @@ export async function getTaskSectionEvaluations(
  *
  * Each entry sets the student's status (COMPLETE | INCOMPLETE) and optional
  * private feedback. Only evaluations for students actually in the
- * StudentTaskEvaluation table for this task+section are updated —
- * attempts to grade students outside the assignment are silently skipped
- * (the DB unique constraint prevents phantom rows).
+ * StudentTaskEvaluation table for this task+section are updated.
  *
  * All updates run inside a single transaction.
- * Audit logs are written per-student after the transaction commits.
+ * Audit logs are written only for entries that actually updated a row.
  */
 export async function gradeStudents(params: GradeStudentsParams): Promise<void> {
   // Verify task → section assignment
@@ -132,10 +130,21 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
     throw new Error("Task is not assigned to this section");
   }
 
+  // Pre-fetch evaluation IDs so the audit log can reference them
+  const evalRows = await db.studentTaskEvaluation.findMany({
+    where: {
+      task_id:    params.taskId,
+      section_id: params.sectionId,
+      student_id: { in: params.entries.map((e) => e.studentId) },
+    },
+    select: { id: true, student_id: true },
+  });
+  const evalIdMap = new Map(evalRows.map((e) => [e.student_id, e.id]));
+
   const now = new Date();
 
-  // Atomic bulk update inside a transaction
-  await db.$transaction(
+  // Atomic bulk update inside a transaction — capture per-entry counts
+  const updateResults = await db.$transaction(
     params.entries.map((entry) =>
       db.studentTaskEvaluation.updateMany({
         where: {
@@ -153,22 +162,25 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
     ),
   );
 
-  // Audit log per student — non-blocking Promise.all
+  // Audit log per student that was actually updated (count > 0)
+  // Awaited so failures surface to the caller
   await Promise.all(
-    params.entries.map((entry) =>
-      writeAuditLog({
-        actorId:    params.gradedBy,
-        action:     "TASK_EVALUATED",
-        entityType: "student_task_evaluation",
-        entityId:   entry.studentId,
-        metadata: {
-          taskId:    params.taskId,
-          sectionId: params.sectionId,
-          studentId: entry.studentId,
-          status:    entry.status,
-        },
-        ipAddress: params.ipAddress,
-      }),
-    ),
+    params.entries
+      .filter((_, i) => updateResults[i].count > 0)
+      .map((entry) =>
+        writeAuditLog({
+          actorId:    params.gradedBy,
+          action:     "TASK_EVALUATED",
+          entityType: "student_task_evaluation",
+          entityId:   evalIdMap.get(entry.studentId) ?? entry.studentId,
+          metadata: {
+            taskId:    params.taskId,
+            sectionId: params.sectionId,
+            studentId: entry.studentId,
+            status:    entry.status,
+          },
+          ipAddress: params.ipAddress,
+        }),
+      ),
   );
 }

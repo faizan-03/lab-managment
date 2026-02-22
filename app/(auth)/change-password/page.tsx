@@ -18,11 +18,11 @@ import {
 export default function ChangePasswordPage() {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword]         = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrent, setShowCurrent]         = useState(false);
-  const [showNew, setShowNew]                 = useState(false);
-  const [loading, setLoading]                 = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,11 +39,11 @@ export default function ChangePasswordPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/auth/change-password", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
       });
-      const data = await res.json() as { error?: string };
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "Failed to change password");
       } else {
@@ -58,7 +58,13 @@ export default function ChangePasswordPage() {
   }
 
   function PasswordInput({
-    id, value, show, onToggle, onChange, placeholder, autoComplete,
+    id,
+    value,
+    show,
+    onToggle,
+    onChange,
+    placeholder,
+    autoComplete,
   }: {
     id: string;
     value: string;
@@ -83,6 +89,7 @@ export default function ChangePasswordPage() {
         <button
           type="button"
           onClick={onToggle}
+          aria-label={show ? "Hide password" : "Show password"}
           className="absolute inset-y-0 right-0 flex items-center px-3 text-[--color-muted-foreground] hover:text-[--color-foreground]"
           tabIndex={-1}
         >

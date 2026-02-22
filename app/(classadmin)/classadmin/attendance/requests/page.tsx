@@ -10,52 +10,65 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type CorrectionRequest = {
-  id:               string;
+  id: string;
   requested_status: string;
-  status:           string;
-  expires_at:       string;
-  created_at:       string;
-  subject:          { name: string; roll_number: string | null };
-  lab_session:      { session_date: string; session_number: number };
+  status: string;
+  expires_at: string;
+  created_at: string;
+  subject: { name: string; roll_number: string | null };
+  lab_session: { session_date: string; session_number: number };
 };
 
 export default function AttendanceRequestsPage() {
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
-  const [loading, setLoading]   = useState(true);
+  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
 
   // Form state
-  const [labSessionId,    setLabSessionId]    = useState("");
-  const [studentId,       setStudentId]       = useState("");
+  const [labSessionId, setLabSessionId] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [requestedStatus, setRequestedStatus] = useState("PRESENT");
-  const [reason,          setReason]          = useState("");
-  const [submitting,      setSubmitting]      = useState(false);
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   function fetchRequests() {
     setLoading(true);
     fetch("/api/classadmin/requests")
-      .then((r) => r.json() as Promise<{ correctionRequests?: CorrectionRequest[] }>)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json() as Promise<{
+          correctionRequests?: CorrectionRequest[];
+        }>;
+      })
       .then((d) => setRequests(d.correctionRequests ?? []))
       .catch(() => toast.error("Failed to load requests"))
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { fetchRequests(); }, []);
+  useEffect(() => {
+    fetchRequests();
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     try {
       const res = await fetch("/api/classadmin/requests", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({
+        body: JSON.stringify({
           requestCategory: "attendance",
-          labSessionId, studentId, requestedStatus, reason,
+          labSessionId,
+          studentId,
+          requestedStatus,
+          reason,
         }),
       });
-      const data = await res.json() as { error?: string };
-      if (!res.ok) { toast.error(data.error ?? "Failed to submit"); return; }
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to submit");
+        return;
+      }
       toast.success("Correction request submitted");
       setShowForm(false);
       fetchRequests();
@@ -67,9 +80,16 @@ export default function AttendanceRequestsPage() {
   }
 
   const statusVariant = (s: string) =>
-    s === "APPROVED" ? "success" : s === "REJECTED" ? "destructive" : s === "EXPIRED" ? "secondary" : "default";
+    s === "APPROVED"
+      ? "success"
+      : s === "REJECTED"
+        ? "destructive"
+        : s === "EXPIRED"
+          ? "secondary"
+          : "default";
 
-  if (loading) return <p className="text-[--color-muted-foreground]">Loading…</p>;
+  if (loading)
+    return <p className="text-[--color-muted-foreground]">Loading…</p>;
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -82,17 +102,31 @@ export default function AttendanceRequestsPage() {
 
       {showForm && (
         <Card>
-          <CardHeader><CardTitle className="text-base">Submit Correction Request</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Submit Correction Request
+            </CardTitle>
+          </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Lab Session ID</Label>
-                  <Input value={labSessionId} onChange={(e) => setLabSessionId(e.target.value)} placeholder="Session ID" required />
+                  <Input
+                    value={labSessionId}
+                    onChange={(e) => setLabSessionId(e.target.value)}
+                    placeholder="Session ID"
+                    required
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>Student ID</Label>
-                  <Input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Student ID" required />
+                  <Input
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value)}
+                    placeholder="Student ID"
+                    required
+                  />
                 </div>
               </div>
               <div className="space-y-1">
@@ -110,7 +144,7 @@ export default function AttendanceRequestsPage() {
               <div className="space-y-1">
                 <Label>Reason (min 10 chars)</Label>
                 <textarea
-                  className="flex min-h-[80px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm"
+                  className="flex min-h-20 w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   required
@@ -127,10 +161,14 @@ export default function AttendanceRequestsPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle className="text-base">My Requests</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">My Requests</CardTitle>
+        </CardHeader>
         <CardContent className="p-0">
           {requests.length === 0 ? (
-            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">No requests yet.</p>
+            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">
+              No requests yet.
+            </p>
           ) : (
             <ul className="divide-y divide-[--color-border]">
               {requests.map((r) => (
@@ -138,13 +176,28 @@ export default function AttendanceRequestsPage() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium">
-                        {r.subject.name} — {new Date(r.lab_session.session_date).toLocaleDateString()} S{r.lab_session.session_number}
+                        {r.subject.name} —{" "}
+                        {new Date(
+                          r.lab_session.session_date,
+                        ).toLocaleDateString()}{" "}
+                        S{r.lab_session.session_number}
                       </p>
                       <p className="text-xs text-[--color-muted-foreground]">
-                        Requested: {r.requested_status} · Expires: {new Date(r.expires_at).toLocaleString()}
+                        Requested: {r.requested_status} · Expires:{" "}
+                        {new Date(r.expires_at).toLocaleString()}
                       </p>
                     </div>
-                    <Badge variant={statusVariant(r.status) as "default" | "success" | "destructive" | "secondary"}>{r.status}</Badge>
+                    <Badge
+                      variant={
+                        statusVariant(r.status) as
+                          | "default"
+                          | "success"
+                          | "destructive"
+                          | "secondary"
+                      }
+                    >
+                      {r.status}
+                    </Badge>
                   </div>
                 </li>
               ))}

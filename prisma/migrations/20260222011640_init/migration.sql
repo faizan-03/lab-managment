@@ -306,6 +306,9 @@ ALTER TABLE "student_task_evaluations" ADD CONSTRAINT "student_task_evaluations_
 ALTER TABLE "student_task_evaluations" ADD CONSTRAINT "student_task_evaluations_student_id_fkey" FOREIGN KEY ("student_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "student_task_evaluations" ADD CONSTRAINT "student_task_evaluations_section_id_fkey" FOREIGN KEY ("section_id") REFERENCES "sections"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "student_task_evaluations" ADD CONSTRAINT "student_task_evaluations_evaluated_by_fkey" FOREIGN KEY ("evaluated_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey

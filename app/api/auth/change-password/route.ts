@@ -39,6 +39,14 @@ export async function POST(request: Request): Promise<Response> {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    // Guard: user must have a local password hash (not an OAuth-only account)
+    if (!user.password_hash) {
+      return NextResponse.json(
+        { error: "No local password is set for this account. Use your SSO provider or request a password reset." },
+        { status: 400 },
+      );
+    }
+
     // Verify current password
     const valid = await verifyPassword(data.currentPassword, user.password_hash);
     if (!valid) {

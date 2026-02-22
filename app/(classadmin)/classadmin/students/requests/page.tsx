@@ -10,9 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type StudentRequest = {
-  id:         string;
-  type:       string;
-  status:     string;
+  id: string;
+  type: string;
+  status: string;
   created_at: string;
   reviewed_at: string | null;
 };
@@ -21,16 +21,16 @@ type RequestType = "ADD" | "UPDATE" | "DELETE";
 
 export default function StudentRequestsPage() {
   const [requests, setRequests] = useState<StudentRequest[]>([]);
-  const [loading, setLoading]   = useState(true);
+  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [reqType, setReqType]   = useState<RequestType>("ADD");
+  const [reqType, setReqType] = useState<RequestType>("ADD");
 
   // ADD fields
-  const [name,       setName]       = useState("");
+  const [name, setName] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   // UPDATE fields
-  const [studentId,      setStudentId]      = useState("");
-  const [updateName,     setUpdateName]     = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [updateName, setUpdateName] = useState("");
   const [updateWhatsapp, setUpdateWhatsapp] = useState("");
   // DELETE field
   const [deleteStudentId, setDeleteStudentId] = useState("");
@@ -40,23 +40,28 @@ export default function StudentRequestsPage() {
   function fetchRequests() {
     setLoading(true);
     fetch("/api/classadmin/requests")
-      .then((r) => r.json() as Promise<{ studentRequests?: StudentRequest[] }>)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json() as Promise<{ studentRequests?: StudentRequest[] }>;
+      })
       .then((d) => setRequests(d.studentRequests ?? []))
       .catch(() => toast.error("Failed to load requests"))
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { fetchRequests(); }, []);
+  useEffect(() => {
+    fetchRequests();
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
 
     let payload: Record<string, unknown>;
-    if (reqType === "ADD")    payload = { name, roll_number: rollNumber };
+    if (reqType === "ADD") payload = { name, roll_number: rollNumber };
     else if (reqType === "UPDATE") {
       const changes: Record<string, string> = {};
-      if (updateName)     changes["name"]            = updateName;
+      if (updateName) changes["name"] = updateName;
       if (updateWhatsapp) changes["whatsapp_number"] = updateWhatsapp;
       payload = { student_id: studentId, changes };
     } else {
@@ -65,12 +70,19 @@ export default function StudentRequestsPage() {
 
     try {
       const res = await fetch("/api/classadmin/requests", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ requestCategory: "student", type: reqType, payload }),
+        body: JSON.stringify({
+          requestCategory: "student",
+          type: reqType,
+          payload,
+        }),
       });
-      const data = await res.json() as { error?: string };
-      if (!res.ok) { toast.error(data.error ?? "Failed to submit"); return; }
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to submit");
+        return;
+      }
       toast.success("Request submitted");
       setShowForm(false);
       fetchRequests();
@@ -81,10 +93,13 @@ export default function StudentRequestsPage() {
     }
   }
 
-  const statusVariant = (s: string): "default" | "success" | "destructive" | "secondary" =>
+  const statusVariant = (
+    s: string,
+  ): "default" | "success" | "destructive" | "secondary" =>
     s === "APPROVED" ? "success" : s === "REJECTED" ? "destructive" : "default";
 
-  if (loading) return <p className="text-[--color-muted-foreground]">Loading…</p>;
+  if (loading)
+    return <p className="text-[--color-muted-foreground]">Loading…</p>;
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -97,7 +112,9 @@ export default function StudentRequestsPage() {
 
       {showForm && (
         <Card>
-          <CardHeader><CardTitle className="text-base">Submit Request</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-base">Submit Request</CardTitle>
+          </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="space-y-1">
@@ -117,11 +134,19 @@ export default function StudentRequestsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label>Student Name</Label>
-                    <Input value={name} onChange={(e) => setName(e.target.value)} required />
+                    <Input
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label>Roll Number</Label>
-                    <Input value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} required />
+                    <Input
+                      value={rollNumber}
+                      onChange={(e) => setRollNumber(e.target.value)}
+                      required
+                    />
                   </div>
                 </div>
               )}
@@ -130,16 +155,26 @@ export default function StudentRequestsPage() {
                 <div className="space-y-3">
                   <div className="space-y-1">
                     <Label>Student ID</Label>
-                    <Input value={studentId} onChange={(e) => setStudentId(e.target.value)} required />
+                    <Input
+                      value={studentId}
+                      onChange={(e) => setStudentId(e.target.value)}
+                      required
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <Label>New Name (optional)</Label>
-                      <Input value={updateName} onChange={(e) => setUpdateName(e.target.value)} />
+                      <Input
+                        value={updateName}
+                        onChange={(e) => setUpdateName(e.target.value)}
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label>New WhatsApp (optional)</Label>
-                      <Input value={updateWhatsapp} onChange={(e) => setUpdateWhatsapp(e.target.value)} />
+                      <Input
+                        value={updateWhatsapp}
+                        onChange={(e) => setUpdateWhatsapp(e.target.value)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -148,7 +183,11 @@ export default function StudentRequestsPage() {
               {reqType === "DELETE" && (
                 <div className="space-y-1">
                   <Label>Student ID</Label>
-                  <Input value={deleteStudentId} onChange={(e) => setDeleteStudentId(e.target.value)} required />
+                  <Input
+                    value={deleteStudentId}
+                    onChange={(e) => setDeleteStudentId(e.target.value)}
+                    required
+                  />
                 </div>
               )}
 
@@ -162,14 +201,21 @@ export default function StudentRequestsPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle className="text-base">My Requests</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">My Requests</CardTitle>
+        </CardHeader>
         <CardContent className="p-0">
           {requests.length === 0 ? (
-            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">No requests yet.</p>
+            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">
+              No requests yet.
+            </p>
           ) : (
             <ul className="divide-y divide-[--color-border]">
               {requests.map((r) => (
-                <li key={r.id} className="flex items-center justify-between px-6 py-3">
+                <li
+                  key={r.id}
+                  className="flex items-center justify-between px-6 py-3"
+                >
                   <div>
                     <p className="text-sm font-medium">{r.type}</p>
                     <p className="text-xs text-[--color-muted-foreground]">

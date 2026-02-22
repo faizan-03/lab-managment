@@ -73,7 +73,16 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({ error: "Image must be under 5 MB" }, { status: 400 });
       }
 
-      const ext         = avatarFile.name.split(".").pop() ?? "jpg";
+      const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+      const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"];
+      const ext = (avatarFile.name.split(".").pop() ?? "").toLowerCase();
+      if (!ALLOWED_EXTENSIONS.includes(ext) || !ALLOWED_MIME_TYPES.includes(avatarFile.type)) {
+        return NextResponse.json(
+          { error: "Only JPEG, PNG, WebP, or GIF images are allowed" },
+          { status: 400 },
+        );
+      }
+
       const storagePath = `avatars/${session.userId}-${randomUUID()}.${ext}`;
       const buffer      = Buffer.from(await avatarFile.arrayBuffer());
 

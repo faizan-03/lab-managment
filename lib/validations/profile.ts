@@ -20,7 +20,7 @@ export type CompleteProfileInput = z.infer<typeof completeProfileSchema>;
 
 export const updateProfileSchema = z
   .object({
-    name:            z.string().min(1).max(200).optional(),
+    name:            z.string().trim().min(1).max(200).optional(),
     whatsapp_number: z
       .string()
       .trim()

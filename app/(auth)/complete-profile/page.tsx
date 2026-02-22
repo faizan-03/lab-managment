@@ -16,13 +16,13 @@ import {
 } from "@/components/ui/card";
 
 export default function CompleteProfilePage() {
-  const router  = useRouter();
+  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [whatsapp, setWhatsapp]       = useState("");
-  const [preview, setPreview]         = useState<string | null>(null);
-  const [file, setFile]               = useState<File | null>(null);
-  const [loading, setLoading]         = useState(false);
+  const [whatsapp, setWhatsapp] = useState("");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [loading, setLoading] = useState(false);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -52,9 +52,9 @@ export default function CompleteProfilePage() {
 
       const res = await fetch("/api/student/profile", {
         method: "POST",
-        body:   formData,
+        body: formData,
       });
-      const data = await res.json() as { error?: string };
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "Failed to save profile");
       } else {
@@ -83,9 +83,11 @@ export default function CompleteProfilePage() {
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Avatar picker */}
           <div className="flex flex-col items-center gap-3">
-            <div
+            <button
+              type="button"
               onClick={() => fileRef.current?.click()}
-              className="relative h-24 w-24 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-[--color-border] bg-[--color-muted] hover:border-[--color-primary] transition-colors"
+              aria-label="Upload profile picture"
+              className="relative h-24 w-24 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-[--color-border] bg-[--color-muted] hover:border-[--color-primary] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-primary]"
             >
               {preview ? (
                 <img
@@ -99,7 +101,7 @@ export default function CompleteProfilePage() {
                   <span className="text-xs">Photo</span>
                 </div>
               )}
-            </div>
+            </button>
             <input
               ref={fileRef}
               type="file"

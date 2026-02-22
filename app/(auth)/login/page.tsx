@@ -56,7 +56,7 @@ export default function LoginPage() {
     <div className="w-full max-w-md">
       {/* Brand */}
       <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-linear-to-br from-violet-500 to-indigo-600 shadow-lg shadow-indigo-500/40 mb-4">
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-lg shadow-indigo-500/40 mb-4">
           <FlaskConical size={30} className="text-white" />
         </div>
         <h1 className="text-3xl font-extrabold text-white tracking-tight">
@@ -72,7 +72,7 @@ export default function LoginPage() {
 
       {/* Card */}
       <div className="relative rounded-2xl">
-        <div className="absolute -inset-0.5 bg-gradient-to-br from-violet-500/50 via-indigo-500/20 to-cyan-500/40 rounded-2xl blur-sm" />
+        <div className="absolute -inset-0.5 bg-linear-to-br from-violet-500/50 via-indigo-500/20 to-cyan-500/40 rounded-2xl blur-sm" />
         <div className="relative bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl">
           <h2 className="text-xl font-semibold text-white mb-0.5">Welcome back</h2>
           <p className="text-slate-400 text-sm mb-6">Sign in to continue to your dashboard</p>
@@ -126,7 +126,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="relative w-full flex items-center justify-center gap-2 py-3 px-6 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-indigo-500/30 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98] mt-1"
+              className="relative w-full flex items-center justify-center gap-2 py-3 px-6 rounded-xl font-semibold text-sm text-white bg-linear-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-indigo-500/30 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98] mt-1"
             >
               {loading && <Loader2 className="animate-spin" size={16} />}
               {loading ? "Signing in…" : "Sign In"}

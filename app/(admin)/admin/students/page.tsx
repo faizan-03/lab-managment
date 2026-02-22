@@ -10,40 +10,48 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type User = {
-  id:          string;
-  name:        string;
-  email:       string;
-  role:        string;
+  id: string;
+  name: string;
+  email: string;
+  role: string;
   roll_number: string | null;
-  section_id:  string | null;
-  is_active:   boolean;
+  section_id: string | null;
+  is_active: boolean;
   is_verified: boolean;
 };
 
 export default function AdminStudentsPage() {
-  const [users,   setUsers]   = useState<User[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search,  setSearch]  = useState("");
+  const [search, setSearch] = useState("");
 
   // Bulk create state
-  const [sectionId,  setSectionId]  = useState("");
-  const [bulkInput,  setBulkInput]  = useState("");
-  const [creating,   setCreating]   = useState(false);
+  const [sectionId, setSectionId] = useState("");
+  const [bulkInput, setBulkInput] = useState("");
+  const [creating, setCreating] = useState(false);
 
   function fetchUsers() {
     setLoading(true);
     fetch("/api/admin/students")
-      .then((r) => r.json() as Promise<{ users?: User[] }>)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json() as Promise<{ users?: User[] }>;
+      })
       .then((d) => setUsers(d.users ?? []))
       .catch(() => toast.error("Failed to load users"))
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    fetchUsers();
+  }, []);
 
   async function handleBulkCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!sectionId.trim()) { toast.error("Section ID is required"); return; }
+    if (!sectionId.trim()) {
+      toast.error("Section ID is required");
+      return;
+    }
 
     const rows = bulkInput
       .split("\n")
@@ -62,13 +70,22 @@ export default function AdminStudentsPage() {
     setCreating(true);
     try {
       const res = await fetch("/api/admin/students", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ sectionId, rows }),
+        body: JSON.stringify({ sectionId, rows }),
       });
-      const data = await res.json() as { error?: string; created?: number; skipped?: string[] };
-      if (!res.ok) { toast.error(data.error ?? "Failed to create"); return; }
-      toast.success(`Created ${data.created} student(s)${data.skipped?.length ? `, skipped ${data.skipped.length}` : ""}`);
+      const data = (await res.json()) as {
+        error?: string;
+        created?: number;
+        skipped?: string[];
+      };
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to create");
+        return;
+      }
+      toast.success(
+        `Created ${data.created} student(s)${data.skipped?.length ? `, skipped ${data.skipped.length}` : ""}`,
+      );
       setBulkInput("");
       fetchUsers();
     } catch {
@@ -80,36 +97,42 @@ export default function AdminStudentsPage() {
 
   async function handlePromote(studentId: string) {
     const res = await fetch("/api/admin/students?action=promote", {
-      method:  "POST",
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ studentId }),
+      body: JSON.stringify({ studentId }),
     });
-    if (res.ok) { toast.success("Promoted to Class Admin"); fetchUsers(); }
-    else {
-      const d = await res.json() as { error?: string };
+    if (res.ok) {
+      toast.success("Promoted to Class Admin");
+      fetchUsers();
+    } else {
+      const d = (await res.json()) as { error?: string };
       toast.error(d.error ?? "Failed");
     }
   }
 
   async function handleDelete(studentId: string) {
     const res = await fetch("/api/admin/students?action=delete", {
-      method:  "POST",
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ studentId }),
+      body: JSON.stringify({ studentId }),
     });
-    if (res.ok) { toast.success("Student deactivated"); fetchUsers(); }
-    else {
-      const d = await res.json() as { error?: string };
+    if (res.ok) {
+      toast.success("Student deactivated");
+      fetchUsers();
+    } else {
+      const d = (await res.json()) as { error?: string };
       toast.error(d.error ?? "Failed");
     }
   }
 
-  const filtered = users.filter((u) =>
-    u.name.toLowerCase().includes(search.toLowerCase()) ||
-    u.email.toLowerCase().includes(search.toLowerCase()),
+  const filtered = users.filter(
+    (u) =>
+      u.name.toLowerCase().includes(search.toLowerCase()) ||
+      u.email.toLowerCase().includes(search.toLowerCase()),
   );
 
-  if (loading) return <p className="text-[--color-muted-foreground]">Loading…</p>;
+  if (loading)
+    return <p className="text-[--color-muted-foreground]">Loading…</p>;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -117,12 +140,19 @@ export default function AdminStudentsPage() {
 
       {/* Bulk create */}
       <Card>
-        <CardHeader><CardTitle className="text-base">Bulk Create Students</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">Bulk Create Students</CardTitle>
+        </CardHeader>
         <CardContent>
           <form onSubmit={handleBulkCreate} className="space-y-3">
             <div className="space-y-1">
               <Label>Section ID</Label>
-              <Input value={sectionId} onChange={(e) => setSectionId(e.target.value)} placeholder="Section UUID" required />
+              <Input
+                value={sectionId}
+                onChange={(e) => setSectionId(e.target.value)}
+                placeholder="Section UUID"
+                required
+              />
             </div>
             <div className="space-y-1">
               <Label>Students (one per line: Name, RollNumber)</Label>
@@ -167,10 +197,15 @@ export default function AdminStudentsPage() {
             </thead>
             <tbody>
               {filtered.map((u) => (
-                <tr key={u.id} className="border-b border-[--color-border] hover:bg-[--color-muted]/30">
+                <tr
+                  key={u.id}
+                  className="border-b border-[--color-border] hover:bg-[--color-muted]/30"
+                >
                   <td className="px-6 py-3">
                     <p className="font-medium">{u.name}</p>
-                    <p className="text-xs text-[--color-muted-foreground]">{u.email}</p>
+                    <p className="text-xs text-[--color-muted-foreground]">
+                      {u.email}
+                    </p>
                   </td>
                   <td className="px-4 py-3">
                     <Badge variant="secondary">{u.role}</Badge>
@@ -183,12 +218,20 @@ export default function AdminStudentsPage() {
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
                       {u.role === "STUDENT" && u.is_active && (
-                        <Button size="sm" variant="outline" onClick={() => handlePromote(u.id)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handlePromote(u.id)}
+                        >
                           Promote
                         </Button>
                       )}
                       {u.is_active && (
-                        <Button size="sm" variant="destructive" onClick={() => handleDelete(u.id)}>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => handleDelete(u.id)}
+                        >
                           Delete
                         </Button>
                       )}
@@ -198,7 +241,10 @@ export default function AdminStudentsPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-4 text-center text-[--color-muted-foreground]">
+                  <td
+                    colSpan={4}
+                    className="px-6 py-4 text-center text-[--color-muted-foreground]"
+                  >
                     No users found
                   </td>
                 </tr>

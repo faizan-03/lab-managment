@@ -29,7 +29,11 @@ export const updateStudentPayloadSchema = z.object({
         .regex(/^\+?[1-9]\d{9,14}$/)
         .optional(),
     })
-    .strict(), // reject any extra fields — prevents role/email escalation
+    .strict() // reject any extra fields — prevents role/email escalation
+    .refine(
+      (obj) => obj.name !== undefined || obj.whatsapp_number !== undefined,
+      { message: "At least one field must be provided in changes" },
+    ),
 });
 
 // ── DELETE student request payload ────────────────────────────────────────────

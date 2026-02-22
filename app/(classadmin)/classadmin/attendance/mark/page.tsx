@@ -10,14 +10,18 @@ import { Label } from "@/components/ui/label";
 
 type AttendanceEntry = {
   studentId: string;
-  status:    "PRESENT" | "ABSENT" | "LATE";
+  status: "PRESENT" | "ABSENT" | "LATE";
 };
 
 export default function MarkAttendancePage() {
-  const [sessionDate,   setSessionDate]   = useState(new Date().toISOString().slice(0, 10));
+  const [sessionDate, setSessionDate] = useState(
+    new Date().toISOString().slice(0, 10),
+  );
   const [sessionNumber, setSessionNumber] = useState<1 | 2>(1);
-  const [entries, setEntries]             = useState<AttendanceEntry[]>([{ studentId: "", status: "PRESENT" }]);
-  const [loading, setLoading]             = useState(false);
+  const [entries, setEntries] = useState<AttendanceEntry[]>([
+    { studentId: "", status: "PRESENT" },
+  ]);
+  const [loading, setLoading] = useState(false);
 
   function addEntry() {
     setEntries((prev) => [...prev, { studentId: "", status: "PRESENT" }]);
@@ -28,7 +32,9 @@ export default function MarkAttendancePage() {
   }
 
   function updateEntry(i: number, field: keyof AttendanceEntry, value: string) {
-    setEntries((prev) => prev.map((e, idx) => idx === i ? { ...e, [field]: value } : e));
+    setEntries((prev) =>
+      prev.map((e, idx) => (idx === i ? { ...e, [field]: value } : e)),
+    );
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -40,15 +46,21 @@ export default function MarkAttendancePage() {
     setLoading(true);
     try {
       const res = await fetch("/api/classadmin/attendance", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({
+        body: JSON.stringify({
           sessionDate,
           sessionNumber,
-          records: entries.map((e) => ({ studentId: e.studentId.trim(), status: e.status })),
+          records: entries.map((e) => ({
+            studentId: e.studentId.trim(),
+            status: e.status,
+          })),
         }),
       });
-      const data = await res.json() as { error?: string; markedCount?: number };
+      const data = (await res.json()) as {
+        error?: string;
+        markedCount?: number;
+      };
       if (!res.ok) {
         toast.error(data.error ?? "Failed to mark attendance");
       } else {
@@ -67,7 +79,9 @@ export default function MarkAttendancePage() {
       <h1 className="text-2xl font-semibold">Mark Attendance</h1>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Session Details</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">Session Details</CardTitle>
+        </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
@@ -87,7 +101,9 @@ export default function MarkAttendancePage() {
                   id="session"
                   className="flex h-10 w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm"
                   value={sessionNumber}
-                  onChange={(e) => setSessionNumber(Number(e.target.value) as 1 | 2)}
+                  onChange={(e) =>
+                    setSessionNumber(Number(e.target.value) as 1 | 2)
+                  }
                 >
                   <option value={1}>Session 1</option>
                   <option value={2}>Session 2</option>
@@ -98,7 +114,12 @@ export default function MarkAttendancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>Students</Label>
-                <Button type="button" variant="outline" size="sm" onClick={addEntry}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addEntry}
+                >
                   <Plus size={14} /> Add
                 </Button>
               </div>
@@ -108,7 +129,9 @@ export default function MarkAttendancePage() {
                   <Input
                     placeholder="Student ID"
                     value={entry.studentId}
-                    onChange={(e) => updateEntry(i, "studentId", e.target.value)}
+                    onChange={(e) =>
+                      updateEntry(i, "studentId", e.target.value)
+                    }
                     className="flex-1"
                     required
                   />
@@ -122,7 +145,13 @@ export default function MarkAttendancePage() {
                     <option value="LATE">Late</option>
                   </select>
                   {entries.length > 1 && (
-                    <Button type="button" variant="ghost" size="icon" onClick={() => removeEntry(i)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeEntry(i)}
+                      aria-label={`Remove entry ${i + 1}`}
+                    >
                       <Trash2 size={14} />
                     </Button>
                   )}

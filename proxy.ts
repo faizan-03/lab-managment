@@ -39,6 +39,8 @@ const PUBLIC_PATHS = new Set([
 const FIRST_LOGIN_ALLOWED = new Set([
   "/change-password",
   "/api/auth/change-password",
+  // Logout must always be reachable, even before the user changes their password
+  "/api/auth/logout",
 ]);
 
 /** Routes accessible once authenticated (even without email verification). */

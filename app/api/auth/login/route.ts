@@ -65,11 +65,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (!user.password_hash) {
-   return NextResponse.json(
-     { error: "Invalid email or password" },
-     { status: 401 },
-   );
- }
+    return NextResponse.json(
+      { error: "Invalid email or password" },
+      { status: 401 },
+    );
+  }
 
   const passwordValid = await verifyPassword(data.password, user.password_hash);
   if (!passwordValid) {

@@ -4,6 +4,7 @@
  * Admin task management: create tasks, assign to sections, auto-create evaluations.
  */
 
+import { Prisma }      from "@prisma/client";
 import { db }          from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
 import type { TaskRecord } from "@/lib/db/tasks";
@@ -65,13 +66,8 @@ export async function assignTaskToSections(
   let evaluationsCreated  = 0;
 
   for (const sectionId of params.sectionIds) {
-    // Upsert assignment (idempotent)
-    const existing = await db.taskAssignment.findUnique({
-      where: { task_id_section_id: { task_id: params.taskId, section_id: sectionId } },
-      select: { id: true },
-    });
-
-    if (!existing) {
+    // Atomic create — handle unique-constraint race by catching P2002
+    try {
       await db.taskAssignment.create({
         data: { task_id: params.taskId, section_id: sectionId },
       });
@@ -84,7 +80,7 @@ export async function assignTaskToSections(
       });
 
       if (students.length > 0) {
-        await db.studentTaskEvaluation.createMany({
+        const { count } = await db.studentTaskEvaluation.createMany({
           data: students.map((s) => ({
             task_id:    params.taskId,
             student_id: s.id,
@@ -92,8 +88,17 @@ export async function assignTaskToSections(
           })),
           skipDuplicates: true,
         });
-        evaluationsCreated += students.length;
+        evaluationsCreated += count;
       }
+    } catch (err) {
+      // Unique constraint violation — assignment already exists, skip
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        continue;
+      }
+      throw err;
     }
   }
 

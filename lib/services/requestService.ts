@@ -50,16 +50,21 @@ export interface SubmitStudentRequestParams {
 export async function submitStudentRequest(
   params: SubmitStudentRequestParams,
 ): Promise<{ requestId: string }> {
-  // Validate payload shape per type
+  // Validate type then payload shape
   const validators: Record<string, z.ZodTypeAny> = {
     ADD:    addStudentPayloadSchema,
     UPDATE: updateStudentPayloadSchema,
     DELETE: deleteStudentPayloadSchema,
   };
 
-  const parseResult = validators[params.type]?.safeParse(params.payload);
-  if (!parseResult?.success) {
-    throw new Error(`Invalid payload for ${params.type} request: ${parseResult?.error.message}`);
+  const validator = validators[params.type];
+  if (!validator) {
+    throw new Error(`Unknown request type: ${params.type}`);
+  }
+
+  const parseResult = validator.safeParse(params.payload);
+  if (!parseResult.success) {
+    throw new Error(`Invalid payload for ${params.type} request: ${parseResult.error.message}`);
   }
 
   const request = await db.studentRequest.create({
@@ -95,6 +100,7 @@ export interface ReviewStudentRequestParams {
 
 /**
  * Admin approves or rejects a pending StudentRequest.
+ * Uses an atomic conditional update to prevent TOCTOU races.
  * On APPROVED: executes the side-effect (create/update/soft-delete student).
  * On REJECTED: updates status only.
  */
@@ -114,11 +120,15 @@ export async function reviewStudentRequest(
   const now = new Date();
 
   if (params.decision === "REJECTED") {
-    await db.studentRequest.update({
-      where:  { id: params.requestId },
-      data:   { status: "REJECTED", reviewed_by: params.reviewedBy, reviewed_at: now },
-      select: { id: true },
+    // Atomic conditional update — only updates if still PENDING
+    const result = await db.studentRequest.updateMany({
+      where: { id: params.requestId, status: "PENDING" },
+      data:  { status: "REJECTED", reviewed_by: params.reviewedBy, reviewed_at: now },
     });
+
+    if (result.count === 0) {
+      throw new Error("Request was already processed by another reviewer");
+    }
 
     await writeAuditLog({
       actorId:    params.reviewedBy,
@@ -146,24 +156,26 @@ async function executeStudentRequestApproval(
     const email        = `${payload.roll_number}@uog.edu.pk`;
     const passwordHash = await hashPassword(payload.roll_number);
 
-    await db.$transaction([
-      db.user.create({
-        data: {
-          name:                 payload.name,
-          email,
-          password_hash:        passwordHash,
-          role:                 "STUDENT",
-          roll_number:          payload.roll_number,
-          section_id:           request.section_id,
-          must_change_password: true,
-          is_verified:          false,
-        },
-      }),
-      db.studentRequest.update({
-        where: { id: request.id },
-        data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
-      }),
-    ]);
+    const updateResult = await db.studentRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
+      data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
+    });
+    if (updateResult.count === 0) {
+      throw new Error("Request was already processed by another reviewer");
+    }
+
+    await db.user.create({
+      data: {
+        name:                 payload.name,
+        email,
+        password_hash:        passwordHash,
+        role:                 "STUDENT",
+        roll_number:          payload.roll_number,
+        section_id:           request.section_id,
+        must_change_password: true,
+        is_verified:          false,
+      },
+    });
 
     await Promise.all([
       writeAuditLog({
@@ -182,16 +194,28 @@ async function executeStudentRequestApproval(
   } else if (request.type === "UPDATE") {
     const payload = updateStudentPayloadSchema.parse(request.payload);
 
-    await db.$transaction([
-      db.user.update({
-        where: { id: payload.student_id },
-        data:  payload.changes,
-      }),
-      db.studentRequest.update({
-        where: { id: request.id },
-        data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
-      }),
-    ]);
+    // Verify the target student exists and belongs to this section
+    const student = await db.user.findUnique({
+      where:  { id: payload.student_id },
+      select: { id: true, section_id: true },
+    });
+    if (!student) throw new Error(`Student ${payload.student_id} not found`);
+    if (student.section_id !== request.section_id) {
+      throw new Error(`Student does not belong to section ${request.section_id}`);
+    }
+
+    const updateResult = await db.studentRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
+      data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
+    });
+    if (updateResult.count === 0) {
+      throw new Error("Request was already processed by another reviewer");
+    }
+
+    await db.user.update({
+      where: { id: payload.student_id },
+      data:  payload.changes,
+    });
 
     await writeAuditLog({
       actorId: params.reviewedBy, action: "STUDENT_REQUEST_APPROVED",
@@ -204,20 +228,32 @@ async function executeStudentRequestApproval(
   } else if (request.type === "DELETE") {
     const payload = deleteStudentPayloadSchema.parse(request.payload);
 
+    // Verify the student exists and is currently active before soft-deleting
+    const student = await db.user.findUnique({
+      where:  { id: payload.student_id },
+      select: { id: true, is_active: true },
+    });
+    if (!student) throw new Error(`Student ${payload.student_id} not found`);
+    if (!student.is_active) throw new Error("Student is already inactive");
+
+    const updateResult = await db.studentRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
+      data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
+    });
+    if (updateResult.count === 0) {
+      throw new Error("Request was already processed by another reviewer");
+    }
+
     await db.$transaction([
-      // Soft-delete the student
-      db.user.update({
-        where: { id: payload.student_id },
+      // Soft-delete the student (requires is_active: true to guard against double-delete)
+      db.user.updateMany({
+        where: { id: payload.student_id, is_active: true },
         data:  { is_active: false },
       }),
       // Revoke ALL refresh tokens — force logout from all devices
       db.refreshToken.updateMany({
         where: { user_id: payload.student_id, revoked_at: null },
         data:  { revoked_at: now },
-      }),
-      db.studentRequest.update({
-        where: { id: request.id },
-        data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
       }),
     ]);
 
@@ -235,6 +271,21 @@ async function executeStudentRequestApproval(
         ipAddress: params.ipAddress,
       }),
     ]);
+
+  } else {
+    // Unrecognised request type — record the anomaly and fail loudly
+    await writeAuditLog({
+      actorId:    params.reviewedBy,
+      action:     "STUDENT_REQUEST_APPROVED", // closest available action
+      entityType: "student_request",
+      entityId:   request.id,
+      metadata:   { type: request.type, requestId: request.id, error: "unknown_type" },
+      ipAddress:  params.ipAddress,
+    }).catch((e) => console.error("[requestService] audit for unknown type failed:", e));
+
+    throw new Error(
+      `Unknown student request type "${request.type}" (request id: ${request.id})`,
+    );
   }
 }
 
@@ -310,9 +361,10 @@ export interface ReviewCorrectionRequestParams {
 
 /**
  * Admin approves or rejects an attendance correction request.
+ * Uses atomic conditional updates to prevent TOCTOU races.
  * On APPROVED: upserts the Attendance record to the requested status.
  * On REJECTED: updates status only.
- * Expired requests cannot be reviewed (status set to EXPIRED automatically).
+ * Expired requests cannot be reviewed (status set to EXPIRED atomically).
  */
 export async function reviewAttendanceCorrectionRequest(
   params: ReviewCorrectionRequestParams,
@@ -336,22 +388,24 @@ export async function reviewAttendanceCorrectionRequest(
 
   const now = new Date();
 
-  // Auto-expire
+  // Atomically expire if past the deadline
   if (request.expires_at < now) {
-    await db.attendanceUpdateRequest.update({
-      where:  { id: params.requestId },
-      data:   { status: "EXPIRED" },
-      select: { id: true },
+    await db.attendanceUpdateRequest.updateMany({
+      where: { id: params.requestId, status: "PENDING" },
+      data:  { status: "EXPIRED" },
     });
     throw new Error("Correction request has expired (24-hour window passed)");
   }
 
   if (params.decision === "REJECTED") {
-    await db.attendanceUpdateRequest.update({
-      where:  { id: params.requestId },
-      data:   { status: "REJECTED", reviewed_by: params.reviewedBy, reviewed_at: now },
-      select: { id: true },
+    const result = await db.attendanceUpdateRequest.updateMany({
+      where: { id: params.requestId, status: "PENDING" },
+      data:  { status: "REJECTED", reviewed_by: params.reviewedBy, reviewed_at: now },
     });
+
+    if (result.count === 0) {
+      throw new Error("Request was already processed by another reviewer");
+    }
 
     await writeAuditLog({
       actorId:    params.reviewedBy,
@@ -363,27 +417,30 @@ export async function reviewAttendanceCorrectionRequest(
     return;
   }
 
-  // ── APPROVED — upsert the attendance record ────────────────────────────────
-  await db.$transaction([
-    db.attendance.upsert({
-      where: {
-        student_id_lab_session_id: {
-          student_id:     request.student_id,
-          lab_session_id: request.lab_session_id,
-        },
-      },
-      update: { status: request.requested_status },
-      create: {
+  // ── APPROVED — atomically update request status then upsert attendance ─────
+  const result = await db.attendanceUpdateRequest.updateMany({
+    where: { id: params.requestId, status: "PENDING" },
+    data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
+  });
+
+  if (result.count === 0) {
+    throw new Error("Request was already processed by another reviewer");
+  }
+
+  await db.attendance.upsert({
+    where: {
+      student_id_lab_session_id: {
         student_id:     request.student_id,
         lab_session_id: request.lab_session_id,
-        status:         request.requested_status,
       },
-    }),
-    db.attendanceUpdateRequest.update({
-      where: { id: params.requestId },
-      data:  { status: "APPROVED", reviewed_by: params.reviewedBy, reviewed_at: now },
-    }),
-  ]);
+    },
+    update: { status: request.requested_status },
+    create: {
+      student_id:     request.student_id,
+      lab_session_id: request.lab_session_id,
+      status:         request.requested_status,
+    },
+  });
 
   await writeAuditLog({
     actorId:    params.reviewedBy,

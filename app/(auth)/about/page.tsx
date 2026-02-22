@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Mail, Linkedin, Globe, Code2, BrainCircuit } from "lucide-react";
 
 export const metadata = {
-  title: "About the Developer | Lab Management System",
+  title: "About the Developer | LabTrack",
 };
 
 export default function AboutPage() {

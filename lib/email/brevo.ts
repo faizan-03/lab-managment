@@ -65,14 +65,14 @@ export interface SendOtpEmailParams {
  */
 export async function sendOtpEmail({ to, otp }: SendOtpEmailParams): Promise<void> {
   const fromEmail = process.env.BREVO_SENDER_EMAIL ?? process.env.BREVO_FROM_EMAIL;
-  const fromName  = process.env.BREVO_SENDER_NAME  ?? process.env.BREVO_FROM_NAME ?? "Lab Management System";
+  const fromName  = process.env.BREVO_SENDER_NAME  ?? process.env.BREVO_FROM_NAME ?? "LabTrack";
 
   if (!fromEmail) throw new Error("BREVO_SENDER_EMAIL is not configured");
 
   await sendEmail({
     sender: { name: fromName, email: fromEmail },
     to: [{ email: to }],
-    subject: "Your Verification Code — Lab Management System",
+    subject: "Your Verification Code — LabTrack",
     htmlContent: buildOtpEmailHtml(otp),
   });
 }
@@ -101,7 +101,7 @@ function buildOtpEmailHtml(otp: string): string {
                 <tr>
                   <td align="center" style="padding-bottom: 24px;">
                     <h2 style="margin: 0; font-size: 20px; color: #111827;">
-                      Lab Management System
+                      LabTrack
                     </h2>
                     <p style="margin: 8px 0 0; color: #6b7280; font-size: 14px;">
                       Email Verification

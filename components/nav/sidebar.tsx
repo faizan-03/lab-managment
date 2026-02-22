@@ -225,7 +225,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
             className="text-sm font-semibold"
             style={{ color: "var(--sidebar-text-bright)" }}
           >
-            Lab Management
+            LabTrack
           </p>
           <p
             className="text-[11px] font-medium mt-0.5"

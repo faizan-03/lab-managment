@@ -186,7 +186,7 @@ export default function LoginPage() {
         </form>
 
         <p className="text-slate-600 text-xs mt-8 text-center lg:text-left">
-          © {new Date().getFullYear()} University of Gujrat — Lab Management System
+          © {new Date().getFullYear()} University of Gujrat — LabTrack
         </p>
       </div>
     </div>

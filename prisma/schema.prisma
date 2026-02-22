@@ -1,5 +1,5 @@
 // ============================================================
-// Lab Management System — Prisma Schema
+// LabTrack — Prisma Schema
 // ============================================================
 
 generator client {

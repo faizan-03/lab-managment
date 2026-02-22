@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lab Management",
-  description: "Lab Management System",
+  title: "LabTrack",
+  description: "LabTrack — Lab Management System",
 };
 
 export default function RootLayout({

@@ -10,6 +10,7 @@ import {
   Clock,
   ArrowRight,
   ClipboardList,
+  Timer,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,71 @@ function formatDateTime(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+// ── Countdown helper ─────────────────────────────────────────────────────────
+
+function getTimeRemaining(deadline: string): {
+  expired: boolean;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  urgent: boolean;    // < 6 hours
+  label: string;
+} {
+  const diff = new Date(deadline).getTime() - Date.now();
+  if (diff <= 0) {
+    return { expired: true, days: 0, hours: 0, minutes: 0, seconds: 0, urgent: false, label: "Expired" };
+  }
+
+  const days    = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours   = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const minutes = Math.floor((diff / (1000 * 60)) % 60);
+  const seconds = Math.floor((diff / 1000) % 60);
+  const urgent  = diff < 6 * 60 * 60 * 1000;
+
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0 || days > 0) parts.push(`${hours}h`);
+  parts.push(`${minutes}m`);
+  if (days === 0) parts.push(`${seconds}s`);
+
+  return { expired: false, days, hours, minutes, seconds, urgent, label: parts.join(" ") };
+}
+
+function CountdownBadge({ deadline }: { deadline: string }) {
+  const [remaining, setRemaining] = useState(() => getTimeRemaining(deadline));
+
+  useEffect(() => {
+    const id = setInterval(() => setRemaining(getTimeRemaining(deadline)), 1000);
+    return () => clearInterval(id);
+  }, [deadline]);
+
+  if (remaining.expired) {
+    return (
+      <span className="flex items-center gap-1 text-xs font-medium text-[hsl(0_72%_65%)]">
+        <Timer size={12} />
+        Deadline passed
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={[
+        "flex items-center gap-1 text-xs font-semibold tabular-nums",
+        remaining.urgent
+          ? "text-[hsl(0_72%_65%)] animate-pulse"
+          : remaining.days === 0
+            ? "text-[hsl(38_92%_65%)]"
+            : "text-[hsl(152_60%_65%)]",
+      ].join(" ")}
+    >
+      <Timer size={12} />
+      {remaining.label} left
+    </span>
+  );
 }
 
 export default function StudentTasksPage() {
@@ -145,8 +211,11 @@ export default function StudentTasksPage() {
                       {t.deadline && (
                         <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
                           <Calendar size={11} />
-                          Due {formatDate(t.deadline)}
+                          Due {formatDateTime(t.deadline)}
                         </span>
+                      )}
+                      {t.deadline && t.status === "PENDING" && (
+                        <CountdownBadge deadline={t.deadline} />
                       )}
                     </div>
                   </div>

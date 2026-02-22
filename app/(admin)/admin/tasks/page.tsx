@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -105,9 +105,10 @@ export default function AdminTasksPage() {
   const [deleting,   setDeleting]   = useState(false);
 
   // ── Derived: split tasks by deadline ──────────────────────────────────────
-  const now = useMemo(() => new Date(), []);
-  const activeTasks   = useMemo(() => allTasks.filter((t) => new Date(t.deadline) >= now), [allTasks, now]);
-  const previousTasks = useMemo(() => allTasks.filter((t) => new Date(t.deadline) <  now), [allTasks, now]);
+  // Recompute on every render so the split stays accurate without needing
+  // to refresh the page when a deadline passes.
+  const activeTasks   = allTasks.filter((t) => new Date(t.deadline) >= new Date());
+  const previousTasks = allTasks.filter((t) => new Date(t.deadline) <  new Date());
 
   // ── Load sections once ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -288,7 +289,7 @@ export default function AdminTasksPage() {
                   isPast ? "text-[hsl(38_92%_68%)]" : "text-[--color-muted-foreground]",
                 ].join(" ")}>
                   <Calendar size={11} />
-                  {isPast ? "Expired" : "Due"} {fmtDate(task.deadline)}
+                  {isPast ? "Expired" : "Due"} {fmtDateTime(task.deadline)}
                 </span>
               </div>
             </div>

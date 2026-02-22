@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -212,13 +213,15 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
         className="flex items-center gap-3 px-4 py-5"
         style={{ borderBottom: "1px solid var(--sidebar-border)" }}
       >
-        <div
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br text-white text-sm font-bold shadow-lg",
-            roleAccent[role],
-          )}
-        >
-          <Cpu size={18} />
+        <div className="relative h-9 w-9 shrink-0 rounded-lg overflow-hidden shadow-lg ring-1 ring-white/10">
+          <Image
+            src="/logo.jpeg"
+            alt="LabTrack"
+            width={36}
+            height={36}
+            className="object-cover"
+            style={{ mixBlendMode: "lighten" }}
+          />
         </div>
         <div>
           <p

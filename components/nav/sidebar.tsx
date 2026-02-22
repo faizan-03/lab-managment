@@ -20,6 +20,8 @@ import {
   Cpu,
   GraduationCap,
   Info,
+  Menu,
+  X as XIcon,
 } from "lucide-react";
 
 type NavItem = {
@@ -183,6 +185,12 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
   const items = navByRole[role];
 
   const [me, setMe] = useState<MeData | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Close sidebar on route change (mobile)
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -201,8 +209,31 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
   }
 
   return (
+    <>
+      {/* ── Mobile hamburger button ───────────────────────────────────────── */}
+      <button
+        onClick={() => setMobileOpen(true)}
+        className="fixed top-3 left-3 z-40 flex h-10 w-10 items-center justify-center rounded-lg border border-[--color-border] bg-[--color-card] text-[--color-foreground] shadow-sm md:hidden"
+        aria-label="Open navigation"
+      >
+        <Menu size={18} />
+      </button>
+
+      {/* ── Mobile backdrop ───────────────────────────────────────────────── */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
     <aside
-      className="flex h-full w-60 flex-col"
+      className={cn(
+        "flex h-full w-60 shrink-0 flex-col",
+        // Mobile: slide-in overlay
+        "fixed inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out md:relative md:translate-x-0",
+        mobileOpen ? "translate-x-0" : "-translate-x-full",
+      )}
       style={{
         background: "var(--sidebar-bg)",
         borderRight: "1px solid var(--sidebar-border)",
@@ -223,7 +254,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
             style={{ mixBlendMode: "lighten" }}
           />
         </div>
-        <div>
+        <div className="flex-1">
           <p
             className="text-sm font-semibold"
             style={{ color: "var(--sidebar-text-bright)" }}
@@ -237,6 +268,14 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
             {roleLabel[role]} Portal
           </p>
         </div>
+        {/* Mobile close button */}
+        <button
+          onClick={() => setMobileOpen(false)}
+          className="md:hidden ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-[--color-muted-foreground] hover:text-[--color-foreground] hover:bg-[--color-accent] transition-colors"
+          aria-label="Close navigation"
+        >
+          <XIcon size={16} />
+        </button>
       </div>
 
       {/* ── Nav label ────────────────────────────────────────────────────── */}
@@ -467,5 +506,6 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
         </button>
       </div>
     </aside>
+    </>
   );
 }

@@ -158,12 +158,12 @@ export default function SessionDetailPage() {
   return (
     <div className="max-w-4xl space-y-4">
       {/* Page header */}
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => router.back()}>
+      <div className="flex items-start gap-3">
+        <Button variant="ghost" size="icon" onClick={() => router.back()} className="shrink-0 mt-0.5">
           <ArrowLeft size={18} />
         </Button>
-        <div className="flex-1">
-          <h1 className="text-2xl font-semibold">
+        <div className="flex-1 min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold leading-snug">
             Session #{info.session_number} — {dateLabel}
           </h1>
           {/* ClassAdmin's own roll number */}
@@ -224,6 +224,8 @@ export default function SessionDetailPage() {
           ) : (
             <>
               {/* Column headers */}
+              <div className="overflow-x-auto">
+              <div className="min-w-96">
               <div className="grid grid-cols-[1fr_130px_160px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
                 <span>Student</span>
                 <span>Roll No.</span>
@@ -292,6 +294,8 @@ export default function SessionDetailPage() {
                   </Button>
                 </div>
               )}
+              </div>
+              </div>
             </>
           )}
         </CardContent>

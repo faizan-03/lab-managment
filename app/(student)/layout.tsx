@@ -9,8 +9,12 @@ export default function StudentLayout({
     <div className="flex h-screen overflow-hidden bg-[--color-background]">
       <Sidebar role="STUDENT" />
       <main className="flex-1 overflow-y-auto">
+        {/* Mobile top bar spacer */}
+        <div className="flex items-center h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">
+          <span className="ml-12 text-sm font-semibold tracking-wide" style={{ color: "var(--sidebar-text-bright)" }}>LabTrack — Student</span>
+        </div>
         <div
-          className="min-h-full p-6"
+          className="min-h-full p-3 sm:p-6"
           style={{
             backgroundImage:
               "radial-gradient(circle, hsl(220 16% 22% / 0.6) 1px, transparent 1px)",

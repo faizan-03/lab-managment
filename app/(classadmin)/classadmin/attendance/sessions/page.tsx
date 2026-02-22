@@ -178,7 +178,8 @@ export default function ClassAdminSessionsPage() {
               No sessions yet. Create one to get started.
             </p>
           ) : (
-            <>
+            <div className="overflow-x-auto">
+            <div className="min-w-120">
               {/* Header */}
               <div className="grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
                 <span>Date</span>
@@ -231,7 +232,8 @@ export default function ClassAdminSessionsPage() {
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
+            </div>
           )}
         </CardContent>
       </Card>

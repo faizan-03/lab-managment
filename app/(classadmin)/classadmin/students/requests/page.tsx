@@ -271,7 +271,8 @@ export default function StudentRequestsPage() {
               No students in your section yet.
             </p>
           ) : (
-            <>
+            <div className="overflow-x-auto">
+            <div className="min-w-140">
               {/* Table header */}
               <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
                 <span>Name</span>
@@ -392,7 +393,8 @@ export default function StudentRequestsPage() {
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
+            </div>
           )}
         </CardContent>
       </Card>

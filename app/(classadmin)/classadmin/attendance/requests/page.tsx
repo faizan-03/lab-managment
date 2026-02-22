@@ -290,6 +290,8 @@ export default function SessionRecordPage() {
                       </p>
                     ) : (
                       <>
+                      <div className="overflow-x-auto">
+                      <div className="min-w-96">
                         {/* Column headers */}
                         <div className="grid grid-cols-[1fr_110px_130px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
                           <span>Student</span>
@@ -350,9 +352,11 @@ export default function SessionRecordPage() {
                             );
                           })}
                         </ul>
+                        </div>
+                        </div>
 
                         {/* Submit footer */}
-                        <div className="px-6 py-4 border-t border-[--color-border] bg-[hsl(220_16%_12%/0.5)] flex items-center justify-between gap-4">
+                        <div className="px-6 py-4 border-t border-[--color-border] bg-[hsl(220_16%_12%/0.5)] flex flex-wrap items-center justify-between gap-4">
                           <p className="text-xs text-[--color-muted-foreground] flex-1">
                             {changedCount === 0
                               ? "Click any status badge to toggle it, then submit for admin approval."

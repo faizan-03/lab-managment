@@ -191,7 +191,8 @@ export default function MarkAttendancePage() {
               No students found in your section.
             </p>
           ) : (
-            <>
+            <div className="overflow-x-auto">
+            <div className="min-w-96">
               {/* Header row */}
               <div className="grid grid-cols-[1fr_1fr_160px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
                 <span>Student</span>
@@ -237,7 +238,8 @@ export default function MarkAttendancePage() {
                   {submitting ? "Submitting…" : "Submit Attendance"}
                 </Button>
               </div>
-            </>
+              </div>
+              </div>
           )}
         </CardContent>
       </Card>

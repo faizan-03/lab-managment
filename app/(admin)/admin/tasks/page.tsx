@@ -484,8 +484,9 @@ export default function AdminTasksPage() {
 
       <h1 className="text-2xl font-semibold mb-5">Tasks</h1>
 
-      {/* Tab strip */}
-      <div className="flex gap-0 mb-6 border-b border-[--color-border]">
+      {/* Tab strip - scrollable on mobile */}
+      <div className="overflow-x-auto -mx-3 sm:mx-0">
+      <div className="flex gap-0 mb-6 border-b border-[--color-border] min-w-max sm:min-w-0 px-3 sm:px-0">
         {([
           { key: "create",   label: "Create Task",    count: null as number | null, icon: null as React.ReactNode },
           { key: "ongoing",  label: "Ongoing Tasks",  count: loadingTasks ? null : activeTasks.length,   icon: null as React.ReactNode },
@@ -516,7 +517,7 @@ export default function AdminTasksPage() {
           </button>
         ))}
       </div>
-
+      </div>
       {/* ── Create Task ───────────────────────────────────────────────────────── */}
       {tab === "create" && (
         <Card className="max-w-2xl">

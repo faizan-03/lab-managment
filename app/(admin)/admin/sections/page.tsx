@@ -228,12 +228,13 @@ export default function SectionsPage() {
             <CardTitle className="text-base">All Sections</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[--color-border] text-[--color-muted-foreground] text-xs uppercase tracking-wider">
-                  <th className="text-left px-6 py-3">Name</th>
+                  <th className="text-left px-4 sm:px-6 py-3">Name</th>
                   <th className="text-left px-4 py-3">Batch</th>
-                  <th className="text-left px-4 py-3">ID</th>
+                  <th className="hidden sm:table-cell text-left px-4 py-3">ID</th>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -243,13 +244,13 @@ export default function SectionsPage() {
                     key={s.id}
                     className="border-b border-[--color-border] last:border-0 hover:bg-[--color-muted]/20 transition-colors"
                   >
-                    <td className="px-6 py-3 font-medium text-[--color-foreground]">
+                    <td className="px-4 sm:px-6 py-3 font-medium text-[--color-foreground]">
                       {s.name}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant="secondary">{s.batch}</Badge>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[10px] text-[--color-muted-foreground]">
+                    <td className="hidden sm:table-cell px-4 py-3 font-mono text-[10px] text-[--color-muted-foreground]">
                       {s.id}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -282,6 +283,7 @@ export default function SectionsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </CardContent>
         </Card>
       )}

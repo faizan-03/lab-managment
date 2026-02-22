@@ -15,6 +15,49 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+// ── Defined outside the page so it is never remounted on re-render ────────────
+function PasswordInput({
+  id,
+  value,
+  show,
+  onToggle,
+  onChange,
+  placeholder,
+  autoComplete,
+}: {
+  id: string;
+  value: string;
+  show: boolean;
+  onToggle: () => void;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoComplete: string;
+}) {
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        required
+        className="pr-10"
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={show ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex items-center px-3 text-[--color-muted-foreground] hover:text-[--color-foreground]"
+        tabIndex={-1}
+      >
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  );
+}
+
 export default function ChangePasswordPage() {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -55,48 +98,6 @@ export default function ChangePasswordPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function PasswordInput({
-    id,
-    value,
-    show,
-    onToggle,
-    onChange,
-    placeholder,
-    autoComplete,
-  }: {
-    id: string;
-    value: string;
-    show: boolean;
-    onToggle: () => void;
-    onChange: (v: string) => void;
-    placeholder: string;
-    autoComplete: string;
-  }) {
-    return (
-      <div className="relative">
-        <Input
-          id={id}
-          type={show ? "text" : "password"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          autoComplete={autoComplete}
-          required
-          className="pr-10"
-        />
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={show ? "Hide password" : "Show password"}
-          className="absolute inset-y-0 right-0 flex items-center px-3 text-[--color-muted-foreground] hover:text-[--color-foreground]"
-          tabIndex={-1}
-        >
-          {show ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
-      </div>
-    );
   }
 
   return (

@@ -272,11 +272,11 @@ export default function AdminStudentsPage() {
       {/* ── View user modal ───────────────────────────────────────────────────── */}
       {viewUser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm animate-in fade-in duration-200 p-4"
           onClick={() => setViewUser(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-[--color-border] bg-[--color-card] p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+            className="w-full max-w-md rounded-xl border border-[--color-border] bg-[--color-card] p-4 sm:p-6 shadow-2xl animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal header */}
@@ -496,12 +496,12 @@ export default function AdminStudentsPage() {
           </div>
 
           {/* Search + count bar */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Input
               placeholder="Search by name, email or roll no…"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="max-w-xs h-8 text-sm"
+              className="flex-1 min-w-0 max-w-xs h-8 text-sm"
             />
             <span className="text-sm text-[--color-muted-foreground] ml-auto">
               {filteredUsers.length} user{filteredUsers.length !== 1 ? "s" : ""}

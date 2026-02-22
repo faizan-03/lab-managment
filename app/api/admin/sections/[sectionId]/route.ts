@@ -44,14 +44,14 @@ export async function PATCH(
 
     const updated = await updateSection(id, parsed.data);
 
-    void writeAuditLog({
+    writeAuditLog({
       actorId:    session.userId,
       action:     "SECTION_CREATED",
       entityType: "section",
       entityId:   id,
       metadata:   { previous: { name: section.name, batch: section.batch }, updated: parsed.data },
       ipAddress:  ip,
-    });
+    }).catch((err) => console.error("[admin/sections PATCH] audit log failed", err));
 
     return NextResponse.json({ section: updated });
   } catch (error) {
@@ -82,14 +82,14 @@ export async function DELETE(
 
     await deleteSection(id);
 
-    void writeAuditLog({
+    writeAuditLog({
       actorId:    session.userId,
       action:     "SECTION_DELETED",
       entityType: "section",
       entityId:   id,
       metadata:   { name: section.name, batch: section.batch },
       ipAddress:  ip,
-    });
+    }).catch((err) => console.error("[admin/sections DELETE] audit log failed", err));
 
     return NextResponse.json({ success: true });
   } catch (error) {

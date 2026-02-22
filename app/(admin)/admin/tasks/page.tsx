@@ -122,7 +122,10 @@ export default function AdminTasksPage() {
   // ── Load all tasks (ongoing + previous share one fetch) ────────────────────
   const loadTasks = useCallback(() => {
     setLoadingTasks(true);
-    fetch("/api/admin/tasks/ongoing")
+    // POST first to auto-mark overdue evaluations (side-effect-free GET follows)
+    fetch("/api/admin/tasks/ongoing", { method: "POST" })
+      .catch(() => { /* non-critical — proceed to fetch */ })
+      .then(() => fetch("/api/admin/tasks/ongoing"))
       .then((r) => r.json() as Promise<{ tasks?: TaskRecord[] }>)
       .then((d) => setAllTasks(d.tasks ?? []))
       .catch(() => toast.error("Failed to load tasks"))

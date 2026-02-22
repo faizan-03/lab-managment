@@ -57,10 +57,12 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    const body = (await request.json()) as {
-      sessionDate?:   string;
-      sessionNumber?: number;
-    };
+    let body: { sessionDate?: string; sessionNumber?: number };
+    try {
+      body = (await request.json()) as { sessionDate?: string; sessionNumber?: number };
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
 
     if (!body.sessionDate || !body.sessionNumber) {
       return NextResponse.json({ error: "sessionDate and sessionNumber are required" }, { status: 400 });
@@ -71,6 +73,9 @@ export async function POST(request: Request): Promise<Response> {
 
     // Normalise to midnight UTC (DATE field)
     const raw = new Date(body.sessionDate);
+    if (Number.isNaN(raw.getTime())) {
+      return NextResponse.json({ error: "sessionDate is not a valid date" }, { status: 400 });
+    }
     const sessionDate = new Date(
       Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()),
     );

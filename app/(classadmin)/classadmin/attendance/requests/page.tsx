@@ -320,28 +320,25 @@ export default function SessionRecordPage() {
                                 </span>
                                 {/* Clickable status badge — toggles Present/Absent/Late */}
                                 <div className="flex items-center gap-2">
+                                  {current === null ? (
+                                    /* No attendance record — cannot cycle, show informational badge */
+                                    <Badge variant="default" className="cursor-default select-none opacity-50">
+                                      —
+                                    </Badge>
+                                  ) : (
                                   <button
                                     type="button"
                                     title="Click to cycle: Present → Absent → Late → Present"
-                                    onClick={() =>
-                                      cycleStatus(
-                                        s.id,
-                                        row.studentId,
-                                        current ?? "PRESENT",
-                                      )
-                                    }
+                                    onClick={() => cycleStatus(s.id, row.studentId, current)}
                                   >
                                     <Badge
-                                      variant={
-                                        current
-                                          ? statusVariant(current)
-                                          : "default"
-                                      }
+                                      variant={statusVariant(current)}
                                       className={`cursor-pointer select-none transition-opacity ${changed ? "ring-2 ring-amber-400" : ""}`}
                                     >
-                                      {current ?? "—"}
+                                      {current}
                                     </Badge>
                                   </button>
+                                  )}
                                   {changed && (
                                     <span className="text-[10px] text-amber-500 font-medium">
                                       was {original}

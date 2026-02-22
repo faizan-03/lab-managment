@@ -1,11 +1,14 @@
 /**
- * GET /api/admin/tasks/ongoing
+ * GET  /api/admin/tasks/ongoing
  *
  * Returns all tasks that have been assigned to at least one section,
  * with per-section student evaluation summary counts.
  *
- * Also auto-marks PENDING → INCOMPLETE for any task whose deadline has passed.
- * Admin can still manually override status to any value after this.
+ * POST /api/admin/tasks/ongoing
+ *
+ * Auto-marks PENDING → INCOMPLETE for any evaluation whose task deadline has
+ * passed.  Call this before (or alongside) the GET when the admin opens the
+ * tasks view.  Kept separate so the GET handler stays side-effect-free.
  */
 
 import { NextResponse } from "next/server";
@@ -17,17 +20,6 @@ type Summary = { complete: number; incomplete: number; pending: number; total: n
 export async function GET(_request: Request): Promise<Response> {
   try {
     await requireRole("ADMIN");
-
-    const now = new Date();
-
-    // Auto-mark PENDING → INCOMPLETE for tasks whose deadline has passed
-    await db.studentTaskEvaluation.updateMany({
-      where: {
-        status: "PENDING",
-        task:   { deadline: { lt: now } },
-      },
-      data: { status: "INCOMPLETE" },
-    });
 
     // Fetch all tasks that have at least one section assignment
     const tasks = await db.task.findMany({
@@ -101,6 +93,31 @@ export async function GET(_request: Request): Promise<Response> {
       if (error.name === "ForbiddenError")       return NextResponse.json({ error: error.message }, { status: 403 });
     }
     console.error("[admin/tasks/ongoing GET]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+// ── POST — auto-mark overdue evaluations ─────────────────────────────────────
+
+export async function POST(_request: Request): Promise<Response> {
+  try {
+    await requireRole("ADMIN");
+
+    const { count } = await db.studentTaskEvaluation.updateMany({
+      where: {
+        status: "PENDING",
+        task:   { deadline: { lt: new Date() } },
+      },
+      data: { status: "INCOMPLETE" },
+    });
+
+    return NextResponse.json({ marked: count });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });
+      if (error.name === "ForbiddenError")       return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    console.error("[admin/tasks/ongoing POST]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

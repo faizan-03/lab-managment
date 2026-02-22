@@ -113,6 +113,19 @@ export async function PATCH(request: Request, { params }: RouteContext): Promise
       );
     }
 
+    // Validate every submitted studentId belongs to this section
+    const sectionStudents = await getStudentsBySection(session.sectionId);
+    const validStudentIds = new Set(sectionStudents.map((s) => s.id));
+    const invalidIds = body.records
+      .map((r) => r.studentId)
+      .filter((id) => !validStudentIds.has(id));
+    if (invalidIds.length > 0) {
+      return NextResponse.json(
+        { error: `Student IDs not in this section: ${invalidIds.join(", ")}` },
+        { status: 400 },
+      );
+    }
+
     const now = new Date();
 
     // Atomically lock + upsert attendance in one transaction

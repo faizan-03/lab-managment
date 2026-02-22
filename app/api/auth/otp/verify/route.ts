@@ -95,5 +95,10 @@ export async function POST(request: Request): Promise<Response> {
     ipAddress: ip,
   });
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ 
+    success: true,
+    user: {
+      role: session.role,
+    }
+  });
 }

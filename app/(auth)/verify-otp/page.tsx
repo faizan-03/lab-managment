@@ -17,15 +17,15 @@ import {
 
 export default function VerifyOtpPage() {
   const router = useRouter();
-  const [code, setCode]         = useState("");
-  const [loading, setLoading]   = useState(false);
-  const [sending, setSending]   = useState(false);
+  const [code, setCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
 
   async function sendOtp() {
     setSending(true);
     try {
       const res = await fetch("/api/auth/otp/send", { method: "POST" });
-      const data = await res.json() as { error?: string };
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "Failed to send OTP");
       } else {
@@ -47,16 +47,27 @@ export default function VerifyOtpPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/auth/otp/verify", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ code }),
+        body: JSON.stringify({ code }),
       });
-      const data = await res.json() as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        user?: { role: string };
+      };
+
       if (!res.ok) {
         toast.error(data.error ?? "Verification failed");
       } else {
         toast.success("Email verified!");
-        router.push("/dashboard");
+
+        const role = data.user?.role ?? "STUDENT";
+        const dashMap: Record<string, string> = {
+          ADMIN: "/admin/dashboard",
+          CLASSADMIN: "/classadmin/dashboard",
+          STUDENT: "/student/dashboard",
+        };
+        router.push(dashMap[role] ?? "/student/dashboard");
       }
     } catch {
       toast.error("Network error");

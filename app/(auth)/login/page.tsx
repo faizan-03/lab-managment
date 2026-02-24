@@ -29,12 +29,14 @@ export default function LoginPage() {
 
       const data = (await res.json()) as {
         error?: string;
-        user?: { mustChangePassword: boolean; role: string };
+        user?: { mustChangePassword: boolean; isVerified: boolean; role: string };
       };
 
       if (!res.ok) { toast.error(data.error ?? "Login failed"); return; }
 
       if (data.user?.mustChangePassword) { router.push("/change-password"); return; }
+
+      if (data.user?.isVerified === false) { router.push("/verify-otp"); return; }
 
       const role = data.user?.role ?? "STUDENT";
       const dashMap: Record<string, string> = {

@@ -149,6 +149,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return withSessionHeaders(request, session);
   }
 
+  // ── 5b. Block unverified users from everything else ──────────────────────
+  if (!session.isVerified) {
+    if (isApiRoute(pathname)) {
+      return buildForbiddenJson("Email verification required. Please verify your email first.");
+    }
+    return NextResponse.redirect(new URL("/verify-otp", request.url));
+  }
+
   // ── 6. Role-based access for API routes ──────────────────────────────────
   if (isApiRoute(pathname)) {
     const rule = API_ROLE_MAP.find((r) => pathname.startsWith(r.prefix));

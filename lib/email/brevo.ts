@@ -1,148 +1,240 @@
-/**
+﻿/**
  * lib/email/brevo.ts
  *
- * Thin wrapper around the Brevo Transactional Email REST API.
- * Used exclusively for OTP delivery — no third-party SDK dependency needed.
+ * Transactional email via Nodemailer + Gmail SMTP (port 587 / STARTTLS).
+ * Sends OTP verification emails and welcome emails.
  *
  * Required env vars:
- *   BREVO_API_KEY        — Brevo API key (v3)
- *   BREVO_SENDER_EMAIL   — Verified sender email address
- *   BREVO_SENDER_NAME    — Sender display name
+ *   EMAIL_USER   Gmail / Google Workspace address
+ *   EMAIL_PASS   Google App Password (16-char, spaces stripped automatically)
+ *   EMAIL_NAME   Optional sender display name (falls back to EMAIL_USER)
  */
 
-const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+import nodemailer from "nodemailer";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+//  Transporter 
 
-interface BrevoEmailPayload {
-  sender: { name: string; email: string };
-  to: Array<{ email: string }>;
-  subject: string;
-  htmlContent: string;
-}
+function createTransporter() {
+  const user = process.env.EMAIL_USER;
+  const pass = process.env.EMAIL_PASS?.replace(/\s/g, "");
 
-// ── Internal sender ───────────────────────────────────────────────────────────
+  if (!user) throw new Error("EMAIL_USER is not configured");
+  if (!pass) throw new Error("EMAIL_PASS is not configured");
 
-async function sendEmail(payload: BrevoEmailPayload): Promise<void> {
-  const apiKey = process.env.BREVO_API_KEY;
-  if (!apiKey) throw new Error("BREVO_API_KEY is not configured");
-
-  const response = await fetch(BREVO_API_URL, {
-    signal: AbortSignal.timeout(10_000), // 10s timeout for the API request
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "api-key": apiKey,
-    },
-    body: JSON.stringify(payload),
+  return nodemailer.createTransport({
+    host:   "smtp.gmail.com",
+    port:   587,
+    secure: false,
+    auth:   { user, pass },
   });
-
-  if (!response.ok) {
-    // Parse the error body for structured logging — never rethrow raw API secrets
-    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
-    throw new Error(
-      `Brevo API error ${response.status}: ${body["message"] ?? "unknown error"}`,
-    );
-  }
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
+//  Public API 
 
 export interface SendOtpEmailParams {
-  /** Recipient email address (e.g. roll_number@uog.edu.pk) */
   to: string;
-  /** The plaintext 6-digit OTP code to embed in the email */
   otp: string;
 }
 
-/**
- * Sends an OTP verification email to the specified address via Brevo.
- *
- * The OTP is embedded directly in the HTML body. It is NOT logged or stored
- * here — only the hashed version is persisted in the database.
- *
- * Throws if the Brevo API request fails, so callers must handle errors.
- */
+export interface SendWelcomeEmailParams {
+  to: string;
+  name: string;
+}
+
 export async function sendOtpEmail({ to, otp }: SendOtpEmailParams): Promise<void> {
-  const fromEmail = process.env.BREVO_SENDER_EMAIL ?? process.env.BREVO_FROM_EMAIL;
-  const fromName  = process.env.BREVO_SENDER_NAME  ?? process.env.BREVO_FROM_NAME ?? "LabTrack";
+  const fromEmail = process.env.EMAIL_USER!;
+  const fromName  = process.env.EMAIL_NAME ?? fromEmail;
 
-  if (!fromEmail) throw new Error("BREVO_SENDER_EMAIL is not configured");
-
-  await sendEmail({
-    sender: { name: fromName, email: fromEmail },
-    to: [{ email: to }],
-    subject: "Your Verification Code — LabTrack",
-    htmlContent: buildOtpEmailHtml(otp),
+  await createTransporter().sendMail({
+    from:    `"${fromName}" <${fromEmail}>`,
+    to,
+    subject: "Your Verification Code  LabTrack",
+    html:    buildOtpEmailHtml(otp),
   });
 }
 
-// ── Email template ────────────────────────────────────────────────────────────
+export async function sendWelcomeEmail({ to, name }: SendWelcomeEmailParams): Promise<void> {
+  const fromEmail = process.env.EMAIL_USER!;
+  const fromName  = process.env.EMAIL_NAME ?? fromEmail;
 
-function buildOtpEmailHtml(otp: string): string {
+  await createTransporter().sendMail({
+    from:    `"${fromName}" <${fromEmail}>`,
+    to,
+    subject: "Welcome to LabTrack  You're all set!",
+    html:    buildWelcomeEmailHtml(name),
+  });
+}
+
+//  Shared header / footer 
+
+function emailHeader(subtitle: string): string {
   return `
-    <!DOCTYPE html>
-    <html lang="en">
-      <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Verification Code</title>
-      </head>
-      <body style="font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 24px;">
+    <tr>
+      <td style="padding: 0; border-radius: 10px 10px 0 0; overflow: hidden;">
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr>
-            <td align="center">
-              <table
-                width="480"
-                cellpadding="0"
-                cellspacing="0"
-                style="background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);"
-              >
-                <tr>
-                  <td align="center" style="padding-bottom: 24px;">
-                    <h2 style="margin: 0; font-size: 20px; color: #111827;">
-                      LabTrack
-                    </h2>
-                    <p style="margin: 8px 0 0; color: #6b7280; font-size: 14px;">
-                      Email Verification
-                    </p>
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" style="padding: 24px 0;">
-                    <p style="margin: 0 0 12px; color: #374151; font-size: 15px;">
-                      Your one-time verification code is:
-                    </p>
-                    <div
-                      style="
-                        display: inline-block;
-                        background: #f3f4f6;
-                        border-radius: 8px;
-                        padding: 16px 32px;
-                        font-size: 36px;
-                        font-weight: bold;
-                        letter-spacing: 10px;
-                        color: #111827;
-                        font-family: monospace;
-                      "
-                    >
-                      ${otp}
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" style="padding-top: 16px;">
-                    <p style="margin: 0; color: #9ca3af; font-size: 13px;">
-                      This code expires in <strong>10 minutes</strong>.<br />
-                      Do not share this code with anyone.
-                    </p>
-                  </td>
-                </tr>
-              </table>
+            <td align="center"
+                style="background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 50%, #0e7490 100%);
+                       padding: 36px 24px 28px;">
+              <div style="display: inline-block; background: rgba(255,255,255,0.15);
+                          border: 1.5px solid rgba(255,255,255,0.4);
+                          border-radius: 6px; padding: 4px 16px; margin-bottom: 14px;">
+                <span style="font-size: 11px; font-weight: 700; letter-spacing: 2px;
+                             color: #e9d5ff; text-transform: uppercase;">
+                  UOG CS LAB PORTAL
+                </span>
+              </div>
+              <h1 style="margin: 0 0 6px; font-size: 28px; font-weight: 800;
+                         color: #ffffff; letter-spacing: -0.5px;">
+                LabTrack
+              </h1>
+              <span style="display: inline-block; background: rgba(255,255,255,0.2);
+                           border-radius: 20px; padding: 4px 14px;
+                           font-size: 12px; color: #e0f2fe; font-weight: 500;">
+                ${subtitle}
+              </span>
             </td>
           </tr>
         </table>
-      </body>
-    </html>
-  `.trim();
+      </td>
+    </tr>`;
+}
+
+function emailFooter(): string {
+  return `
+    <tr>
+      <td align="center" style="padding: 24px 36px 32px; border-top: 1px solid #e5e7eb;">
+        <p style="margin: 0; color: #9ca3af; font-size: 12px; line-height: 1.6;">
+          This email was sent by LabTrack System.<br/>
+          If you did not request this, please ignore this email.
+        </p>
+        <p style="margin: 8px 0 0; color: #d1d5db; font-size: 11px;">
+          &copy; ${new Date().getFullYear()} University of Gujrat &mdash; LabTrack
+        </p>
+      </td>
+    </tr>`;
+}
+
+//  OTP email 
+
+function buildOtpEmailHtml(otp: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verification Code</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td align="center">
+        <table width="500" cellpadding="0" cellspacing="0"
+               style="background: #ffffff; border-radius: 12px;
+                      box-shadow: 0 4px 20px rgba(0,0,0,0.10); max-width: 500px; overflow: hidden;">
+          ${emailHeader("Email Verification")}
+          <tr>
+            <td align="center" style="padding: 36px 36px 28px;">
+              <p style="margin: 0 0 24px; color: #374151; font-size: 15px; line-height: 1.7;">
+                Use the code below to verify your email address.<br/>
+                It expires in <strong>10 minutes</strong>.
+              </p>
+              <table cellpadding="0" cellspacing="0" style="margin: 0 auto;">
+                <tr>
+                  <td align="center"
+                      style="background: linear-gradient(135deg, #ede9fe 0%, #e0f2fe 100%);
+                             border: 2px solid #7c3aed; border-radius: 12px;
+                             padding: 20px 44px;">
+                    <span style="font-size: 42px; font-weight: 800; letter-spacing: 14px;
+                                 color: #4c1d95; font-family: 'Courier New', monospace;">
+                      ${otp}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 22px 0 0;">
+                <span style="display: inline-block; background: #fee2e2; color: #b91c1c;
+                             border: 1px solid #fca5a5; border-radius: 4px;
+                             padding: 4px 12px; font-size: 12px; font-weight: 700;
+                             letter-spacing: 0.3px;">
+                  Do not share this code with anyone.
+                </span>
+              </p>
+            </td>
+          </tr>
+          ${emailFooter()}
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`.trim();
+}
+
+//  Welcome email 
+
+function buildWelcomeEmailHtml(name: string): string {
+  const firstName = name.split(" ")[0];
+
+  const features: { bg: string; color: string; symbol: string; text: string }[] = [
+    { bg: "#d1fae5", color: "#065f46", symbol: "&#10003;", text: "View and submit lab tasks"     },
+    { bg: "#dbeafe", color: "#1e40af", symbol: "&#9642;",  text: "Track your attendance records" },
+    { bg: "#ede9fe", color: "#5b21b6", symbol: "&#9643;",  text: "Check your task reports"       },
+    { bg: "#fef3c7", color: "#92400e", symbol: "&#9632;",  text: "Manage your student profile"   },
+  ];
+
+  const featureRows = features.map(f => `
+    <tr>
+      <td style="padding: 7px 0; color: #374151; font-size: 14px;">
+        <span style="display: inline-block; width: 20px; height: 20px;
+                     background: ${f.bg}; color: ${f.color}; border-radius: 4px;
+                     text-align: center; line-height: 20px; font-size: 11px; font-weight: 700;
+                     margin-right: 10px; vertical-align: middle;">${f.symbol}</span>${f.text}
+      </td>
+    </tr>`).join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome to LabTrack</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td align="center">
+        <table width="500" cellpadding="0" cellspacing="0"
+               style="background: #ffffff; border-radius: 12px;
+                      box-shadow: 0 4px 20px rgba(0,0,0,0.10); max-width: 500px; overflow: hidden;">
+          ${emailHeader("Welcome to LabTrack!")}
+          <tr>
+            <td style="padding: 32px 36px 8px;">
+              <p style="margin: 0 0 14px; color: #111827; font-size: 16px; font-weight: 700;">
+                Hi ${firstName}, you are all set!
+              </p>
+              <p style="margin: 0 0 14px; color: #374151; font-size: 14px; line-height: 1.7;">
+                Your email has been successfully verified. You now have full access to
+                <strong>LabTrack</strong> &mdash; the University of Gujrat CS Lab Portal.
+              </p>
+              <p style="margin: 0 0 16px; color: #374151; font-size: 14px;">
+                Here is what you can do:
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0"
+                     style="background: #f9fafb; border-radius: 8px; padding: 14px 18px;
+                            margin-bottom: 24px; border: 1px solid #e5e7eb;">
+                ${featureRows}
+              </table>
+              <p style="margin: 0 0 32px; color: #6b7280; font-size: 13px; line-height: 1.6;">
+                If you have any issues, please contact your lab instructor.
+              </p>
+            </td>
+          </tr>
+          ${emailFooter()}
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`.trim();
 }

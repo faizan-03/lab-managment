@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/nav/sidebar";
 import { getSession } from "@/lib/auth/session";
 
@@ -7,9 +8,10 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
+  if (!session) redirect("/login");
   return (
     <div className="flex h-screen overflow-hidden bg-[--color-background]">
-      <Sidebar role="ADMIN" isVerified={session?.isVerified ?? true} />
+      <Sidebar role="ADMIN" isVerified={session.isVerified ?? false} />
       <main className="flex-1 overflow-y-auto">
         {/* Mobile top bar spacer (hamburger button lives here) */}
         <div className="flex items-center h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">

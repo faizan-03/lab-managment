@@ -22,6 +22,7 @@ import { verifyOtpCode }     from "@/lib/auth/otp";
 import { signAccessToken }   from "@/lib/auth/jwt";
 import { setAccessTokenCookie } from "@/lib/auth/cookies";
 import { otpVerifySchema, parseBody } from "@/lib/validations/auth";
+import { sendWelcomeEmail }  from "@/lib/email/brevo";
 
 export async function POST(request: Request): Promise<Response> {
   const ip = getIpAddress(request);
@@ -69,10 +70,15 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // ── 5. Mark user as verified in DB ─────────────────────────────────────────
-  await db.user.update({
+  const updatedUser = await db.user.update({
     where:  { id: session.userId },
     data:   { is_verified: true },
-    select: { id: true },
+    select: { id: true, name: true },
+  });
+
+  // ── 5a. Send welcome email (non-blocking — never fail the request on email error) ──
+  void sendWelcomeEmail({ to: session.email, name: updatedUser.name }).catch((err: unknown) => {
+    console.error("[otp/verify] Welcome email failed:", err);
   });
 
   // ── 6. Issue new access token reflecting the updated is_verified flag ───────

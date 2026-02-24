@@ -104,8 +104,8 @@ export async function POST(request: Request): Promise<Response> {
   // ── 7. Set httpOnly cookies ─────────────────────────────────────────────────
   await setAuthCookies({ accessToken, refreshToken: rawRefreshToken });
 
-  // ── 8. Update last_login_at (non-blocking) ──────────────────────────────────
-  void db.user.update({
+  // ── 8. Update last_login_at ─────────────────────────────────────────────────
+  await db.user.update({
     where:  { id: user.id },
     data:   { last_login_at: new Date() },
     select: { id: true },

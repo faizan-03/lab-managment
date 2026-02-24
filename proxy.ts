@@ -150,7 +150,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   // ── 5b. Block unverified users from everything else ──────────────────────
-  if (!session.isVerified) {
+  // Skip this check for FIRST_LOGIN_ALLOWED paths — a user with
+  // mustChangePassword=true AND isVerified=false must still reach /change-password.
+  if (!session.isVerified && !FIRST_LOGIN_ALLOWED.has(pathname)) {
     if (isApiRoute(pathname)) {
       return buildForbiddenJson("Email verification required. Please verify your email first.");
     }

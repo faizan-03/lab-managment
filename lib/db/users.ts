@@ -55,9 +55,9 @@ export async function getUserById(id: string): Promise<SafeUser | null> {
 
 export async function getUsersBySection(sectionId: string): Promise<SafeUser[]> {
   return db.user.findMany({
-    where:  { section_id: sectionId },
-    select: safeUserSelect,
-    orderBy: { name: "asc" },
+    where:   { section_id: sectionId },
+    select:  safeUserSelect,
+    orderBy: [{ roll_number: { sort: "asc", nulls: "last" } }, { name: "asc" }],
   });
 }
 
@@ -65,7 +65,7 @@ export async function getStudentsBySection(sectionId: string): Promise<SafeUser[
   return db.user.findMany({
     where:   { section_id: sectionId, role: { in: ["STUDENT", "CLASSADMIN"] } },
     select:  safeUserSelect,
-    orderBy: { name: "asc" },
+    orderBy: [{ roll_number: { sort: "asc", nulls: "last" } }, { name: "asc" }],
   });
 }
 

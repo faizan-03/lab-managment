@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select-dark";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { compareRollNumbers } from "@/lib/utils";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -58,6 +59,14 @@ type EvalRow = {
 };
 
 type TabKey = "create" | "ongoing" | "previous";
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const EVAL_STATUSES: { value: EvalStatus; label: string }[] = [
+  { value: "PENDING",    label: "Pending"    },
+  { value: "COMPLETE",   label: "Complete"   },
+  { value: "INCOMPLETE", label: "Incomplete" },
+];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -143,6 +152,10 @@ export default function AdminTasksPage() {
     );
   }
 
+  function markAllPanel(status: EvalStatus) {
+    setPanelEvals((prev) => prev.map((r) => ({ ...r, status })));
+  }
+
   // ── Open / close section eval panel ───────────────────────────────────────
   async function handleOpenSection(taskId: string, sectionId: string) {
     const key = `${taskId}:${sectionId}`;
@@ -164,14 +177,16 @@ export default function AdminTasksPage() {
       if (!res.ok) { toast.error("Failed to load evaluations"); return; }
 
       setPanelEvals(
-        (data.evaluations ?? []).map((e) => ({
-          evalId:     e.id,
-          studentId:  e.student.id,
-          name:       e.student.name,
-          rollNumber: e.student.rollNumber,
-          status:     e.status,
-          feedback:   e.feedback ?? "",
-        })),
+        [...(data.evaluations ?? [])]
+          .sort((a, b) => compareRollNumbers(a.student.rollNumber, b.student.rollNumber))
+          .map((e) => ({
+            evalId:     e.id,
+            studentId:  e.student.id,
+            name:       e.student.name,
+            rollNumber: e.student.rollNumber,
+            status:     e.status,
+            feedback:   e.feedback ?? "",
+          })),
       );
     } catch {
       toast.error("Failed to load evaluations");
@@ -377,17 +392,30 @@ export default function AdminTasksPage() {
                 </p>
               ) : (
                 <>
-                  <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
                     <div className="flex items-center gap-2">
                       <ClipboardCheck size={14} className="text-[--color-muted-foreground]" />
                       <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
                         Student Evaluations — {panelEvals.length} students
                       </span>
                     </div>
-                    <Button size="sm" onClick={saveAllEvals} disabled={panelSaving || panelEvals.length === 0}>
-                      {panelSaving ? <Loader2 size={12} className="animate-spin" /> : null}
-                      {panelSaving ? "Saving…" : "Save All"}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {EVAL_STATUSES.map(({ value, label }) => (
+                        <Button
+                          key={value}
+                          size="xs"
+                          variant="outline"
+                          type="button"
+                          onClick={() => markAllPanel(value)}
+                        >
+                          All {label}
+                        </Button>
+                      ))}
+                      <Button size="sm" onClick={saveAllEvals} disabled={panelSaving || panelEvals.length === 0}>
+                        {panelSaving ? <Loader2 size={12} className="animate-spin" /> : null}
+                        {panelSaving ? "Saving…" : "Save All"}
+                      </Button>
+                    </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -419,9 +447,9 @@ export default function AdminTasksPage() {
                                   value={row.status}
                                   onChange={(e) => updateRow(row.evalId, { status: e.target.value as EvalStatus })}
                                 >
-                                  <option value="PENDING">Pending</option>
-                                  <option value="COMPLETE">Complete</option>
-                                  <option value="INCOMPLETE">Incomplete</option>
+                                  {EVAL_STATUSES.map(({ value, label }) => (
+                                    <option key={value} value={value}>{label}</option>
+                                  ))}
                                 </Select>
                               </td>
                               <td className="px-4 py-3">

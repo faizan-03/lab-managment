@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { compareRollNumbers } from "@/lib/utils";
 
 type Student = {
   id: string;
@@ -24,6 +25,12 @@ type StudentEntry = {
   roll_number: string | null;
   status: AttendanceStatus;
 };
+
+const ATTENDANCE_STATUSES: { value: AttendanceStatus; label: string }[] = [
+  { value: "PRESENT", label: "Present" },
+  { value: "ABSENT",  label: "Absent"  },
+  { value: "LATE",    label: "Late"    },
+];
 
 export default function MarkAttendancePage() {
   const [sessionDate, setSessionDate] = useState(
@@ -47,12 +54,16 @@ export default function MarkAttendancePage() {
         if (students.length === 0) {
           toast.info("No students found in your section.");
         }
+        // Apply natural sort by roll number (handles any format, nulls last)
+        const sorted = [...students].sort((a, b) =>
+          compareRollNumbers(a.roll_number, b.roll_number),
+        );
         setEntries(
-          students.map((s) => ({
-            studentId: s.id,
-            name: s.name,
+          sorted.map((s) => ({
+            studentId:   s.id,
+            name:        s.name,
             roll_number: s.roll_number,
-            status: "PRESENT",
+            status:      "PRESENT",
           })),
         );
       })
@@ -86,7 +97,7 @@ export default function MarkAttendancePage() {
           sessionNumber,
           records: entries.map((e) => ({
             studentId: e.studentId,
-            status: e.status,
+            status:    e.status,
           })),
         }),
       });
@@ -161,22 +172,17 @@ export default function MarkAttendancePage() {
             </CardTitle>
             {!loadingStudents && entries.length > 0 && (
               <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll("PRESENT")}
-                >
-                  All Present
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll("ABSENT")}
-                >
-                  All Absent
-                </Button>
+                {ATTENDANCE_STATUSES.map(({ value, label }) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => markAll(value)}
+                  >
+                    All {label}
+                  </Button>
+                ))}
               </div>
             )}
           </div>
@@ -192,54 +198,56 @@ export default function MarkAttendancePage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-            <div className="min-w-96">
-              {/* Header row */}
-              <div className="grid grid-cols-[1fr_1fr_160px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
-                <span>Student</span>
-                <span>Roll No.</span>
-                <span>Status</span>
-              </div>
-              <ul className="divide-y divide-[--color-border]">
-                {entries.map((entry, i) => (
-                  <li
-                    key={entry.studentId}
-                    className="grid grid-cols-[1fr_1fr_160px] gap-3 items-center px-6 py-2.5"
-                  >
-                    <span className="text-sm font-medium truncate">
-                      {entry.name}
-                    </span>
-                    <span className="text-sm text-[--color-muted-foreground]">
-                      {entry.roll_number ?? "—"}
-                    </span>
-                    <select
-                      className="h-9 rounded-md border border-[--color-input] bg-[--color-background] px-2 text-sm"
-                      value={entry.status}
-                      onChange={(e) =>
-                        updateStatus(i, e.target.value as AttendanceStatus)
-                      }
+              <div className="min-w-96">
+                {/* Header row */}
+                <div className="grid grid-cols-[1fr_1fr_160px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
+                  <span>Student</span>
+                  <span>Roll No.</span>
+                  <span>Status</span>
+                </div>
+                <ul className="divide-y divide-[--color-border]">
+                  {entries.map((entry, i) => (
+                    <li
+                      key={entry.studentId}
+                      className="grid grid-cols-[1fr_1fr_160px] gap-3 items-center px-6 py-2.5"
                     >
-                      <option value="PRESENT">Present</option>
-                      <option value="ABSENT">Absent</option>
-                      <option value="LATE">Late</option>
-                    </select>
-                  </li>
-                ))}
-              </ul>
-              <div className="px-6 py-4">
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={submitting}
-                  onClick={handleSubmit}
-                >
-                  {submitting && (
-                    <Loader2 className="animate-spin mr-2" size={16} />
-                  )}
-                  {submitting ? "Submitting…" : "Submit Attendance"}
-                </Button>
+                      <span className="text-sm font-medium truncate">
+                        {entry.name}
+                      </span>
+                      <span className="text-sm text-[--color-muted-foreground]">
+                        {entry.roll_number ?? "—"}
+                      </span>
+                      <select
+                        className="h-9 rounded-md border border-[--color-input] bg-[--color-background] px-2 text-sm"
+                        value={entry.status}
+                        onChange={(e) =>
+                          updateStatus(i, e.target.value as AttendanceStatus)
+                        }
+                      >
+                        {ATTENDANCE_STATUSES.map(({ value, label }) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </li>
+                  ))}
+                </ul>
+                <div className="px-6 py-4">
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={submitting}
+                    onClick={handleSubmit}
+                  >
+                    {submitting && (
+                      <Loader2 className="animate-spin mr-2" size={16} />
+                    )}
+                    {submitting ? "Submitting…" : "Submit Attendance"}
+                  </Button>
+                </div>
               </div>
-              </div>
-              </div>
+            </div>
           )}
         </CardContent>
       </Card>

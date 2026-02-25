@@ -6,28 +6,36 @@ import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { compareRollNumbers } from "@/lib/utils";
+
+type EvalStatus = "PENDING" | "COMPLETE" | "INCOMPLETE";
 
 type Evaluation = {
-  studentId: string;
+  studentId:   string;
   studentName: string;
-  rollNumber: string | null;
-  status: "PENDING" | "COMPLETE" | "INCOMPLETE";
-  feedback: string | null;
+  rollNumber:  string | null;
+  status:      EvalStatus;
+  feedback:    string | null;
 };
 
+const EVAL_STATUSES: { value: EvalStatus; label: string }[] = [
+  { value: "PENDING",    label: "Pending"    },
+  { value: "COMPLETE",   label: "Complete"   },
+  { value: "INCOMPLETE", label: "Incomplete" },
+];
+
 export default function EvaluateSectionPage() {
-  const params = useParams();
-  const taskId = params.taskId as string;
+  const params    = useParams();
+  const taskId    = params.taskId    as string;
   const sectionId = params.sectionId as string;
 
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [loading, setLoading]         = useState(true);
+  const [saving, setSaving]           = useState(false);
 
   // Local edits: studentId → { status, feedback }
   const [edits, setEdits] = useState<
-    Record<string, { status: string; feedback: string }>
+    Record<string, { status: EvalStatus; feedback: string }>
   >({});
 
   useEffect(() => {
@@ -37,12 +45,17 @@ export default function EvaluateSectionPage() {
         return r.json() as Promise<{ evaluations?: Evaluation[] }>;
       })
       .then((d) => {
-        const evals = d.evaluations ?? [];
-        setEvaluations(evals);
+        const raw = d.evaluations ?? [];
+        // Apply natural sort by roll number (handles any format, nulls last)
+        const sorted = [...raw].sort((a, b) =>
+          compareRollNumbers(a.rollNumber, b.rollNumber),
+        );
+        setEvaluations(sorted);
+
         const initial: typeof edits = {};
-        evals.forEach((e) => {
+        sorted.forEach((e) => {
           initial[e.studentId] = {
-            status: e.status,
+            status:   e.status,
             feedback: e.feedback ?? "",
           };
         });
@@ -63,21 +76,31 @@ export default function EvaluateSectionPage() {
     }));
   }
 
+  function markAll(status: EvalStatus) {
+    setEdits((prev) => {
+      const next = { ...prev };
+      evaluations.forEach(({ studentId }) => {
+        next[studentId] = { ...next[studentId]!, status };
+      });
+      return next;
+    });
+  }
+
   async function handleSave() {
     setSaving(true);
     const entries = evaluations.map((e) => ({
       studentId: e.studentId,
-      status: edits[e.studentId]?.status ?? e.status,
-      feedback: edits[e.studentId]?.feedback || undefined,
+      status:    edits[e.studentId]?.status   ?? e.status,
+      feedback:  edits[e.studentId]?.feedback || undefined,
     }));
 
     try {
       const res = await fetch(
         `/api/admin/tasks/${taskId}/evaluate/${sectionId}`,
         {
-          method: "PATCH",
+          method:  "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ evaluations: entries }),
+          body:    JSON.stringify({ evaluations: entries }),
         },
       );
       const data = (await res.json()) as { error?: string; graded?: number };
@@ -98,18 +121,41 @@ export default function EvaluateSectionPage() {
 
   return (
     <div className="max-w-4xl space-y-4">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Grade Students</h1>
-        <Button onClick={handleSave} disabled={saving}>
-          {saving ? (
-            <Loader2 className="animate-spin" size={16} />
-          ) : (
-            <Save size={16} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Bulk-status buttons */}
+          {evaluations.length > 0 && (
+            <>
+              {EVAL_STATUSES.map(({ value, label }) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => markAll(value)}
+                >
+                  All {label}
+                </Button>
+              ))}
+            </>
           )}
-          {saving ? "Saving…" : "Save All"}
-        </Button>
+
+          {/* Save */}
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? (
+              <Loader2 className="animate-spin" size={16} />
+            ) : (
+              <Save size={16} />
+            )}
+            {saving ? "Saving…" : "Save All"}
+          </Button>
+        </div>
       </div>
 
+      {/* Student cards */}
       {evaluations.length === 0 ? (
         <p className="text-[--color-muted-foreground]">No evaluations found.</p>
       ) : (
@@ -134,9 +180,11 @@ export default function EvaluateSectionPage() {
                     updateEdit(ev.studentId, "status", e.target.value)
                   }
                 >
-                  <option value="PENDING">Pending</option>
-                  <option value="COMPLETE">Complete</option>
-                  <option value="INCOMPLETE">Incomplete</option>
+                  {EVAL_STATUSES.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </CardHeader>

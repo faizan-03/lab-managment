@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { compareRollNumbers } from "@/lib/utils";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -111,10 +112,13 @@ export default function AdminStudentsPage() {
     return map;
   }, [users]);
 
-  const sectionUsers = useMemo(
-    () => (activeSectionId ? users.filter((u) => u.section_id === activeSectionId) : []),
-    [users, activeSectionId],
-  );
+  const sectionUsers = useMemo(() => {
+    if (!activeSectionId) return [];
+    const filtered = users.filter((u) => u.section_id === activeSectionId);
+    return [...filtered].sort((a, b) =>
+      compareRollNumbers(a.roll_number, b.roll_number),
+    );
+  }, [users, activeSectionId]);
 
   const filteredUsers = useMemo(() => {
     if (!search) return sectionUsers;
@@ -390,7 +394,7 @@ export default function AdminStudentsPage() {
                 <div className="space-y-1.5">
                   <Label>Students (one per line: Name, RollNumber)</Label>
                   <textarea
-                    className="flex min-h-[90px] w-full rounded-lg border border-[--color-input] bg-[hsl(220_18%_14%)] px-3 py-2 text-sm font-mono text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:border-[--color-primary]/70 focus:ring-2 focus:ring-[--color-ring]/40"
+                    className="flex min-h-22.5 w-full rounded-lg border border-[--color-input] bg-[hsl(220_18%_14%)] px-3 py-2 text-sm font-mono text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:border-[--color-primary]/70 focus:ring-2 focus:ring-[--color-ring]/40"
                     value={bulkInput}
                     onChange={(e) => setBulkInput(e.target.value)}
                     placeholder={"Ali Khan, 2021-CS-001\nSara Malik, 2021-CS-002"}

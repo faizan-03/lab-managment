@@ -74,7 +74,7 @@ export async function getTaskSectionEvaluations(
 
   const rows = await db.studentTaskEvaluation.findMany({
     where:   { task_id: taskId, section_id: sectionId },
-    orderBy: { student: { roll_number: "asc" } },
+    orderBy: [{ student: { roll_number: "asc" } }, { student: { name: "asc" } }],
     select: {
       id:           true,
       status:       true,

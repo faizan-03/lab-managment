@@ -173,10 +173,11 @@ export default function ClassReportPage() {
               <select
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
-                className="h-9 w-52 appearance-none rounded-md border border-[--color-input] bg-[--color-background] pl-3 pr-8 text-sm text-[--color-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
+                className="h-9 w-52 appearance-none rounded-md border border-[--color-input] bg-[hsl(220_16%_11%)] pl-3 pr-8 text-sm text-[--color-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
+                style={{ colorScheme: "dark" }}
               >
                 {sections.map((s) => (
-                  <option key={s.id} value={s.id}>
+                  <option key={s.id} value={s.id} style={{ background: "hsl(220 16% 11%)" }}>
                     {s.name} — {s.batch}
                   </option>
                 ))}

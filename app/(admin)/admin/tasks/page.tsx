@@ -484,7 +484,7 @@ export default function AdminTasksPage() {
                     <div className="relative">
                       <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]" />
                       <Input
-                        placeholder="Search by name or roll number…"
+                        placeholder="Search students by name or roll number…"
                         value={panelSearch}
                         onChange={(e) => setPanelSearch(e.target.value)}
                         className="h-8 pl-7 text-sm"

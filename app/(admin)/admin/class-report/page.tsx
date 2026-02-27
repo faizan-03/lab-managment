@@ -235,7 +235,7 @@ export default function ClassReportPage() {
             <div className="relative flex-1 max-w-xs">
               <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]" />
               <Input
-                placeholder="Search by name, roll no. or email…"
+                placeholder="Search students by name, roll no. or email…"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
                 className="h-8 pl-7 text-sm"

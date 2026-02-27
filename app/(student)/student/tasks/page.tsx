@@ -25,6 +25,7 @@ type Task = {
   guidelines: string | null;
   created_at: string;
   status: "PENDING" | "COMPLETE" | "INCOMPLETE";
+  score: number | null;
 };
 
 const STATUS_CONFIG = {
@@ -220,9 +221,21 @@ export default function StudentTasksPage() {
                     </div>
                   </div>
 
-                  <Badge variant={cfg.variant} className="shrink-0 mt-0.5">
-                    {cfg.label}
-                  </Badge>
+                  <div className="flex items-center gap-2 shrink-0 mt-0.5">
+                    {t.score !== null && (
+                      <span className={[
+                        "text-xs font-semibold px-2 py-0.5 rounded-full",
+                        t.score >= 3.5 ? "bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)]" :
+                        t.score >= 2.5 ? "bg-[hsl(38_92%_50%/0.15)] text-[hsl(38_92%_68%)]"   :
+                                         "bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)]",
+                      ].join(" ")}>
+                        {t.score}/5
+                      </span>
+                    )}
+                    <Badge variant={cfg.variant}>
+                      {cfg.label}
+                    </Badge>
+                  </div>
                 </div>
               </CardHeader>
 

@@ -11,6 +11,7 @@
 import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
 import { db }              from "@/lib/db/prisma";
+import { calcGrade }       from "@/lib/grading";
 
 export async function GET(
   _req: Request,
@@ -84,20 +85,24 @@ export async function GET(
     const evalRows = memberIds.length > 0 && taskIds.length > 0
       ? await db.studentTaskEvaluation.findMany({
           where:  { student_id: { in: memberIds }, task_id: { in: taskIds } },
-          select: { student_id: true, task_id: true, status: true },
+          select: { student_id: true, task_id: true, status: true, score: true },
         })
       : [];
 
     // Build per-student task maps
     const taskMap: Record<string, { complete: number; incomplete: number; pending: number }> = {};
+    // Per-student scores array for grade computation
+    const scoreMap: Record<string, { score: number | null }[]> = {};
     for (const m of members) {
-      taskMap[m.id] = { complete: 0, incomplete: 0, pending: 0 };
+      taskMap[m.id]  = { complete: 0, incomplete: 0, pending: 0 };
+      scoreMap[m.id] = [];
     }
     for (const row of evalRows) {
       if (!taskMap[row.student_id]) continue;
-      if (row.status === "COMPLETE")   taskMap[row.student_id]!.complete++;
+      if (row.status === "COMPLETE")        taskMap[row.student_id]!.complete++;
       else if (row.status === "INCOMPLETE") taskMap[row.student_id]!.incomplete++;
-      else                              taskMap[row.student_id]!.pending++;
+      else                                  taskMap[row.student_id]!.pending++;
+      scoreMap[row.student_id]?.push({ score: row.score });
     }
 
     // ── 7. Tasks list (for column headers / per-task breakdown) ───────────
@@ -107,29 +112,42 @@ export async function GET(
       deadline: a.task.deadline,
     }));
 
-    // Per-student per-task evaluation status map
-    const perTaskMap: Record<string, Record<string, string>> = {};
+    // Per-student per-task evaluation status + score map
+    const perTaskMap: Record<string, Record<string, { status: string; score: number | null }>> = {};
     for (const m of members) {
       perTaskMap[m.id] = {};
-      for (const tid of taskIds) perTaskMap[m.id]![tid] = "PENDING";
+      for (const tid of taskIds) perTaskMap[m.id]![tid] = { status: "PENDING", score: null };
     }
     for (const row of evalRows) {
       if (perTaskMap[row.student_id]) {
-        perTaskMap[row.student_id]![row.task_id] = row.status;
+        perTaskMap[row.student_id]![row.task_id] = { status: row.status, score: row.score };
       }
     }
 
+    // Per-student attendance statuses for grade computation
+    const attStatusMap: Record<string, string[]> = {};
+    for (const m of members) attStatusMap[m.id] = [];
+    for (const row of attendanceRows) attStatusMap[row.student_id]?.push(row.status);
+
     // ── 8. Assemble response ───────────────────────────────────────────────
-    const students = members.map((m) => ({
-      id:          m.id,
-      name:        m.name,
-      email:       m.email,
-      rollNumber:  m.roll_number,
-      role:        m.role,
-      attendance:  { ...attMap[m.id]!, total: totalSessions },
-      tasks:       { ...taskMap[m.id]!, total: totalTasks },
-      taskDetails: perTaskMap[m.id] ?? {},
-    }));
+    const students = members.map((m) => {
+      const grade = calcGrade(
+        scoreMap[m.id] ?? [],
+        attStatusMap[m.id] ?? [],
+        totalSessions,
+      );
+      return {
+        id:          m.id,
+        name:        m.name,
+        email:       m.email,
+        rollNumber:  m.roll_number,
+        role:        m.role,
+        attendance:  { ...attMap[m.id]!, total: totalSessions },
+        tasks:       { ...taskMap[m.id]!, total: totalTasks },
+        taskDetails: perTaskMap[m.id] ?? {},
+        grade,
+      };
+    });
 
     // Overall section stats
     const overall = {

@@ -57,6 +57,7 @@ type EvalRow = {
   name:       string;
   rollNumber: string | null;
   status:     EvalStatus;
+  score:      string;   // string for controlled input, parsed on save
   feedback:   string;
 };
 
@@ -187,7 +188,7 @@ export default function AdminTasksPage() {
       const res  = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`);
       const data = (await res.json()) as {
         evaluations?: {
-          id: string; status: EvalStatus; feedback: string | null;
+          id: string; status: EvalStatus; score: number | null; feedback: string | null;
           student: { id: string; name: string; rollNumber: string | null };
         }[];
       };
@@ -203,6 +204,7 @@ export default function AdminTasksPage() {
             name:       e.student.name,
             rollNumber: e.student.rollNumber,
             status:     e.status,
+            score:      e.score !== null ? String(e.score) : "",
             feedback:   e.feedback ?? "",
           })),
       );
@@ -226,6 +228,7 @@ export default function AdminTasksPage() {
           evaluations: panelEvals.map((r) => ({
             studentId: r.studentId,
             status:    r.status,
+            score:     r.score !== "" ? parseFloat(r.score) : undefined,
             feedback:  r.feedback || undefined,
           })),
         }),
@@ -263,6 +266,7 @@ export default function AdminTasksPage() {
           evaluations: [{
             studentId: row.studentId,
             status:    row.status,
+            score:     row.score !== "" ? parseFloat(row.score) : undefined,
             feedback:  row.feedback || undefined,
           }],
         }),
@@ -495,12 +499,12 @@ export default function AdminTasksPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
-                          {["Student", "Roll No.", "Status", "Feedback", ""].map((h, i) => (
+                          {["Student", "Roll No.", "Status", "Score", "Feedback", ""].map((h, i) => (
                             <th
                               key={i}
                               className={[
                                 "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide text-left",
-                                i === 1 ? "w-20" : i === 2 ? "w-36" : i === 4 ? "w-16" : "",
+                                i === 1 ? "w-20" : i === 2 ? "w-36" : i === 3 ? "w-24" : i === 5 ? "w-16" : "",
                               ].join(" ")}
                             >
                               {h}
@@ -511,7 +515,7 @@ export default function AdminTasksPage() {
                       <tbody className="divide-y divide-[--color-border]">
                         {visibleEvals.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="px-4 py-6 text-center text-sm text-[--color-muted-foreground]">
+                            <td colSpan={6} className="px-4 py-6 text-center text-sm text-[--color-muted-foreground]">
                               No students match &ldquo;{panelSearch}&rdquo;
                             </td>
                           </tr>
@@ -531,6 +535,16 @@ export default function AdminTasksPage() {
                                     <option key={value} value={value}>{label}</option>
                                   ))}
                                 </Select>
+                              </td>
+                              <td className="px-4 py-3">
+                                <input
+                                  type="number"
+                                  min="0" max="5" step="0.5"
+                                  className="w-20 rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-2 py-1.5 text-sm text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
+                                  value={row.score}
+                                  onChange={(e) => updateRow(row.evalId, { score: e.target.value })}
+                                  placeholder="—"
+                                />
                               </td>
                               <td className="px-4 py-3">
                                 <input

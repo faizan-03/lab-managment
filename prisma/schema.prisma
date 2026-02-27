@@ -195,6 +195,8 @@ model StudentTaskEvaluation {
   student_id   String
   section_id   String
   status       TaskStatus @default(PENDING)
+  // Numeric score 0.0–5.0 assigned by admin; null = not yet scored
+  score        Float?
   // Private — never returned in list endpoints, only to the owning student
   feedback     String?
   evaluated_by String?
@@ -211,6 +213,17 @@ model StudentTaskEvaluation {
   @@index([student_id])
   @@index([section_id])
   @@map("student_task_evaluations")
+}
+
+model GradeSettings {
+  id                String   @id @default("singleton")
+  // Master toggle — if false, no grade info is shown to students
+  is_visible        Boolean  @default(true)
+  show_percentage   Boolean  @default(true)
+  show_letter_grade Boolean  @default(true)
+  updated_at        DateTime @updatedAt
+
+  @@map("grade_settings")
 }
 
 model LabSession {

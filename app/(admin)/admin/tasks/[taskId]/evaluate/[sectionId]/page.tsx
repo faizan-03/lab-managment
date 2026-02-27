@@ -15,6 +15,7 @@ type Evaluation = {
   studentName: string;
   rollNumber:  string | null;
   status:      EvalStatus;
+  score:       number | null;
   feedback:    string | null;
 };
 
@@ -33,9 +34,9 @@ export default function EvaluateSectionPage() {
   const [loading, setLoading]         = useState(true);
   const [saving, setSaving]           = useState(false);
 
-  // Local edits: studentId → { status, feedback }
+  // Local edits: studentId → { status, score, feedback }
   const [edits, setEdits] = useState<
-    Record<string, { status: EvalStatus; feedback: string }>
+    Record<string, { status: EvalStatus; score: string; feedback: string }>
   >({});
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export default function EvaluateSectionPage() {
         sorted.forEach((e) => {
           initial[e.studentId] = {
             status:   e.status,
+            score:    e.score !== null ? String(e.score) : "",
             feedback: e.feedback ?? "",
           };
         });
@@ -67,7 +69,7 @@ export default function EvaluateSectionPage() {
 
   function updateEdit(
     studentId: string,
-    field: "status" | "feedback",
+    field: "status" | "score" | "feedback",
     value: string,
   ) {
     setEdits((prev) => ({
@@ -91,6 +93,9 @@ export default function EvaluateSectionPage() {
     const entries = evaluations.map((e) => ({
       studentId: e.studentId,
       status:    edits[e.studentId]?.status   ?? e.status,
+      score:     (edits[e.studentId]?.score ?? "") !== ""
+                   ? parseFloat(edits[e.studentId]!.score)
+                   : undefined,
       feedback:  edits[e.studentId]?.feedback || undefined,
     }));
 
@@ -171,21 +176,38 @@ export default function EvaluateSectionPage() {
                     </p>
                   )}
                 </div>
-                <select
-                  id={`status-${ev.studentId}`}
-                  aria-label={`Evaluation status for ${ev.studentName}`}
-                  className="h-9 rounded-md border border-[--color-input] bg-[--color-background] px-3 text-sm"
-                  value={edits[ev.studentId]?.status ?? ev.status}
-                  onChange={(e) =>
-                    updateEdit(ev.studentId, "status", e.target.value)
-                  }
-                >
-                  {EVAL_STATUSES.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <div className="flex flex-col items-end gap-1">
+                    <label className="text-[10px] text-[--color-muted-foreground] uppercase tracking-wide">Score (0–5)</label>
+                    <input
+                      type="number"
+                      min="0" max="5" step="0.5"
+                      aria-label={`Score for ${ev.studentName}`}
+                      className="h-9 w-20 rounded-md border border-[--color-input] bg-[--color-background] px-2 text-sm text-center"
+                      value={edits[ev.studentId]?.score ?? ""}
+                      onChange={(e) => updateEdit(ev.studentId, "score", e.target.value)}
+                      placeholder="—"
+                    />
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <label className="text-[10px] text-[--color-muted-foreground] uppercase tracking-wide">Status</label>
+                    <select
+                      id={`status-${ev.studentId}`}
+                      aria-label={`Evaluation status for ${ev.studentName}`}
+                      className="h-9 rounded-md border border-[--color-input] bg-[--color-background] px-3 text-sm"
+                      value={edits[ev.studentId]?.status ?? ev.status}
+                      onChange={(e) =>
+                        updateEdit(ev.studentId, "status", e.target.value)
+                      }
+                    >
+                      {EVAL_STATUSES.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
             </CardHeader>
             <CardContent>

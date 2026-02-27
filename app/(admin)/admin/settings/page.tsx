@@ -1,0 +1,180 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Loader2, Save } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+
+type Settings = {
+  isVisible:       boolean;
+  showPercentage:  boolean;
+  showLetterGrade: boolean;
+};
+
+export default function AdminSettingsPage() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading,  setLoading]  = useState(true);
+  const [saving,   setSaving]   = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/settings")
+      .then((r) => r.json() as Promise<Settings>)
+      .then((d) => setSettings(d))
+      .catch(() => toast.error("Failed to load settings"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleSave() {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method:  "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(settings),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) { toast.error(data.error ?? "Failed to save settings"); return; }
+      toast.success("Settings saved");
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function Toggle({
+    label,
+    description,
+    checked,
+    onChange,
+    disabled,
+  }: {
+    label:       string;
+    description: string;
+    checked:     boolean;
+    onChange:    (v: boolean) => void;
+    disabled?:   boolean;
+  }) {
+    return (
+      <label className={[
+        "flex items-start justify-between gap-4 py-4 cursor-pointer select-none",
+        disabled ? "opacity-50 cursor-not-allowed" : "",
+      ].join(" ")}>
+        <div>
+          <p className="text-sm font-medium leading-snug">{label}</p>
+          <p className="text-xs text-[--color-muted-foreground] mt-0.5">{description}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          disabled={disabled}
+          onClick={() => !disabled && onChange(!checked)}
+          className={[
+            "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-ring]",
+            checked ? "bg-[hsl(var(--primary))]" : "bg-[hsl(220_16%_25%)]",
+            disabled ? "cursor-not-allowed" : "cursor-pointer",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none block h-5 w-5 rounded-full bg-white shadow-lg transition-transform",
+              checked ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </label>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl pb-10">
+      <h1 className="text-2xl font-semibold mb-5">Settings</h1>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Grade Visibility</CardTitle>
+          <p className="text-xs text-[--color-muted-foreground] mt-0.5">
+            Control what grade information students can see on their dashboard and task pages.
+          </p>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-[--color-muted-foreground]">
+              <Loader2 size={14} className="animate-spin" />
+              Loading settings…
+            </div>
+          ) : !settings ? (
+            <p className="text-sm text-[--color-destructive]">Failed to load settings.</p>
+          ) : (
+            <>
+              <div className="divide-y divide-[--color-border]">
+                <Toggle
+                  label="Show grades to students"
+                  description="Master toggle. When off, no grade information is shown to students at all."
+                  checked={settings.isVisible}
+                  onChange={(v) => setSettings({ ...settings, isVisible: v })}
+                />
+                <Toggle
+                  label="Show percentage score"
+                  description="Show the numeric percentage (e.g. 82%) on the student grade card."
+                  checked={settings.showPercentage}
+                  onChange={(v) => setSettings({ ...settings, showPercentage: v })}
+                  disabled={!settings.isVisible}
+                />
+                <Toggle
+                  label="Show letter grade"
+                  description="Show the letter grade (e.g. B) alongside the percentage on the student grade card."
+                  checked={settings.showLetterGrade}
+                  onChange={(v) => setSettings({ ...settings, showLetterGrade: v })}
+                  disabled={!settings.isVisible}
+                />
+              </div>
+
+              <div className="mt-6 flex justify-end">
+                <Button onClick={handleSave} disabled={saving}>
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  {saving ? "Saving…" : "Save Settings"}
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Grade formula info */}
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-base">Grade Formula</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-[--color-muted-foreground] space-y-2">
+          <p>The overall lab grade is calculated as a weighted average:</p>
+          <div className="rounded-lg border border-[--color-border] bg-[hsl(220_16%_10%)] p-4 font-mono text-xs space-y-1">
+            <p>Task score %     = sum(scores) / (totalTasks × 5) × 100</p>
+            <p>Attendance %     = sum(pts)    / (totalSessions × 5) × 100</p>
+            <p className="mt-2">Attendance pts:  PRESENT=4.5 · LATE=3.0 · ABSENT=0</p>
+            <p className="mt-2 text-[--color-foreground] font-semibold">
+              Overall % = Task % × 60% + Attendance % × 40%
+            </p>
+          </div>
+          <div className="grid grid-cols-5 gap-2 mt-3">
+            {[
+              { range: "≥ 90%", grade: "A", color: "text-[hsl(152_60%_65%)]" },
+              { range: "≥ 80%", grade: "B", color: "text-[hsl(200_80%_65%)]" },
+              { range: "≥ 70%", grade: "C", color: "text-[hsl(38_92%_68%)]"  },
+              { range: "≥ 60%", grade: "D", color: "text-[hsl(25_85%_65%)]"  },
+              { range: "< 60%", grade: "F", color: "text-[hsl(0_72%_70%)]"   },
+            ].map(({ range, grade, color }) => (
+              <div key={grade} className="rounded-lg border border-[--color-border] p-3 text-center">
+                <p className={`text-lg font-bold ${color}`}>{grade}</p>
+                <p className="text-[10px] mt-0.5">{range}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

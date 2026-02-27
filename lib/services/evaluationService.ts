@@ -25,6 +25,7 @@ import { writeAuditLog }   from "@/lib/db/audit";
 export interface EvaluationRecord {
   id:          string;
   status:      TaskStatus;
+  score:       number | null;
   feedback:    string | null;
   evaluatedAt: Date | null;
   evaluatedBy: string | null;
@@ -39,6 +40,7 @@ export interface EvaluationRecord {
 export interface GradeEntry {
   studentId: string;
   status:    "COMPLETE" | "INCOMPLETE" | "PENDING";
+  score?:    number;
   feedback?: string;
 }
 
@@ -78,6 +80,7 @@ export async function getTaskSectionEvaluations(
     select: {
       id:           true,
       status:       true,
+      score:        true,
       feedback:     true,
       evaluated_at: true,
       evaluated_by: true,
@@ -95,6 +98,7 @@ export async function getTaskSectionEvaluations(
   return rows.map((r) => ({
     id:          r.id,
     status:      r.status,
+    score:       r.score,
     feedback:    r.feedback,
     evaluatedAt: r.evaluated_at,
     evaluatedBy: r.evaluated_by,
@@ -154,6 +158,7 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
         },
         data: {
           status:       entry.status as TaskStatus,
+          score:        entry.score !== undefined ? entry.score : undefined,
           feedback:     entry.feedback ?? null,
           evaluated_by: params.gradedBy,
           evaluated_at: now,

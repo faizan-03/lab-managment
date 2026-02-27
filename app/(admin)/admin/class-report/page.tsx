@@ -14,6 +14,7 @@ import {
   UserCheck,
   Loader2,
   Search,
+  GraduationCap,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeleton";
@@ -33,7 +34,16 @@ type StudentRow = {
   role:       "STUDENT" | "CLASSADMIN";
   attendance: { present: number; late: number; absent: number; total: number };
   tasks:      { complete: number; incomplete: number; pending: number; total: number };
-  taskDetails: Record<string, string>; // taskId → status
+  taskDetails: Record<string, { status: string; score: number | null }>; // taskId → { status, score }
+  grade: {
+    taskPct:       number;
+    attendancePct: number;
+    overallPct:    number;
+    letter:        string;
+    scoredTasks:   number;
+    totalTasks:    number;
+    totalSessions: number;
+  };
 };
 
 type Overall = {
@@ -390,12 +400,17 @@ export default function ClassReportPage() {
                             </td>
                             {/* Per-task status cells */}
                             {report.tasks.map((t) => {
-                              const st = s.taskDetails[t.id] ?? "PENDING";
+                              const detail = s.taskDetails[t.id];
+                              const st = detail?.status ?? "PENDING";
+                              const sc = detail?.score ?? null;
                               return (
                                 <td key={t.id} className="px-3 py-3 text-center">
                                   <span className={`text-base font-bold ${statusColor(st)}`} title={st}>
                                     {statusSymbol(st)}
                                   </span>
+                                  {sc !== null && (
+                                    <div className="text-[10px] text-[--color-muted-foreground] mt-0.5">{sc}/5</div>
+                                  )}
                                 </td>
                               );
                             })}
@@ -408,6 +423,87 @@ export default function ClassReportPage() {
             </CardContent>
           </Card>
 
+          {/* ── Grades Summary Table ── */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <GraduationCap size={16} className="text-[--color-primary]" />
+                Grades Summary
+                <span className="text-xs font-normal text-[--color-muted-foreground]">
+                  (60% Tasks · 40% Attendance)
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {report.students.length === 0 ? (
+                <p className="px-5 py-4 text-sm text-[--color-muted-foreground]">
+                  No students in this section.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
+                        {["Roll No.", "Name", "Task %", "Attend %", "Overall %", "Grade"].map((h, i) => (
+                          <th
+                            key={i}
+                            className={[
+                              "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide whitespace-nowrap",
+                              i === 0 ? "text-left" : i === 1 ? "text-left" : "text-center",
+                            ].join(" ")}
+                          >{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[--color-border]">
+                      {displayStudents.map((s) => {
+                        const g = s.grade;
+                        const letterColor =
+                          g.letter === "A" ? "text-[hsl(152_60%_65%)]" :
+                          g.letter === "B" ? "text-[hsl(200_80%_65%)]" :
+                          g.letter === "C" ? "text-[hsl(38_92%_68%)]"  :
+                          g.letter === "D" ? "text-[hsl(25_85%_65%)]"  :
+                                             "text-[hsl(0_72%_70%)]";
+                        const overallColor =
+                          g.overallPct >= 80 ? "text-[hsl(152_60%_65%)]" :
+                          g.overallPct >= 60 ? "text-[hsl(38_92%_68%)]"  :
+                                               "text-[hsl(0_72%_68%)]";
+                        return (
+                          <tr key={s.id} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
+                            <td className="px-4 py-3 text-xs text-[--color-muted-foreground] whitespace-nowrap">
+                              {s.rollNumber ?? "—"}
+                            </td>
+                            <td className="px-4 py-3 font-medium whitespace-nowrap">{s.name}</td>
+                            <td className="px-4 py-3 text-center text-xs">
+                              <span className="text-[--color-foreground] font-medium">{g.taskPct}%</span>
+                              <div className="text-[--color-muted-foreground]">{g.scoredTasks}/{g.totalTasks} scored</div>
+                            </td>
+                            <td className="px-4 py-3 text-center text-xs">
+                              <span className="text-[--color-foreground] font-medium">{g.attendancePct}%</span>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                <span className={`text-sm font-semibold ${overallColor}`}>{g.overallPct}%</span>
+                                <div className="h-1 w-16 rounded-full bg-[hsl(220_16%_20%)] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[hsl(var(--primary)/0.7)]"
+                                    style={{ width: `${Math.min(g.overallPct, 100)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <span className={`text-lg font-bold ${letterColor}`}>{g.letter}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
         </>
       )}

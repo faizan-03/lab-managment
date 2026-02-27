@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatSkeleton, CardSkeleton } from "@/components/ui/skeleton";
 
@@ -19,10 +19,28 @@ type AttendanceRecord = {
   lab_session: { session_date: string; session_number: number };
 };
 
+type GradeData = {
+  taskPct:       number;
+  attendancePct: number;
+  overallPct:    number;
+  letter:        string;
+  scoredTasks:   number;
+  totalTasks:    number;
+  totalSessions: number;
+};
+
+type GradeResponse = {
+  visible:         boolean;
+  showPercentage:  boolean;
+  showLetterGrade: boolean;
+  grade:           GradeData | null;
+};
+
 export default function StudentDashboardPage() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks]           = useState<Task[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [gradeInfo, setGradeInfo]   = useState<GradeResponse | null>(null);
+  const [loading, setLoading]       = useState(true);
 
   useEffect(() => {
     Promise.all([
@@ -34,10 +52,15 @@ export default function StudentDashboardPage() {
         if (!r.ok) throw new Error(await r.text());
         return r.json() as Promise<{ records?: AttendanceRecord[] }>;
       }),
+      fetch("/api/student/grade").then(async (r) => {
+        if (!r.ok) return null;
+        return r.json() as Promise<GradeResponse>;
+      }),
     ])
-      .then(([t, a]) => {
+      .then(([t, a, g]) => {
         setTasks(t.tasks ?? []);
         setAttendance(a.records ?? []);
+        if (g) setGradeInfo(g);
       })
       .catch(() => toast.error("Failed to load dashboard"))
       .finally(() => setLoading(false));
@@ -101,6 +124,52 @@ export default function StudentDashboardPage() {
           />
         )}
       </div>
+
+      {/* Grade Card — shown only if admin enabled visibility */}
+      {gradeInfo?.visible && gradeInfo.grade && (() => {
+        const g = gradeInfo.grade;
+        const letterColor =
+          g.letter === "A" ? "text-[hsl(152_60%_60%)]" :
+          g.letter === "B" ? "text-[hsl(200_80%_65%)]" :
+          g.letter === "C" ? "text-[hsl(38_92%_68%)]"  :
+          g.letter === "D" ? "text-[hsl(25_85%_65%)]"  :
+                             "text-[hsl(0_72%_70%)]";
+        const barColor =
+          g.overallPct >= 80 ? "bg-[hsl(152_60%_50%)]" :
+          g.overallPct >= 60 ? "bg-[hsl(38_92%_50%)]"  :
+                               "bg-[hsl(0_72%_55%)]";
+        return (
+          <Card>
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm text-[--color-muted-foreground] font-medium uppercase tracking-wide">
+                Lab Grade
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-baseline gap-3">
+                  {gradeInfo.showPercentage && (
+                    <span className="text-3xl font-bold">{g.overallPct}%</span>
+                  )}
+                  {gradeInfo.showLetterGrade && (
+                    <span className={`text-2xl font-bold ${letterColor}`}>{g.letter}</span>
+                  )}
+                </div>
+                <div className="text-right text-xs text-[--color-muted-foreground] space-y-0.5">
+                  <div>Tasks: {g.taskPct}% ({g.scoredTasks}/{g.totalTasks} scored)</div>
+                  <div>Attendance: {g.attendancePct}%</div>
+                </div>
+              </div>
+              <div className="mt-3 h-1.5 w-full rounded-full bg-[hsl(220_16%_20%)] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${barColor}`}
+                  style={{ width: `${Math.min(g.overallPct, 100)}%` }}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Recent tasks */}
       <div>

@@ -73,6 +73,7 @@ export async function PATCH(
       entries:   data.evaluations.map((e) => ({
         studentId: e.studentId,
         status:    e.status,
+        score:     e.score,
         feedback:  e.feedback,
       })),
       ipAddress: ip,

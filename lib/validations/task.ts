@@ -14,6 +14,7 @@ export const gradeStudentsSchema = z.object({
       z.object({
         studentId: z.string().min(1, "studentId is required"),
         status:    z.enum(["COMPLETE", "INCOMPLETE", "PENDING"]),
+        score:     z.number().min(0).max(5).optional(),
         feedback: z.string().max(2000, "Feedback must be at most 2000 characters").optional(),
       }),
     )

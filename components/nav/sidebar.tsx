@@ -15,6 +15,7 @@ import {
   FileText,
   Users,
   Settings,
+  Settings2,
   LogOut,
   BookOpen,
   Cpu,
@@ -147,6 +148,11 @@ const adminNav: NavItem[] = [
     href: "/admin/class-report",
     label: "Class Report",
     icon: <GraduationCap size={16} />,
+  },
+  {
+    href: "/admin/settings",
+    label: "Settings",
+    icon: <Settings2 size={16} />,
   },
 ];
 

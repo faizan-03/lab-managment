@@ -108,7 +108,7 @@ export async function POST(_request: Request): Promise<Response> {
         status: "PENDING",
         task:   { deadline: { lt: new Date() } },
       },
-      data: { status: "INCOMPLETE" },
+      data: { status: "INCOMPLETE", score: 0 },
     });
 
     return NextResponse.json({ marked: count });

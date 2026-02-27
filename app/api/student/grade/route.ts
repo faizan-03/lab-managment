@@ -40,6 +40,17 @@ export async function GET(_req: Request): Promise<Response> {
       });
     }
 
+    // If admin has hidden all grade display modes, return no data at all.
+    // Never send actual scores to the client — blur is only cosmetic.
+    if (!settings.show_percentage && !settings.show_letter_grade) {
+      return NextResponse.json({
+        visible:         true,
+        showPercentage:  false,
+        showLetterGrade: false,
+        grade:           null,
+      });
+    }
+
     // ── 2. Student section ────────────────────────────────────────────────────
     const user = await db.user.findUnique({
       where:  { id: session.userId },

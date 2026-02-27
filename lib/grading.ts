@@ -5,8 +5,10 @@
  * No database access — all inputs are plain data.
  *
  * Formula:
- *   Attendance score = sum(attPoints) / (totalSessions × 5) × 100
- *     PRESENT → 4.5 pts, LATE → 3 pts, ABSENT → 0 pts
+ *   Attendance score = sum(attPoints) / (totalSessions × attendanceMaxPts) × 100
+ *     PRESENT → attendanceMaxPts pts
+ *     LATE    → attendanceMaxPts × 0.60 pts
+ *     ABSENT  → 0 pts
  *
  *   Task score = sum(score ?? 0) / (totalTasks × 5) × 100
  *     Unscored / pending tasks count as 0 (encourages timely evaluation).
@@ -19,22 +21,15 @@
 export type LetterGrade = "A" | "B" | "C" | "D" | "F";
 
 export interface GradeResult {
-  taskPct:        number;   // 0–100
-  attendancePct:  number;   // 0–100
-  overallPct:     number;   // 0–100
-  letter:         LetterGrade;
-  totalTasks:     number;
-  scoredTasks:    number;   // tasks with a non-null score
-  totalSessions:  number;
+  taskPct:           number;   // 0–100
+  attendancePct:     number;   // 0–100
+  overallPct:        number;   // 0–100
+  letter:            LetterGrade;
+  totalTasks:        number;
+  scoredTasks:       number;   // tasks with a non-null score
+  totalSessions:     number;
+  attendanceMaxPts:  number;   // max points per session (admin-configurable)
 }
-
-// ── Attendance point values ────────────────────────────────────────────────────
-
-const ATTENDANCE_POINTS: Record<string, number> = {
-  PRESENT: 4.5,
-  LATE:    3.0,
-  ABSENT:  0.0,
-};
 
 // ── Letter grade thresholds ────────────────────────────────────────────────────
 
@@ -51,17 +46,19 @@ export function calcLetterGrade(pct: number): LetterGrade {
 /**
  * Calculates a student's full lab grade from raw evaluation and attendance data.
  *
- * @param evaluations   Array of task evaluation records for the student.
- *                      `score` should be null for unscored/pending tasks.
- * @param attendanceStatuses  Array of attendance status strings for the student.
- * @param totalSessions Total lab sessions held for the section (not just
- *                      sessions the student has a record for). If zero,
- *                      attendance component = 0%.
+ * @param evaluations        Array of task evaluation records for the student.
+ *                           `score` should be null for unscored/pending tasks.
+ *                           Array length should equal totalTasks assigned.
+ * @param attendanceStatuses Array of attendance status strings for the student.
+ * @param totalSessions      Total lab sessions held for the section.
+ * @param attendanceMaxPts   Max points awarded per session (admin-configurable, default 5).
+ *                           PRESENT = max, LATE = max × 0.60, ABSENT = 0.
  */
 export function calcGrade(
-  evaluations:       { score: number | null }[],
+  evaluations:        { score: number | null }[],
   attendanceStatuses: string[],
-  totalSessions:     number,
+  totalSessions:      number,
+  attendanceMaxPts:   number = 5,
 ): GradeResult {
   const totalTasks  = evaluations.length;
   const scoredTasks = evaluations.filter((e) => e.score !== null).length;
@@ -77,13 +74,18 @@ export function calcGrade(
       : 0;
 
   // ── Attendance score ───────────────────────────────────────────────────────
-  const attPointsEarned = attendanceStatuses.reduce(
-    (sum, s) => sum + (ATTENDANCE_POINTS[s] ?? 0),
-    0,
-  );
+  const presentPts = attendanceMaxPts;
+  const latePts    = attendanceMaxPts * 0.6;
+
+  const attPointsEarned = attendanceStatuses.reduce((sum, s) => {
+    if (s === "PRESENT") return sum + presentPts;
+    if (s === "LATE")    return sum + latePts;
+    return sum;
+  }, 0);
+
   const attendancePct =
     totalSessions > 0
-      ? Math.round((attPointsEarned / (totalSessions * 5)) * 100 * 10) / 10
+      ? Math.round((attPointsEarned / (totalSessions * attendanceMaxPts)) * 100 * 10) / 10
       : 0;
 
   // ── Overall (weighted) ────────────────────────────────────────────────────
@@ -94,9 +96,10 @@ export function calcGrade(
     taskPct,
     attendancePct,
     overallPct,
-    letter:        calcLetterGrade(overallPct),
+    letter:           calcLetterGrade(overallPct),
     totalTasks,
     scoredTasks,
     totalSessions,
+    attendanceMaxPts,
   };
 }

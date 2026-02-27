@@ -128,6 +128,39 @@ export default function StudentDashboardPage() {
       {/* Grade Card — shown only if admin enabled visibility */}
       {gradeInfo?.visible && gradeInfo.grade && (() => {
         const g = gradeInfo.grade;
+        const showAny = gradeInfo.showPercentage || gradeInfo.showLetterGrade;
+
+        // Both flags off — show a locked/blurred placeholder
+        if (!showAny) {
+          return (
+            <Card className="relative overflow-hidden">
+              <CardHeader className="pb-2 pt-4">
+                <CardTitle className="text-sm text-[--color-muted-foreground] font-medium uppercase tracking-wide">
+                  Lab Grade
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <div className="flex items-center justify-between gap-4 select-none pointer-events-none">
+                  <div className="flex items-baseline gap-3 blur-sm opacity-40">
+                    <span className="text-3xl font-bold">—%</span>
+                    <span className="text-2xl font-bold text-[--color-muted-foreground]">—</span>
+                  </div>
+                  <div className="text-right text-xs text-[--color-muted-foreground]/40 space-y-0.5 blur-sm">
+                    <div>Tasks: —%</div>
+                    <div>Attendance: —%</div>
+                  </div>
+                </div>
+                <div className="mt-3 h-1.5 w-full rounded-full bg-[hsl(220_16%_20%)] overflow-hidden blur-sm opacity-40">
+                  <div className="h-full w-1/2 rounded-full bg-[hsl(220_16%_40%)]" />
+                </div>
+                <p className="mt-3 text-center text-xs text-[--color-muted-foreground]">
+                  Grade details are currently hidden by your instructor.
+                </p>
+              </CardContent>
+            </Card>
+          );
+        }
+
         const letterColor =
           g.letter === "A" ? "text-[hsl(152_60%_60%)]" :
           g.letter === "B" ? "text-[hsl(200_80%_65%)]" :

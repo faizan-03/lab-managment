@@ -90,14 +90,22 @@ export default function EvaluateSectionPage() {
 
   async function handleSave() {
     setSaving(true);
-    const entries = evaluations.map((e) => ({
-      studentId: e.studentId,
-      status:    edits[e.studentId]?.status   ?? e.status,
-      score:     (edits[e.studentId]?.score ?? "") !== ""
-                   ? parseFloat(edits[e.studentId]!.score)
-                   : undefined,
-      feedback:  edits[e.studentId]?.feedback || undefined,
-    }));
+    const entries = evaluations.map((e) => {
+      const scoreStr = edits[e.studentId]?.score ?? "";
+      let score: number | undefined;
+      if (scoreStr !== "") {
+        const parsed = parseFloat(scoreStr);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 5) {
+          score = parsed;
+        }
+      }
+      return {
+        studentId: e.studentId,
+        status:    edits[e.studentId]?.status   ?? e.status,
+        score,
+        feedback:  edits[e.studentId]?.feedback || undefined,
+      };
+    });
 
     try {
       const res = await fetch(

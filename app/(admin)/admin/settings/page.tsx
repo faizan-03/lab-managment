@@ -7,9 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 type Settings = {
-  isVisible:       boolean;
-  showPercentage:  boolean;
-  showLetterGrade: boolean;
+  isVisible:        boolean;
+  showPercentage:   boolean;
+  showLetterGrade:  boolean;
+  attendanceMaxPts: number;
 };
 
 export default function AdminSettingsPage() {
@@ -19,7 +20,10 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     fetch("/api/admin/settings")
-      .then((r) => r.json() as Promise<Settings>)
+      .then((r) => {
+        if (!r.ok) throw new Error("HTTP error");
+        return r.json() as Promise<Settings>;
+      })
       .then((d) => setSettings(d))
       .catch(() => toast.error("Failed to load settings"))
       .finally(() => setLoading(false));
@@ -131,6 +135,31 @@ export default function AdminSettingsPage() {
                   onChange={(v) => setSettings({ ...settings, showLetterGrade: v })}
                   disabled={!settings.isVisible}
                 />
+
+                {/* Attendance max points */}
+                <div className="flex items-start justify-between gap-4 py-4">
+                  <div>
+                    <p className="text-sm font-medium leading-snug">Attendance max points per session</p>
+                    <p className="text-xs text-[--color-muted-foreground] mt-0.5">
+                      Full-mark points awarded per session for a PRESENT student. Late = 60% of max. Default is 5.
+                    </p>
+                  </div>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="0.5"
+                    aria-label="Attendance max points per session"
+                    className="h-9 w-20 rounded-md border border-[--color-input] bg-[hsl(220_16%_11%)] px-2 text-sm text-center focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
+                    value={settings.attendanceMaxPts}
+                    onChange={(e) => {
+                      const parsed = parseFloat(e.target.value);
+                      if (!Number.isNaN(parsed) && parsed > 0) {
+                        setSettings({ ...settings, attendanceMaxPts: parsed });
+                      }
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="mt-6 flex justify-end">
@@ -153,8 +182,8 @@ export default function AdminSettingsPage() {
           <p>The overall lab grade is calculated as a weighted average:</p>
           <div className="rounded-lg border border-[--color-border] bg-[hsl(220_16%_10%)] p-4 font-mono text-xs space-y-1">
             <p>Task score %     = sum(scores) / (totalTasks × 5) × 100</p>
-            <p>Attendance %     = sum(pts)    / (totalSessions × 5) × 100</p>
-            <p className="mt-2">Attendance pts:  PRESENT=4.5 · LATE=3.0 · ABSENT=0</p>
+            <p>Attendance %     = sum(pts)    / (totalSessions × maxPts) × 100</p>
+            <p className="mt-2">Attendance pts:  PRESENT=maxPts · LATE=maxPts×0.6 · ABSENT=0</p>
             <p className="mt-2 text-[--color-foreground] font-semibold">
               Overall % = Task % × 60% + Attendance % × 40%
             </p>

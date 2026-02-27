@@ -6,8 +6,8 @@
  * and the frontend must not display any grade information.
  *
  * Grade formula:
- *   Attendance: PRESENT=4.5, LATE=3, ABSENT=0  (out of 5 per session)
- *   Tasks:      score ?? 0                       (out of 5 per task)
+ *   Attendance: PRESENT=maxPts, LATE=maxPts×0.6, ABSENT=0  (out of maxPts per session)
+ *   Tasks:      score ?? 0                                   (out of 5 per task)
  *   Overall:    taskPct × 0.60 + attendancePct × 0.40
  */
 
@@ -57,28 +57,44 @@ export async function GET(_req: Request): Promise<Response> {
 
     const sectionId = user.section_id;
 
-    // ── 3. Task evaluations ───────────────────────────────────────────────────
-    const evaluations = await db.studentTaskEvaluation.findMany({
-      where:  { student_id: session.userId },
-      select: { score: true },
+    // ── 3. All tasks assigned to the student's section ────────────────────────
+    const taskAssignments = await db.taskAssignment.findMany({
+      where:  { section_id: sectionId },
+      select: { task_id: true },
     });
+    const taskIds = taskAssignments.map((a) => a.task_id);
 
-    // ── 4. Attendance ─────────────────────────────────────────────────────────
+    // ── 4. Task evaluations scoped to this section ────────────────────────────
+    const evalRows = taskIds.length > 0
+      ? await db.studentTaskEvaluation.findMany({
+          where:  { student_id: session.userId, task_id: { in: taskIds } },
+          select: { task_id: true, score: true },
+        })
+      : [];
+
+    // Build score array: one entry per assigned task, null if not yet evaluated
+    const evalMap = new Map(evalRows.map((e) => [e.task_id, e.score ?? null]));
+    const evaluations = taskIds.map((tid) => ({
+      score: evalMap.has(tid) ? evalMap.get(tid)! : null,
+    }));
+
+    // ── 5. Attendance scoped to section sessions only ─────────────────────────
     const attendanceRows = await db.attendance.findMany({
-      where:  { student_id: session.userId },
+      where:  { student_id: session.userId, lab_session: { section_id: sectionId } },
       select: { status: true },
     });
 
-    // ── 5. Total sessions for the section (denominator) ───────────────────────
+    // ── 6. Total sessions for the section (denominator) ───────────────────────
     const totalSessions = await db.labSession.count({
       where: { section_id: sectionId },
     });
 
-    // ── 6. Compute grade ──────────────────────────────────────────────────────
+    // ── 7. Compute grade ──────────────────────────────────────────────────────
     const grade = calcGrade(
       evaluations,
       attendanceRows.map((r) => r.status),
       totalSessions,
+      settings.attendance_max_pts,
     );
 
     return NextResponse.json({

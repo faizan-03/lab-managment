@@ -435,9 +435,11 @@ export default function ClassReportPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              {report.students.length === 0 ? (
+              {displayStudents.length === 0 ? (
                 <p className="px-5 py-4 text-sm text-[--color-muted-foreground]">
-                  No students in this section.
+                  {report.students.length === 0
+                    ? "No students in this section."
+                    : "No students match your search."}
                 </p>
               ) : (
                 <div className="overflow-x-auto">

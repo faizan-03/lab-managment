@@ -81,7 +81,14 @@ export async function GET(
     const totalTasks = taskAssignments.length;
     const taskIds    = taskAssignments.map((a) => a.task.id);
 
-    // ── 6. Evaluations for all members across section tasks ────────────────
+    // ── 6. Grade settings (for attendanceMaxPts) ───────────────────────────
+    const gradeSettings = await db.gradeSettings.upsert({
+      where:  { id: "singleton" },
+      update: {},
+      create: { id: "singleton" },
+    });
+
+    // ── 7. Evaluations for all members across section tasks ────────────────
     const evalRows = memberIds.length > 0 && taskIds.length > 0
       ? await db.studentTaskEvaluation.findMany({
           where:  { student_id: { in: memberIds }, task_id: { in: taskIds } },
@@ -91,18 +98,23 @@ export async function GET(
 
     // Build per-student task maps
     const taskMap: Record<string, { complete: number; incomplete: number; pending: number }> = {};
-    // Per-student scores array for grade computation
+    // Per-student scores array — initialised to null for every assigned task
+    // so unevaluated tasks count as 0 in the grade formula (totalTasks is always correct)
     const scoreMap: Record<string, { score: number | null }[]> = {};
+    const taskIdxMap = new Map(taskIds.map((id, idx) => [id, idx]));
     for (const m of members) {
       taskMap[m.id]  = { complete: 0, incomplete: 0, pending: 0 };
-      scoreMap[m.id] = [];
+      scoreMap[m.id] = taskIds.map(() => ({ score: null }));
     }
     for (const row of evalRows) {
       if (!taskMap[row.student_id]) continue;
       if (row.status === "COMPLETE")        taskMap[row.student_id]!.complete++;
       else if (row.status === "INCOMPLETE") taskMap[row.student_id]!.incomplete++;
       else                                  taskMap[row.student_id]!.pending++;
-      scoreMap[row.student_id]?.push({ score: row.score });
+      const idx = taskIdxMap.get(row.task_id);
+      if (idx !== undefined && scoreMap[row.student_id]) {
+        scoreMap[row.student_id]![idx] = { score: row.score };
+      }
     }
 
     // ── 7. Tasks list (for column headers / per-task breakdown) ───────────
@@ -135,6 +147,7 @@ export async function GET(
         scoreMap[m.id] ?? [],
         attStatusMap[m.id] ?? [],
         totalSessions,
+        gradeSettings.attendance_max_pts,
       );
       return {
         id:          m.id,

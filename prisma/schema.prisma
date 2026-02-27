@@ -216,12 +216,14 @@ model StudentTaskEvaluation {
 }
 
 model GradeSettings {
-  id                String   @id @default("singleton")
+  id                    String   @id @default("singleton")
   // Master toggle — if false, no grade info is shown to students
-  is_visible        Boolean  @default(true)
-  show_percentage   Boolean  @default(true)
-  show_letter_grade Boolean  @default(true)
-  updated_at        DateTime @updatedAt
+  is_visible            Boolean  @default(true)
+  show_percentage       Boolean  @default(true)
+  show_letter_grade     Boolean  @default(true)
+  // Max points per attendance session (denominator). Default 5.
+  attendance_max_pts    Float    @default(5)
+  updated_at            DateTime @updatedAt
 
   @@map("grade_settings")
 }

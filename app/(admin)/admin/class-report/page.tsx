@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
   Users,
@@ -13,9 +13,11 @@ import {
   BarChart3,
   UserCheck,
   Loader2,
+  Search,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -101,6 +103,7 @@ export default function ClassReportPage() {
   const [selectedId,       setSelectedId]       = useState<string>("");
   const [report,           setReport]           = useState<Report | null>(null);
   const [reportLoading,    setReportLoading]    = useState(false);
+  const [studentSearch,    setStudentSearch]    = useState("");
 
   // Load available sections
   useEffect(() => {
@@ -119,6 +122,7 @@ export default function ClassReportPage() {
   useEffect(() => {
     if (!selectedId) return;
     setReport(null);
+    setStudentSearch("");
     setReportLoading(true);
     fetch(`/api/admin/sections/${selectedId}/report`)
       .then((r) => r.json() as Promise<Report & { error?: string }>)
@@ -131,6 +135,19 @@ export default function ClassReportPage() {
   }, [selectedId]);
 
   const ov = report?.overall;
+
+  // Filter students by search query (name, roll number, or email)
+  const displayStudents = useMemo(() => {
+    if (!report) return [];
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return report.students;
+    return report.students.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.rollNumber ?? "").toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q),
+    );
+  }, [report, studentSearch]);
 
   return (
     <div className="max-w-7xl pb-10 space-y-6">
@@ -213,6 +230,24 @@ export default function ClassReportPage() {
             </div>
           )}
 
+          {/* ── Student search bar ── */}
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 max-w-xs">
+              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]" />
+              <Input
+                placeholder="Search by name, roll no. or email…"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                className="h-8 pl-7 text-sm"
+              />
+            </div>
+            {studentSearch.trim() && (
+              <span className="text-xs text-[--color-muted-foreground]">
+                {displayStudents.length} of {report.students.length} student{report.students.length !== 1 ? "s" : ""}
+              </span>
+            )}
+          </div>
+
           {/* ── Attendance Table ── */}
           <Card>
             <CardHeader className="pb-2">
@@ -244,7 +279,7 @@ export default function ClassReportPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[--color-border]">
-                      {report.students.map((s) => {
+                      {displayStudents.map((s) => {
                         const attended = s.attendance.present + s.attendance.late;
                         return (
                           <tr key={s.id} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
@@ -324,7 +359,7 @@ export default function ClassReportPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[--color-border]">
-                      {report.students.map((s) => (
+                      {displayStudents.map((s) => (
                           <tr key={s.id} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
                             <td className="sticky left-0 z-10 bg-[hsl(220_16%_13%)] px-4 py-3 font-medium whitespace-nowrap">{s.name}</td>
                             <td className="px-4 py-3 text-xs text-[--color-muted-foreground] whitespace-nowrap">

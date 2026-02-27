@@ -37,7 +37,7 @@ export async function GET(
     const members = await db.user.findMany({
       where:   { section_id: sectionId, is_active: true, role: { in: ["STUDENT", "CLASSADMIN"] } },
       select:  { id: true, name: true, email: true, roll_number: true, role: true },
-      orderBy: [{ role: "asc" }, { name: "asc" }],
+      orderBy: [{ roll_number: { sort: "asc", nulls: "last" } }, { name: "asc" }],
     });
 
     const memberIds = members.map((m) => m.id);

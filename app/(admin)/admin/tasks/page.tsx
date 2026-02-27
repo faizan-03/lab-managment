@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -14,6 +14,8 @@ import {
   ClipboardCheck,
   Trash2,
   History,
+  Save,
+  Search,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -104,10 +106,13 @@ export default function AdminTasksPage() {
   const [loadingTasks, setLoadingTasks] = useState(false);
 
   // ── Eval panel state ───────────────────────────────────────────────────────
-  const [openKey,      setOpenKey]      = useState<string | null>(null);
-  const [panelEvals,   setPanelEvals]   = useState<EvalRow[]>([]);
-  const [panelLoading, setPanelLoading] = useState(false);
-  const [panelSaving,  setPanelSaving]  = useState(false);
+  const [openKey,       setOpenKey]       = useState<string | null>(null);
+  const [panelEvals,    setPanelEvals]    = useState<EvalRow[]>([]);
+  const [panelSearch,   setPanelSearch]   = useState("");
+  const [panelLoading,  setPanelLoading]  = useState(false);
+  const [panelSaving,   setPanelSaving]   = useState(false);
+  // Set of evalIds whose individual Save is in-flight
+  const [savingRowIds,  setSavingRowIds]  = useState<ReadonlySet<string>>(new Set());
 
   // ── Delete task state ──────────────────────────────────────────────────────
   const [deleteTask, setDeleteTask] = useState<{ id: string; title: string } | null>(null);
@@ -118,6 +123,17 @@ export default function AdminTasksPage() {
   // to refresh the page when a deadline passes.
   const activeTasks   = allTasks.filter((t) => new Date(t.deadline) >= new Date());
   const previousTasks = allTasks.filter((t) => new Date(t.deadline) <  new Date());
+
+  // ── Derived: panel rows visible under current search query ────────────────
+  const visibleEvals = useMemo(() => {
+    const q = panelSearch.trim().toLowerCase();
+    if (!q) return panelEvals;
+    return panelEvals.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        (r.rollNumber ?? "").toLowerCase().includes(q),
+    );
+  }, [panelEvals, panelSearch]);
 
   // ── Load sections once ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -164,6 +180,8 @@ export default function AdminTasksPage() {
     setOpenKey(key);
     setPanelLoading(true);
     setPanelEvals([]);
+    setPanelSearch("");
+    setSavingRowIds(new Set());
 
     try {
       const res  = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`);
@@ -228,6 +246,44 @@ export default function AdminTasksPage() {
       toast.error("Network error");
     } finally {
       setPanelSaving(false);
+    }
+  }
+
+  // ── Save a SINGLE student evaluation ──────────────────────────────────────
+  async function saveSingleEval(row: EvalRow) {
+    const [taskId, sectionId] = (openKey ?? ":").split(":");
+    if (!taskId || !sectionId) return;
+
+    setSavingRowIds((prev) => new Set([...prev, row.evalId]));
+    try {
+      const res = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`, {
+        method:  "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          evaluations: [{
+            studentId: row.studentId,
+            status:    row.status,
+            feedback:  row.feedback || undefined,
+          }],
+        }),
+      });
+
+      if (!res.ok) {
+        const d = (await res.json()) as { error?: string };
+        toast.error(d.error ?? "Failed to save");
+        return;
+      }
+
+      toast.success(`Saved ${row.name}`);
+      loadTasks();
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSavingRowIds((prev) => {
+        const next = new Set(prev);
+        next.delete(row.evalId);
+        return next;
+      });
     }
   }
 
@@ -392,11 +448,16 @@ export default function AdminTasksPage() {
                 </p>
               ) : (
                 <>
+                  {/* Header row: title + bulk actions + Save All */}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
                     <div className="flex items-center gap-2">
                       <ClipboardCheck size={14} className="text-[--color-muted-foreground]" />
                       <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                        Student Evaluations — {panelEvals.length} students
+                        Student Evaluations —{" "}
+                        {panelSearch.trim()
+                          ? `${visibleEvals.length} / ${panelEvals.length}`
+                          : panelEvals.length}{" "}
+                        student{panelEvals.length !== 1 ? "s" : ""}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -417,16 +478,29 @@ export default function AdminTasksPage() {
                       </Button>
                     </div>
                   </div>
+
+                  {/* Search row */}
+                  <div className="px-4 py-2 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
+                    <div className="relative">
+                      <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]" />
+                      <Input
+                        placeholder="Search by name or roll number…"
+                        value={panelSearch}
+                        onChange={(e) => setPanelSearch(e.target.value)}
+                        className="h-8 pl-7 text-sm"
+                      />
+                    </div>
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
-                          {["Student", "Roll No.", "Status", "Feedback"].map((h, i) => (
+                          {["Student", "Roll No.", "Status", "Feedback", ""].map((h, i) => (
                             <th
                               key={i}
                               className={[
                                 "px-4 py-2.5 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide text-left",
-                                i === 1 ? "w-20" : i === 2 ? "w-40" : "",
+                                i === 1 ? "w-20" : i === 2 ? "w-36" : i === 4 ? "w-16" : "",
                               ].join(" ")}
                             >
                               {h}
@@ -435,7 +509,13 @@ export default function AdminTasksPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[--color-border]">
-                        {panelEvals.map((row) => {
+                        {visibleEvals.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center text-sm text-[--color-muted-foreground]">
+                              No students match &ldquo;{panelSearch}&rdquo;
+                            </td>
+                          </tr>
+                        ) : visibleEvals.map((row) => {
                           return (
                             <tr key={row.evalId} className="hover:bg-[hsl(220_16%_12%)] transition-colors">
                               <td className="px-4 py-3 font-medium whitespace-nowrap">{row.name}</td>
@@ -461,7 +541,20 @@ export default function AdminTasksPage() {
                                   maxLength={2000}
                                 />
                               </td>
-
+                              <td className="px-4 py-3">
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  disabled={savingRowIds.has(row.evalId)}
+                                  onClick={() => saveSingleEval(row)}
+                                  title={`Save ${row.name}`}
+                                >
+                                  {savingRowIds.has(row.evalId)
+                                    ? <Loader2 size={11} className="animate-spin" />
+                                    : <Save size={11} />}
+                                  {savingRowIds.has(row.evalId) ? "" : "Save"}
+                                </Button>
+                              </td>
                             </tr>
                           );
                         })}

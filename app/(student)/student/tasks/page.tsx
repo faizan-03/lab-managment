@@ -16,6 +16,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardSkeleton } from "@/components/ui/skeleton";
+import { motion } from "framer-motion";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 
 type Task = {
   id: string;
@@ -42,14 +44,6 @@ const STATUS_CONFIG = {
     label: "Incomplete",
   },
 };
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString("en-GB", {
@@ -126,11 +120,54 @@ function CountdownBadge({ deadline }: { deadline: string }) {
   );
 }
 
+// ── Score bar ─────────────────────────────────────────────────────────────────
+
+function ScoreBar({ score }: { score: number }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setMounted(true), 150);
+    return () => clearTimeout(t);
+  }, []);
+
+  const pct   = (score / 5) * 100;
+  const color =
+    score >= 3.5 ? "hsl(152,60%,50%)" :
+    score >= 2.5 ? "hsl(38,92%,55%)"  :
+                   "hsl(0,72%,55%)";
+
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="text-[10px] text-[--color-muted-foreground] shrink-0 w-10">Score</span>
+      <div className="flex-1 h-1.5 rounded-full bg-[hsl(220_16%_16%)] overflow-hidden">
+        <div
+          className="h-full rounded-full"
+          style={{
+            width:           mounted ? `${pct}%` : "0%",
+            backgroundColor: color,
+            transition:      "width 0.9s cubic-bezier(0.4,0,0.2,1)",
+          }}
+        />
+      </div>
+      <span
+        className="text-[10px] font-semibold tabular-nums shrink-0"
+        style={{ color }}
+      >
+        {score}/5
+      </span>
+    </div>
+  );
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
 export default function StudentTasksPage() {
   const router = useRouter();
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tasks,       setTasks]       = useState<Task[]>([]);
+  const [loading,     setLoading]     = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
+
+  // Auto-animate handles smooth DOM-change animations (future filtering/removal)
+  const [listParent] = useAutoAnimate({ duration: 300 });
 
   useEffect(() => {
     fetch("/api/student/tasks")
@@ -181,114 +218,121 @@ export default function StudentTasksPage() {
           No tasks assigned to your section yet.
         </p>
       ) : (
-        tasks.map((t) => {
-          const cfg = STATUS_CONFIG[t.status];
-          return (
-            <Card key={t.id} className="overflow-hidden">
-              {/* Status accent bar */}
-              <div
-                className={
-                  t.status === "COMPLETE"
-                    ? "h-1 bg-[hsl(152_60%_40%/0.7)]"
-                    : t.status === "INCOMPLETE"
-                      ? "h-1 bg-[hsl(0_72%_58%/0.7)]"
-                      : "h-1 bg-[hsl(38_92%_50%/0.7)]"
-                }
-              />
+        <div ref={listParent} className="space-y-5">
+          {tasks.map((t, index) => {
+            const cfg = STATUS_CONFIG[t.status];
+            return (
+              <motion.div
+                key={t.id}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  delay:    index * 0.06,
+                  duration: 0.3,
+                  ease:     [0.4, 0, 0.2, 1],
+                }}
+              >
+                <Card className="overflow-hidden">
+                  {/* Status accent bar */}
+                  <div
+                    className={
+                      t.status === "COMPLETE"
+                        ? "h-1 bg-[hsl(152_60%_40%/0.7)]"
+                        : t.status === "INCOMPLETE"
+                          ? "h-1 bg-[hsl(0_72%_58%/0.7)]"
+                          : "h-1 bg-[hsl(38_92%_50%/0.7)]"
+                    }
+                  />
 
-              <CardHeader className="pb-2 pt-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <CardTitle className="text-base leading-snug">
-                      {t.title}
-                    </CardTitle>
+                  <CardHeader className="pb-2 pt-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <CardTitle className="text-base leading-snug">
+                          {t.title}
+                        </CardTitle>
 
-                    {/* Timestamps row */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
-                      <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
-                        <Clock size={11} />
-                        Assigned {formatDateTime(t.created_at)}
-                      </span>
-                      {t.deadline && (
-                        <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
-                          <Calendar size={11} />
-                          Due {formatDateTime(t.deadline)}
-                        </span>
-                      )}
-                      {t.deadline && t.status === "PENDING" && (
-                        <CountdownBadge deadline={t.deadline} />
-                      )}
+                        {/* Timestamps row */}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
+                          <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
+                            <Clock size={11} />
+                            Assigned {formatDateTime(t.created_at)}
+                          </span>
+                          {t.deadline && (
+                            <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
+                              <Calendar size={11} />
+                              Due {formatDateTime(t.deadline)}
+                            </span>
+                          )}
+                          {t.deadline && t.status === "PENDING" && (
+                            <CountdownBadge deadline={t.deadline} />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 mt-0.5">
+                        <Badge variant={cfg.variant}>
+                          {cfg.label}
+                        </Badge>
+                      </div>
                     </div>
-                  </div>
+                  </CardHeader>
 
-                  <div className="flex items-center gap-2 shrink-0 mt-0.5">
-                    {t.score !== null && (
-                      <span className={[
-                        "text-xs font-semibold px-2 py-0.5 rounded-full",
-                        t.score >= 3.5 ? "bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)]" :
-                        t.score >= 2.5 ? "bg-[hsl(38_92%_50%/0.15)] text-[hsl(38_92%_68%)]"   :
-                                         "bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)]",
-                      ].join(" ")}>
-                        {t.score}/5
-                      </span>
+                  <CardContent className="space-y-3 pb-4">
+                    {t.description && (
+                      <p className="text-sm text-[--color-muted-foreground] leading-relaxed">
+                        {t.description}
+                      </p>
                     )}
-                    <Badge variant={cfg.variant}>
-                      {cfg.label}
-                    </Badge>
-                  </div>
-                </div>
-              </CardHeader>
 
-              <CardContent className="space-y-3 pb-4">
-                {t.description && (
-                  <p className="text-sm text-[--color-muted-foreground] leading-relaxed">
-                    {t.description}
-                  </p>
-                )}
+                    {t.guidelines && (
+                      <div className="rounded-md border border-[hsl(220_16%_22%)] bg-[hsl(220_16%_11%)] p-3">
+                        <div className="flex items-center gap-1.5 mb-2">
+                          <ClipboardList size={13} className="text-[--color-muted-foreground]" />
+                          <span className="text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide">
+                            Guidelines
+                          </span>
+                        </div>
+                        <p className="text-sm text-[--color-foreground] whitespace-pre-wrap leading-relaxed">
+                          {t.guidelines}
+                        </p>
+                      </div>
+                    )}
 
-                {t.guidelines && (
-                  <div className="rounded-md border border-[hsl(220_16%_22%)] bg-[hsl(220_16%_11%)] p-3">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <ClipboardList size={13} className="text-[--color-muted-foreground]" />
-                      <span className="text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide">
-                        Guidelines
-                      </span>
+                    {/* ── Animated score bar ── */}
+                    {t.score !== null && <ScoreBar score={t.score} />}
+
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openPdf(t.id)}
+                        disabled={downloading === t.id}
+                      >
+                        {downloading === t.id ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <FileText size={13} />
+                        )}
+                        View PDF
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.push(`/student/tasks/${t.id}`)}
+                        className="gap-1"
+                      >
+                        Details
+                        <ArrowRight size={13} />
+                      </Button>
                     </div>
-                    <p className="text-sm text-[--color-foreground] whitespace-pre-wrap leading-relaxed">
-                      {t.guidelines}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openPdf(t.id)}
-                    disabled={downloading === t.id}
-                  >
-                    {downloading === t.id ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <FileText size={13} />
-                    )}
-                    View PDF
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => router.push(`/student/tasks/${t.id}`)}
-                    className="gap-1"
-                  >
-                    Details
-                    <ArrowRight size={13} />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })
+                  </CardContent>
+                </Card>
+              </motion.div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
 }
+

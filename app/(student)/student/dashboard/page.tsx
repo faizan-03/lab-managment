@@ -14,6 +14,10 @@ import { ProgressVisualization } from "@/components/student/ProgressVisualizatio
 import { DailyQuiz } from "@/components/student/DailyQuiz";
 import { OnboardingTour } from "@/components/student/OnboardingTour";
 import { useCountUp } from "@/hooks/useCountUp";
+import { RingGrade } from "@/components/student/RingGrade";
+import { QuoteCard } from "@/components/student/QuoteCard";
+import { AdviceCard } from "@/components/student/AdviceCard";
+import { StatCard } from "@/components/student/StatCard";
 
 // Onboarding steps
 const ONBOARDING_STEPS = [
@@ -268,12 +272,3 @@ export default function StudentDashboardPage() {
         </ErrorBoundary>
     );
 }
-
-// Components remain the same but imported from separate files
-// (RingGrade, QuoteCard, AdviceCard, StatCard)
-
-// Import the separated components
-import { RingGrade } from "@/components/student/RingGrade";
-import { QuoteCard } from "@/components/student/QuoteCard";
-import { AdviceCard } from "@/components/student/AdviceCard";
-import { StatCard } from "@/components/student/StatCard";

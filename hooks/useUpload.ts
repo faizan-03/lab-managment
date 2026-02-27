@@ -64,8 +64,9 @@ export function useUpload() {
 
         // Add custom headers if provided
         if (options?.headers) {
-          Object.entries(options.headers).forEach(([key, value]) => {
-            xhr.setRequestHeader(key, value as string);
+          const headers = new Headers(options.headers);
+          headers.forEach((value, key) => {
+            xhr.setRequestHeader(key, value);
           });
         }
 

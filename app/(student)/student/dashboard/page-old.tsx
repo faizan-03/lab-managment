@@ -14,39 +14,39 @@ import Confetti from "react-confetti";
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type Task = {
-  id:       string;
-  title:    string;
+  id: string;
+  title: string;
   deadline: string | null;
-  status:   string;
-  score:    number | null;
+  status: string;
+  score: number | null;
 };
 
 type AttendanceRecord = {
-  id:          string;
-  status:      string;
+  id: string;
+  status: string;
   lab_session: { session_date: string; session_number: number };
 };
 
 type GradeData = {
-  taskPct:       number;
+  taskPct: number;
   attendancePct: number;
-  overallPct:    number;
-  letter:        string;
-  scoredTasks:   number;
-  totalTasks:    number;
+  overallPct: number;
+  letter: string;
+  scoredTasks: number;
+  totalTasks: number;
   totalSessions: number;
 };
 
 type GradeResponse = {
-  visible:         boolean;
-  showPercentage:  boolean;
+  visible: boolean;
+  showPercentage: boolean;
   showLetterGrade: boolean;
-  grade:           GradeData | null;
+  grade: GradeData | null;
 };
 
 type QuizQuestion = {
-  question:          string;
-  correct_answer:    string;
+  question: string;
+  correct_answer: string;
   incorrect_answers: string[];
 };
 
@@ -68,27 +68,27 @@ function optionStyle(
 ): React.CSSProperties {
   if (!selected) return {
     backgroundColor: "hsl(220,16%,16%)",
-    borderColor:     "hsl(220,16%,23%)",
-    color:           "hsl(215,20%,75%)",
-    cursor:          "pointer",
+    borderColor: "hsl(220,16%,23%)",
+    color: "hsl(215,20%,75%)",
+    cursor: "pointer",
   };
   if (opt === correct) return {
     backgroundColor: "hsl(152,40%,14%)",
-    borderColor:     "hsl(152,60%,36%)",
-    color:           "hsl(152,60%,65%)",
-    cursor:          "default",
+    borderColor: "hsl(152,60%,36%)",
+    color: "hsl(152,60%,65%)",
+    cursor: "default",
   };
   if (opt === selected) return {
     backgroundColor: "hsl(0,40%,14%)",
-    borderColor:     "hsl(0,60%,36%)",
-    color:           "hsl(0,72%,65%)",
-    cursor:          "default",
+    borderColor: "hsl(0,60%,36%)",
+    color: "hsl(0,72%,65%)",
+    cursor: "default",
   };
   return {
     backgroundColor: "hsl(220,16%,13%)",
-    borderColor:     "hsl(220,16%,18%)",
-    color:           "hsl(220,10%,40%)",
-    cursor:          "default",
+    borderColor: "hsl(220,16%,18%)",
+    color: "hsl(220,10%,40%)",
+    cursor: "default",
   };
 }
 
@@ -116,15 +116,15 @@ function useCountUp(target: number, duration = 1200, enabled = true) {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function StudentDashboardPage() {
-  const [tasks,      setTasks]      = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [gradeInfo,  setGradeInfo]  = useState<GradeResponse | null>(null);
-  const [loading,    setLoading]    = useState(true);
+  const [gradeInfo, setGradeInfo] = useState<GradeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
   // Confetti state
   const [showConfetti, setShowConfetti] = useState(false);
-  const [winW,         setWinW]         = useState(0);
-  const [winH,         setWinH]         = useState(0);
+  const [winW, setWinW] = useState(0);
+  const [winH, setWinH] = useState(0);
   const confettiFired = useRef(false);
 
   useEffect(() => {
@@ -161,10 +161,10 @@ export default function StudentDashboardPage() {
     }
   }, [gradeInfo]);
 
-  const totalSessions  = attendance.length;
-  const presentCount   = attendance.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
-  const attendancePct  = totalSessions > 0 ? Math.round((presentCount / totalSessions) * 100) : null;
-  const pendingTasks   = tasks.filter((t) => t.status === "PENDING").length;
+  const totalSessions = attendance.length;
+  const presentCount = attendance.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
+  const attendancePct = totalSessions > 0 ? Math.round((presentCount / totalSessions) * 100) : null;
+  const pendingTasks = tasks.filter((t) => t.status === "PENDING").length;
   const completedTasks = tasks.filter((t) => t.status === "COMPLETE").length;
 
   // Deadline within 24 h
@@ -236,7 +236,7 @@ export default function StudentDashboardPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <StatCard label="Tasks Assigned"  value={tasks.length} />
+        <StatCard label="Tasks Assigned" value={tasks.length} />
         <StatCard
           label="Tasks Pending"
           value={pendingTasks}
@@ -318,9 +318,9 @@ export default function StudentDashboardPage() {
 // ── Triple-Ring Grade Chart ────────────────────────────────────────────────────
 
 const RINGS = [
-  { r: 52, sw: 7,   label: "Overall",    colorFill: "hsl(221,83%,65%)",  colorBg: "hsl(220,16%,18%)" },
-  { r: 40, sw: 6.5, label: "Tasks",      colorFill: "hsl(152,60%,50%)",  colorBg: "hsl(220,16%,18%)" },
-  { r: 28, sw: 6,   label: "Attendance", colorFill: "hsl(38,92%,55%)",   colorBg: "hsl(220,16%,18%)" },
+  { r: 52, sw: 7, label: "Overall", colorFill: "hsl(221,83%,65%)", colorBg: "hsl(220,16%,18%)" },
+  { r: 40, sw: 6.5, label: "Tasks", colorFill: "hsl(152,60%,50%)", colorBg: "hsl(220,16%,18%)" },
+  { r: 28, sw: 6, label: "Attendance", colorFill: "hsl(38,92%,55%)", colorBg: "hsl(220,16%,18%)" },
 ] as const;
 
 function RingGrade({
@@ -338,19 +338,19 @@ function RingGrade({
     return () => clearTimeout(t);
   }, []);
 
-  const overallCount = useCountUp(g.overallPct,    1200, mounted);
-  const taskCount    = useCountUp(g.taskPct,        1100, mounted);
-  const attendCount  = useCountUp(g.attendancePct,  1000, mounted);
+  const overallCount = useCountUp(g.overallPct, 1200, mounted);
+  const taskCount = useCountUp(g.taskPct, 1100, mounted);
+  const attendCount = useCountUp(g.attendancePct, 1000, mounted);
 
-  const pcts   = [g.overallPct, g.taskPct, g.attendancePct];
+  const pcts = [g.overallPct, g.taskPct, g.attendancePct];
   const counts = [overallCount, taskCount, attendCount];
 
   const letterColor =
     g.letter === "A" ? "hsl(152,60%,60%)" :
-    g.letter === "B" ? "hsl(200,80%,65%)" :
-    g.letter === "C" ? "hsl(38,92%,68%)"  :
-    g.letter === "D" ? "hsl(25,85%,65%)"  :
-                       "hsl(0,72%,70%)";
+      g.letter === "B" ? "hsl(200,80%,65%)" :
+        g.letter === "C" ? "hsl(38,92%,68%)" :
+          g.letter === "D" ? "hsl(25,85%,65%)" :
+            "hsl(0,72%,70%)";
 
   return (
     <Card>
@@ -365,7 +365,7 @@ function RingGrade({
           <div className="relative shrink-0">
             <svg width="140" height="140" viewBox="0 0 120 120">
               {RINGS.map(({ r, sw, colorFill, colorBg }, i) => {
-                const circ   = 2 * Math.PI * r;
+                const circ = 2 * Math.PI * r;
                 const offset = mounted ? circ * (1 - Math.min(pcts[i]!, 100) / 100) : circ;
                 return (
                   <g key={i}>
@@ -422,7 +422,7 @@ function RingGrade({
                     className="h-full rounded-full"
                     style={{
                       background: colorFill,
-                      width:      `${mounted ? Math.min(pcts[i]!, 100) : 0}%`,
+                      width: `${mounted ? Math.min(pcts[i]!, 100) : 0}%`,
                       transition: "width 1.2s cubic-bezier(0.4,0,0.2,1)",
                     }}
                   />
@@ -442,7 +442,7 @@ function RingGrade({
 // ── Grade Target Calculator ────────────────────────────────────────────────────
 
 const NEXT_THRESHOLD: Record<string, number> = { F: 60, D: 70, C: 80, B: 90 };
-const NEXT_GRADE:     Record<string, string>  = { F: "D", D: "C", C: "B", B: "A" };
+const NEXT_GRADE: Record<string, string> = { F: "D", D: "C", C: "B", B: "A" };
 
 function GradeTargetCard({ g }: { g: GradeData }) {
   const unscoredTasks = g.totalTasks - g.scoredTasks;
@@ -452,19 +452,19 @@ function GradeTargetCard({ g }: { g: GradeData }) {
   const nextGrade = NEXT_GRADE[g.letter];
   if (!threshold || !nextGrade) return null;
 
-  const targetTaskPct    = (threshold - g.attendancePct * 0.4) / 0.6;
+  const targetTaskPct = (threshold - g.attendancePct * 0.4) / 0.6;
   const currentTaskTotal = (g.taskPct / 100) * g.totalTasks * 5;
-  const neededTotal      = (targetTaskPct / 100) * g.totalTasks * 5;
-  const neededPerTask    = (neededTotal - currentTaskTotal) / unscoredTasks;
+  const neededTotal = (targetTaskPct / 100) * g.totalTasks * 5;
+  const neededPerTask = (neededTotal - currentTaskTotal) / unscoredTasks;
 
   const alreadyAchieved = neededPerTask <= 0;
-  const impossible      = neededPerTask > 5;
+  const impossible = neededPerTask > 5;
 
   const nextGradeColor =
     nextGrade === "A" ? "text-[hsl(152,60%,60%)]" :
-    nextGrade === "B" ? "text-[hsl(200,80%,65%)]" :
-    nextGrade === "C" ? "text-[hsl(38,92%,68%)]"  :
-                        "text-[hsl(25,85%,65%)]";
+      nextGrade === "B" ? "text-[hsl(200,80%,65%)]" :
+        nextGrade === "C" ? "text-[hsl(38,92%,68%)]" :
+          "text-[hsl(25,85%,65%)]";
 
   return (
     <Card className="border-[hsl(221,83%,40%/0.3)] bg-[hsl(221,30%,13%)]">
@@ -511,12 +511,12 @@ function GradeTargetCard({ g }: { g: GradeData }) {
 const OPTION_LABELS = ["A", "B", "C", "D"] as const;
 
 function DailyQuizCard() {
-  const [q,        setQ]        = useState<QuizQuestion | null>(null);
-  const [options,  setOptions]  = useState<string[]>([]);
+  const [q, setQ] = useState<QuizQuestion | null>(null);
+  const [options, setOptions] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [loading,  setLoading]  = useState(true);
-  const [failed,   setFailed]   = useState(false);
-  const [score,    setScore]    = useState({ correct: 0, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [score, setScore] = useState({ correct: 0, total: 0 });
 
   async function fetchQ() {
     setLoading(true);
@@ -532,11 +532,11 @@ function DailyQuizCard() {
         response_code: number;
         results: { question: string; correct_answer: string; incorrect_answers: string[] }[];
       };
-      if (data.response_code === 0 && data.results[0]) {
+      if (data.response_code === 0 && data.results && data.results.length > 0) {
         const item = data.results[0];
         const decoded: QuizQuestion = {
-          question:          decodeURIComponent(item.question),
-          correct_answer:    decodeURIComponent(item.correct_answer),
+          question: decodeURIComponent(item.question),
+          correct_answer: decodeURIComponent(item.correct_answer),
           incorrect_answers: item.incorrect_answers.map(decodeURIComponent),
         };
         setQ(decoded);
@@ -558,7 +558,7 @@ function DailyQuizCard() {
     setSelected(opt);
     setScore((s) => ({
       correct: opt === q.correct_answer ? s.correct + 1 : s.correct,
-      total:   s.total + 1,
+      total: s.total + 1,
     }));
   }
 
@@ -740,7 +740,7 @@ const QUOTES = [
 ] as const;
 
 function QuoteCard() {
-  const [quote,  setQuote]  = useState(() => QUOTES[Math.floor(Math.random() * QUOTES.length)]!);
+  const [quote, setQuote] = useState(() => QUOTES[Math.floor(Math.random() * QUOTES.length)]!);
   const [rotDeg, setRotDeg] = useState(0);
 
   function nextQuote() {
@@ -809,17 +809,21 @@ function QuoteCard() {
 // ── Advice Card ────────────────────────────────────────────────────────────────
 
 function AdviceCard() {
-  const [advice,  setAdvice]  = useState<string | null>(null);
+  const [advice, setAdvice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [rotDeg,  setRotDeg]  = useState(0);
+  const [rotDeg, setRotDeg] = useState(0);
 
   async function fetchAdvice() {
     setLoading(true);
     setRotDeg((d) => d + 360);
     try {
       const r = await fetch("https://api.adviceslip.com/advice", { cache: "no-store" });
-      const d = await r.json() as { slip: { advice: string } };
-      setAdvice(d.slip?.advice ?? null);
+      if (!r.ok) {
+        setAdvice(null);
+      } else {
+        const d = await r.json() as { slip: { advice: string } };
+        setAdvice(d.slip?.advice ?? null);
+      }
     } catch {
       // silently
     } finally {
@@ -910,12 +914,12 @@ function StatCard({
   color = "",
   glowColor,
 }: {
-  label:      string;
-  value:      number | string;
-  color?:     string;
+  label: string;
+  value: number | string;
+  color?: string;
   glowColor?: string;
 }) {
-  const isNum  = typeof value === "number";
+  const isNum = typeof value === "number";
   const counted = useCountUp(isNum ? (value as number) : 0, 900, isNum);
   const display = isNum ? Math.round(counted) : value;
 
@@ -925,9 +929,9 @@ function StatCard({
         style={
           glowColor
             ? {
-                boxShadow:   `0 0 0 1px ${glowColor}38, 0 0 20px ${glowColor}12`,
-                borderColor: `${glowColor}50`,
-              }
+              boxShadow: `0 0 0 1px ${glowColor}38, 0 0 20px ${glowColor}12`,
+              borderColor: `${glowColor}50`,
+            }
             : undefined
         }
       >

@@ -23,6 +23,16 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
 
             if (element) {
                 element.scrollIntoView({ behavior: "smooth", block: "center" });
+
+                // Capture original styles
+                const originalPosition = element.style.position || "";
+                const originalZIndex = element.style.zIndex || "";
+
+                // Store originals in dataset
+                element.dataset.originalPosition = originalPosition;
+                element.dataset.originalZIndex = originalZIndex;
+
+                // Apply tour styles
                 element.style.position = "relative";
                 element.style.zIndex = "9999";
             }
@@ -30,7 +40,16 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
 
         return () => {
             if (targetRef.current) {
-                targetRef.current.style.zIndex = "";
+                // Restore original styles
+                const originalPosition = targetRef.current.dataset.originalPosition || "";
+                const originalZIndex = targetRef.current.dataset.originalZIndex || "";
+
+                targetRef.current.style.position = originalPosition;
+                targetRef.current.style.zIndex = originalZIndex;
+
+                // Clean up dataset
+                delete targetRef.current.dataset.originalPosition;
+                delete targetRef.current.dataset.originalZIndex;
             }
         };
     }, [isActive, step]);
@@ -39,70 +58,74 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
 
     return (
         <AnimatePresence>
-            {/* Overlay */}
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
-                onClick={skip}
-            />
+            {isActive && step && (
+                <>
+                    {/* Overlay */}
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
+                        onClick={skip}
+                    />
 
-            {/* Tooltip */}
-            <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className="fixed z-[9999] max-w-sm"
-                style={{
-                    top: "50%",
-                    left: "50%",
-                    transform: "translate(-50%, -50%)",
-                }}
-            >
-                <Card>
-                    <CardContent className="pt-6 space-y-4">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="flex-1">
-                                <h3 className="text-sm font-semibold mb-1">{step.title}</h3>
-                                <p className="text-xs text-[--color-muted-foreground]">
-                                    {step.description}
-                                </p>
-                            </div>
-                            <button
-                                onClick={skip}
-                                className="text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
-                                aria-label="Skip tour"
-                            >
-                                <X size={16} />
-                            </button>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2">
-                            <span className="text-xs text-[--color-muted-foreground]">
-                                {currentStep + 1} of {totalSteps}
-                            </span>
-                            <div className="flex gap-2">
-                                {currentStep > 0 && (
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={prev}
-                                        className="gap-1"
+                    {/* Tooltip */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                        className="fixed z-[9999] max-w-sm"
+                        style={{
+                            top: "50%",
+                            left: "50%",
+                            transform: "translate(-50%, -50%)",
+                        }}
+                    >
+                        <Card>
+                            <CardContent className="pt-6 space-y-4">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="flex-1">
+                                        <h3 className="text-sm font-semibold mb-1">{step.title}</h3>
+                                        <p className="text-xs text-[--color-muted-foreground]">
+                                            {step.description}
+                                        </p>
+                                    </div>
+                                    <button
+                                        onClick={skip}
+                                        className="text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
+                                        aria-label="Skip tour"
                                     >
-                                        <ChevronLeft size={12} />
-                                        Back
-                                    </Button>
-                                )}
-                                <Button size="sm" onClick={next} className="gap-1">
-                                    {currentStep === totalSteps - 1 ? "Finish" : "Next"}
-                                    {currentStep < totalSteps - 1 && <ChevronRight size={12} />}
-                                </Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </motion.div>
+                                        <X size={16} />
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2">
+                                    <span className="text-xs text-[--color-muted-foreground]">
+                                        {currentStep + 1} of {totalSteps}
+                                    </span>
+                                    <div className="flex gap-2">
+                                        {currentStep > 0 && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={prev}
+                                                className="gap-1"
+                                            >
+                                                <ChevronLeft size={12} />
+                                                Back
+                                            </Button>
+                                        )}
+                                        <Button size="sm" onClick={next} className="gap-1">
+                                            {currentStep === totalSteps - 1 ? "Finish" : "Next"}
+                                            {currentStep < totalSteps - 1 && <ChevronRight size={12} />}
+                                        </Button>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+                </>
+            )}
         </AnimatePresence>
     );
 }

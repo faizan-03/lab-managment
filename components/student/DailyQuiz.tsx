@@ -66,7 +66,7 @@ export function DailyQuiz() {
     const [score, setScore] = useState({ correct: 0, total: 0 });
     const [retryCount, setRetryCount] = useState(0);
 
-    async function fetchQ() {
+    async function fetchQ(signal?: AbortSignal) {
         setLoading(true);
         setSelected(null);
         setError(null);
@@ -74,7 +74,7 @@ export function DailyQuiz() {
         try {
             const r = await fetch(
                 "https://opentdb.com/api.php?amount=1&category=18&type=multiple&encode=url3986",
-                { cache: "no-store" }
+                { cache: "no-store", signal }
             );
 
             if (!r.ok) throw new Error("Failed to fetch question");
@@ -102,6 +102,10 @@ export function DailyQuiz() {
                 throw new Error("No questions available");
             }
         } catch (err) {
+            // Don't set error state if request was aborted
+            if (err instanceof DOMException && err.name === "AbortError") {
+                return;
+            }
             const errorMsg = err instanceof Error ? err.message : "Failed to load quiz";
             setError(errorMsg);
         } finally {
@@ -110,7 +114,12 @@ export function DailyQuiz() {
     }
 
     useEffect(() => {
-        void fetchQ();
+        const controller = new AbortController();
+        void fetchQ(controller.signal);
+
+        return () => {
+            controller.abort();
+        };
     }, []);
 
     function handleSelect(opt: string) {

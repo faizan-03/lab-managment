@@ -19,7 +19,16 @@ const GRADE_THRESHOLDS = [
 export function GradeCalculator({ grade }: GradeCalculatorProps) {
     const unscoredTasks = grade.totalTasks - grade.scoredTasks;
 
-    if (unscoredTasks === 0 || grade.totalTasks === 0) {
+    // Guard against invalid data
+    if (grade.scoredTasks > grade.totalTasks) {
+        console.warn("GradeCalculator: scoredTasks exceeds totalTasks", {
+            scoredTasks: grade.scoredTasks,
+            totalTasks: grade.totalTasks,
+        });
+        return null;
+    }
+
+    if (unscoredTasks <= 0 || grade.totalTasks === 0) {
         return null;
     }
 

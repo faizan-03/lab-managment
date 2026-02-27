@@ -33,9 +33,11 @@ export function ProgressVisualization({ tasks }: ProgressVisualizationProps) {
 
         return Object.entries(byMonth)
             .sort(([a], [b]) => a.localeCompare(b))
-            .map(([month, data]) => ({
-                month: new Date(month + "-01").toLocaleDateString("en-GB", {
+            .map(([monthKey, data]) => ({
+                monthKey, // Keep original key for React key
+                month: new Date(monthKey + "-01").toLocaleDateString("en-GB", {
                     month: "short",
+                    year: "numeric",
                 }),
                 ...data,
                 percentage: Math.round((data.completed / data.total) * 100),
@@ -54,8 +56,8 @@ export function ProgressVisualization({ tasks }: ProgressVisualizationProps) {
             </CardHeader>
             <CardContent>
                 <div className="space-y-3">
-                    {progressData.map((data, index) => (
-                        <div key={data.month} className="space-y-1.5">
+                    {progressData.map((data) => (
+                        <div key={data.monthKey} className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
                                 <span className="text-[--color-muted-foreground] font-medium">
                                     {data.month}
@@ -70,7 +72,6 @@ export function ProgressVisualization({ tasks }: ProgressVisualizationProps) {
                                     className="absolute inset-y-0 left-0 bg-gradient-to-r from-[hsl(152_60%_50%)] to-[hsl(152_60%_40%)] transition-all duration-700 ease-out"
                                     style={{
                                         width: `${(data.completed / maxTotal) * 100}%`,
-                                        transitionDelay: `${index * 100}ms`,
                                     }}
                                 />
                                 <div className="absolute inset-0 flex items-center justify-center">

@@ -15,10 +15,16 @@ export function AdviceCard() {
             const r = await fetch("https://api.adviceslip.com/advice", {
                 cache: "no-store",
             });
-            const d = (await r.json()) as { slip: { advice: string } };
-            setAdvice(d.slip?.advice ?? null);
-        } catch {
-            // silently fail
+            if (!r.ok) {
+                console.error(`Advice API returned status ${r.status}`);
+                setAdvice(null);
+            } else {
+                const d = (await r.json()) as { slip: { advice: string } };
+                setAdvice(d.slip?.advice ?? null);
+            }
+        } catch (err) {
+            console.error("Failed to fetch advice:", err);
+            setAdvice(null);
         } finally {
             setLoading(false);
         }
@@ -45,7 +51,7 @@ export function AdviceCard() {
                         <button
                             onClick={fetchAdvice}
                             disabled={loading}
-                            className="rounded p-1 text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors disabled:opacity-40"
+                            className="rounded p-1 text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-primary] focus-visible:ring-offset-2 focus-visible:ring-offset-[--color-card]"
                             aria-label="Refresh advice"
                         >
                             <motion.span

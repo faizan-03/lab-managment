@@ -63,8 +63,9 @@ export default function StudentProfilePage() {
       return;
     }
 
-    // Validate file type
-    if (!f.type.startsWith("image/")) {
+    // Validate file type - only allow specific image types
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!allowedTypes.includes(f.type)) {
       toast.error("Please select an image file");
       e.target.value = "";
       return;

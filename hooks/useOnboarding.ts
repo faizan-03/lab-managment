@@ -61,7 +61,7 @@ export function useOnboarding(steps: OnboardingStep[]) {
   };
 
   return {
-    isActive,
+    isActive: isActive && steps.length > 0,
     currentStep,
     hasCompleted,
     step: steps[currentStep],

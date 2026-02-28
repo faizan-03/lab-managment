@@ -263,10 +263,10 @@ export default function LoginPage() {
       {fpStep === "email" && (
         <form onSubmit={handleSendOtp} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-400 uppercase tracking-wide">Email address</label>
+            <label htmlFor="fp-email" className="block text-xs font-medium text-slate-400 uppercase tracking-wide">Email address</label>
             <div className="relative">
               <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input type="email" placeholder="you@uog.edu.pk" value={fpEmail} onChange={(e) => setFpEmail(e.target.value)} required autoComplete="email"
+              <input id="fp-email" type="email" placeholder="you@uog.edu.pk" value={fpEmail} onChange={(e) => setFpEmail(e.target.value)} required autoComplete="email"
                 className="w-full bg-slate-800/60 border border-slate-700 text-white placeholder-slate-500 rounded-xl pl-9 pr-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 transition-all" />
             </div>
           </div>
@@ -282,10 +282,10 @@ export default function LoginPage() {
       {fpStep === "otp" && (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-400 uppercase tracking-wide">6-digit code</label>
+            <label htmlFor="fp-otp" className="block text-xs font-medium text-slate-400 uppercase tracking-wide">6-digit code</label>
             <div className="relative">
               <ShieldCheck size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input type="text" inputMode="numeric" maxLength={6} placeholder="000000" value={fpCode}
+              <input id="fp-otp" type="text" inputMode="numeric" maxLength={6} placeholder="000000" value={fpCode}
                 onChange={(e) => setFpCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required
                 className="w-full bg-slate-800/60 border border-slate-700 text-white placeholder-slate-500 rounded-xl pl-9 pr-4 py-2.5 text-sm tracking-[0.3em] outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 transition-all" />
             </div>
@@ -306,10 +306,10 @@ export default function LoginPage() {
       {fpStep === "reset" && (
         <form onSubmit={handleReset} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-400 uppercase tracking-wide">New password</label>
+            <label htmlFor="fp-new-pw" className="block text-xs font-medium text-slate-400 uppercase tracking-wide">New password</label>
             <div className="relative">
               <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input type={fpShowPw ? "text" : "password"} placeholder="Min. 8 characters" value={fpPw} onChange={(e) => setFpPw(e.target.value)} required
+              <input id="fp-new-pw" type={fpShowPw ? "text" : "password"} placeholder="Min. 8 characters" value={fpPw} onChange={(e) => setFpPw(e.target.value)} required
                 className="w-full bg-slate-800/60 border border-slate-700 text-white placeholder-slate-500 rounded-xl pl-9 pr-10 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 transition-all" />
               <button type="button" tabIndex={-1} onClick={() => setFpShowPw((v) => !v)}
                 className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-300">
@@ -318,10 +318,10 @@ export default function LoginPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-400 uppercase tracking-wide">Confirm password</label>
+            <label htmlFor="fp-confirm-pw" className="block text-xs font-medium text-slate-400 uppercase tracking-wide">Confirm password</label>
             <div className="relative">
               <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input type={fpShowPw ? "text" : "password"} placeholder="Repeat password" value={fpConfirm} onChange={(e) => setFpConfirm(e.target.value)} required
+              <input id="fp-confirm-pw" type={fpShowPw ? "text" : "password"} placeholder="Repeat password" value={fpConfirm} onChange={(e) => setFpConfirm(e.target.value)} required
                 className="w-full bg-slate-800/60 border border-slate-700 text-white placeholder-slate-500 rounded-xl pl-9 pr-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 transition-all" />
             </div>
           </div>

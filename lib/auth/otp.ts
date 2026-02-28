@@ -43,51 +43,47 @@ export async function verifyOtpCode(
   email: string,
   code: string,
 ): Promise<VerifyOtpResult> {
-  // Find the most recent OTP for this email
-  const record = await db.otpCode.findFirst({
-    where:   { email },
-    orderBy: { created_at: "desc" },
-    select:  { id: true, code_hash: true, attempts: true, expires_at: true },
-  });
+  return db.$transaction(async (tx) => {
+    const record = await tx.otpCode.findFirst({
+      where:   { email },
+      orderBy: { created_at: "desc" },
+      select:  { id: true, code_hash: true, attempts: true, expires_at: true },
+    });
 
-  if (!record) {
-    return { success: false, reason: "not_found" };
-  }
+    if (!record) return { success: false, reason: "not_found" };
 
-  // Expire check — delete and bail
-  if (record.expires_at < new Date()) {
-    await db.otpCode.delete({ where: { id: record.id } });
-    return { success: false, reason: "expired" };
-  }
-
-  // Attempt limit check (before incrementing so the 3rd attempt is still allowed)
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    await db.otpCode.delete({ where: { id: record.id } });
-    return { success: false, reason: "too_many_attempts" };
-  }
-
-  // Plain text comparison
-  const isMatch     = record.code_hash === code;
-  const newAttempts = record.attempts + 1;
-
-  if (!isMatch) {
-    if (newAttempts >= MAX_OTP_ATTEMPTS) {
-      // Last allowed attempt failed — delete the record
-      await db.otpCode.delete({ where: { id: record.id } });
-    } else {
-      await db.otpCode.update({
-        where:  { id: record.id },
-        data:   { attempts: newAttempts },
-        select: { id: true },
-      });
+    if (record.expires_at < new Date()) {
+      await tx.otpCode.delete({ where: { id: record.id } });
+      return { success: false, reason: "expired" };
     }
-    return { success: false, reason: "invalid" };
-  }
 
-  // ✓ Correct code — delete the record immediately (no stale OTP data kept)
-  await db.otpCode.delete({ where: { id: record.id } });
+    if (record.attempts >= MAX_OTP_ATTEMPTS) {
+      await tx.otpCode.delete({ where: { id: record.id } });
+      return { success: false, reason: "too_many_attempts" };
+    }
 
-  return { success: true };
+    const isMatch     = record.code_hash === code;
+    const newAttempts = record.attempts + 1;
+
+    if (!isMatch) {
+      // Atomic conditional increment — only succeeds if no concurrent write changed attempts
+      const updated = await tx.otpCode.updateMany({
+        where: { id: record.id, attempts: record.attempts },
+        data:  { attempts: newAttempts },
+      });
+      // If 0 rows updated, a concurrent request already mutated this record
+      if (updated.count === 0) return { success: false, reason: "invalid" };
+
+      if (newAttempts >= MAX_OTP_ATTEMPTS) {
+        await tx.otpCode.delete({ where: { id: record.id } });
+      }
+      return { success: false, reason: "invalid" };
+    }
+
+    // ✓ Correct code — consume (delete) the record atomically
+    await tx.otpCode.delete({ where: { id: record.id } });
+    return { success: true };
+  });
 }
 
 /**
@@ -99,36 +95,43 @@ export async function checkOtpCode(
   email: string,
   code: string,
 ): Promise<VerifyOtpResult> {
-  const record = await db.otpCode.findFirst({
-    where:   { email },
-    orderBy: { created_at: "desc" },
-    select:  { id: true, code_hash: true, attempts: true, expires_at: true },
-  });
+  return db.$transaction(async (tx) => {
+    const record = await tx.otpCode.findFirst({
+      where:   { email },
+      orderBy: { created_at: "desc" },
+      select:  { id: true, code_hash: true, attempts: true, expires_at: true },
+    });
 
-  if (!record) return { success: false, reason: "not_found" };
+    if (!record) return { success: false, reason: "not_found" };
 
-  if (record.expires_at < new Date()) {
-    await db.otpCode.delete({ where: { id: record.id } });
-    return { success: false, reason: "expired" };
-  }
-
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    await db.otpCode.delete({ where: { id: record.id } });
-    return { success: false, reason: "too_many_attempts" };
-  }
-
-  const isMatch     = record.code_hash === code;
-  const newAttempts = record.attempts + 1;
-
-  if (!isMatch) {
-    if (newAttempts >= MAX_OTP_ATTEMPTS) {
-      await db.otpCode.delete({ where: { id: record.id } });
-    } else {
-      await db.otpCode.update({ where: { id: record.id }, data: { attempts: newAttempts }, select: { id: true } });
+    if (record.expires_at < new Date()) {
+      await tx.otpCode.delete({ where: { id: record.id } });
+      return { success: false, reason: "expired" };
     }
-    return { success: false, reason: "invalid" };
-  }
 
-  // ✓ Correct — leave record intact so reset step can consume it
-  return { success: true };
+    if (record.attempts >= MAX_OTP_ATTEMPTS) {
+      await tx.otpCode.delete({ where: { id: record.id } });
+      return { success: false, reason: "too_many_attempts" };
+    }
+
+    const isMatch     = record.code_hash === code;
+    const newAttempts = record.attempts + 1;
+
+    if (!isMatch) {
+      // Atomic conditional increment — only succeeds if no concurrent write changed attempts
+      const updated = await tx.otpCode.updateMany({
+        where: { id: record.id, attempts: record.attempts },
+        data:  { attempts: newAttempts },
+      });
+      if (updated.count === 0) return { success: false, reason: "invalid" };
+
+      if (newAttempts >= MAX_OTP_ATTEMPTS) {
+        await tx.otpCode.delete({ where: { id: record.id } });
+      }
+      return { success: false, reason: "invalid" };
+    }
+
+    // ✓ Correct — leave record intact so reset step can consume it
+    return { success: true };
+  });
 }

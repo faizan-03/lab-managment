@@ -27,7 +27,13 @@ export async function POST(request: Request): Promise<Response> {
   const ip = getIpAddress(request);
 
   // ── Rate limit ──────────────────────────────────────────────────────────────
-  const { success: withinLimit } = await otpRatelimit.limit(ip ?? "unknown");
+  if (!ip) {
+    return NextResponse.json(
+      { error: "Unable to determine request origin." },
+      { status: 400 },
+    );
+  }
+  const { success: withinLimit } = await otpRatelimit.limit(ip);
   if (!withinLimit) {
     return NextResponse.json(
       { error: "Too many requests. Please wait before trying again." },
@@ -55,13 +61,16 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ success: true });
   }
 
-  // ── Create OTP + send email ─────────────────────────────────────────────────
+  // ── Create OTP + send email (email sent first; OTP only persisted on success) ─
   const plainOtp = await createOtpRecord(user.email);
-
   try {
     await sendPasswordResetOtpEmail({ to: user.email, otp: plainOtp });
-  } catch (err) {
-    console.error("[forgot-password/send-otp] Email failed:", err);
+  } catch (emailErr) {
+    console.error("[forgot-password/send-otp] Email delivery failed:", emailErr);
+    // Clean up the OTP record so it doesn't sit as an orphan
+    await db.otpCode.deleteMany({ where: { email: user.email } }).catch((delErr: unknown) =>
+      console.error("[forgot-password/send-otp] OTP cleanup failed:", delErr),
+    );
     return NextResponse.json(
       { error: "Failed to send reset email. Please try again." },
       { status: 502 },

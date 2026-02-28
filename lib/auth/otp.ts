@@ -81,7 +81,7 @@ export async function verifyOtpCode(
     }
 
     // ✓ Correct code — consume (delete) the record atomically
-    await tx.otpCode.delete({ where: { id: record.id } });
+    await tx.otpCode.deleteMany({ where: { id: record.id } });
     return { success: true };
   });
 }

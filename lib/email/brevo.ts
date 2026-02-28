@@ -65,6 +65,23 @@ export async function sendWelcomeEmail({ to, name }: SendWelcomeEmailParams): Pr
   });
 }
 
+export interface SendPasswordResetOtpParams {
+  to: string;
+  otp: string;
+}
+
+export async function sendPasswordResetOtpEmail({ to, otp }: SendPasswordResetOtpParams): Promise<void> {
+  const fromEmail = process.env.EMAIL_USER!;
+  const fromName  = process.env.EMAIL_NAME ?? fromEmail;
+
+  await createTransporter().sendMail({
+    from:    `"${fromName}" <${fromEmail}>`,
+    to,
+    subject: "Reset Your LabTrack Password",
+    html:    buildPasswordResetEmailHtml(otp),
+  });
+}
+
 //  Shared header / footer 
 
 function emailHeader(subtitle: string): string {
@@ -227,6 +244,65 @@ function buildWelcomeEmailHtml(name: string): string {
               </table>
               <p style="margin: 0 0 32px; color: #6b7280; font-size: 13px; line-height: 1.6;">
                 If you have any issues, please contact your lab instructor.
+              </p>
+            </td>
+          </tr>
+          ${emailFooter()}
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`.trim();
+}
+
+//  Password reset email 
+
+function buildPasswordResetEmailHtml(otp: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Reset</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td align="center">
+        <table width="500" cellpadding="0" cellspacing="0"
+               style="background: #ffffff; border-radius: 12px;
+                      box-shadow: 0 4px 20px rgba(0,0,0,0.10); max-width: 500px; overflow: hidden;">
+          ${emailHeader("Password Reset")}
+          <tr>
+            <td align="center" style="padding: 36px 36px 28px;">
+              <p style="margin: 0 0 8px; color: #111827; font-size: 16px; font-weight: 700;">
+                Reset your password
+              </p>
+              <p style="margin: 0 0 24px; color: #374151; font-size: 14px; line-height: 1.7;">
+                Use the code below to reset your LabTrack password.<br/>
+                It expires in <strong>10 minutes</strong>. If you did not request this, ignore this email.
+              </p>
+              <table cellpadding="0" cellspacing="0" style="margin: 0 auto;">
+                <tr>
+                  <td align="center"
+                      style="background: linear-gradient(135deg, #fce7f3 0%, #ede9fe 100%);
+                             border: 2px solid #db2777; border-radius: 12px;
+                             padding: 20px 44px;">
+                    <span style="font-size: 42px; font-weight: 800; letter-spacing: 14px;
+                                 color: #831843; font-family: 'Courier New', monospace;">
+                      ${otp}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 22px 0 0;">
+                <span style="display: inline-block; background: #fee2e2; color: #b91c1c;
+                             border: 1px solid #fca5a5; border-radius: 4px;
+                             padding: 4px 12px; font-size: 12px; font-weight: 700;
+                             letter-spacing: 0.3px;">
+                  Never share this code with anyone.
+                </span>
               </p>
             </td>
           </tr>

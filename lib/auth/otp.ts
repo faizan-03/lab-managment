@@ -89,3 +89,46 @@ export async function verifyOtpCode(
 
   return { success: true };
 }
+
+/**
+ * Checks if an OTP code is valid without consuming it.
+ * Increments attempt counter on failure; deletes on max attempts.
+ * On success: does NOT delete the record (use verifyOtpCode to consume it).
+ */
+export async function checkOtpCode(
+  email: string,
+  code: string,
+): Promise<VerifyOtpResult> {
+  const record = await db.otpCode.findFirst({
+    where:   { email },
+    orderBy: { created_at: "desc" },
+    select:  { id: true, code_hash: true, attempts: true, expires_at: true },
+  });
+
+  if (!record) return { success: false, reason: "not_found" };
+
+  if (record.expires_at < new Date()) {
+    await db.otpCode.delete({ where: { id: record.id } });
+    return { success: false, reason: "expired" };
+  }
+
+  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+    await db.otpCode.delete({ where: { id: record.id } });
+    return { success: false, reason: "too_many_attempts" };
+  }
+
+  const isMatch     = record.code_hash === code;
+  const newAttempts = record.attempts + 1;
+
+  if (!isMatch) {
+    if (newAttempts >= MAX_OTP_ATTEMPTS) {
+      await db.otpCode.delete({ where: { id: record.id } });
+    } else {
+      await db.otpCode.update({ where: { id: record.id }, data: { attempts: newAttempts }, select: { id: true } });
+    }
+    return { success: false, reason: "invalid" };
+  }
+
+  // ✓ Correct — leave record intact so reset step can consume it
+  return { success: true };
+}

@@ -119,14 +119,15 @@ export function TaskCompletionChart({
                 callbacks: {
                     title: (ctx) => ctx[0]?.label ?? "",
                     label: (context) => {
+                        const value = context.parsed.y ?? 0;
                         const dayTotal =
                             (data[context.dataIndex]?.completed ?? 0) +
                             (data[context.dataIndex]?.pending ?? 0) +
                             (data[context.dataIndex]?.incomplete ?? 0);
                         const pct = dayTotal > 0
-                            ? Math.round((context.parsed.y / dayTotal) * 100)
+                            ? Math.round((value / dayTotal) * 100)
                             : 0;
-                        return ` ${context.dataset.label}: ${context.parsed.y} (${pct}%)`;
+                        return ` ${context.dataset.label}: ${value} (${pct}%)`;
                     },
                     footer: (ctx) => {
                         const d = data[ctx[0]?.dataIndex ?? 0];

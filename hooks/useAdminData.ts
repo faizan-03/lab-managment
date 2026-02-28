@@ -108,7 +108,7 @@ export function useStudents(sectionId?: string | null) {
   return useApi<{ users: User[] }>(
     async () => {
       const url = sectionId
-        ? `/api/admin/students?sectionId=${sectionId}`
+        ? `/api/admin/students?sectionId=${encodeURIComponent(sectionId)}`
         : "/api/admin/students";
       const res = await fetch(url);
       if (!res.ok) throw new Error("Failed to load students");
@@ -125,12 +125,7 @@ export function useStudents(sectionId?: string | null) {
 export function useTasks(status?: "active" | "expired") {
   return useApi<{ tasks: TaskWithSections[] }>(
     async () => {
-      // First mark overdue (side effect)
-      await fetch("/api/admin/tasks/ongoing", { method: "POST" }).catch(
-        () => {},
-      );
-
-      // Then fetch
+      // Fetch tasks (server should handle marking overdue)
       const res = await fetch("/api/admin/tasks/ongoing");
       if (!res.ok) throw new Error("Failed to load tasks");
       const data = await res.json();

@@ -261,7 +261,9 @@ export default function StudentDashboardPage() {
                 {tasks.length > 0 && <ProgressVisualization tasks={tasks} />}
 
                 {/* Daily CS Quiz */}
-                <DailyQuiz />
+                <div data-onboarding="quiz">
+                    <DailyQuiz />
+                </div>
 
                 {/* Quote + Advice */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

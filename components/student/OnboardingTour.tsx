@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,23 @@ type OnboardingTourProps = {
     steps: OnboardingStep[];
 };
 
+type TooltipPosition = {
+    top?: string;
+    left?: string;
+    right?: string;
+    bottom?: string;
+    transform?: string;
+};
+
 export function OnboardingTour({ steps }: OnboardingTourProps) {
     const { isActive, currentStep, step, totalSteps, next, prev, skip } =
         useOnboarding(steps);
     const targetRef = useRef<HTMLElement | null>(null);
+    const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition>({
+        top: "50%",
+        left: "50%",
+        transform: "translate(-50%, -50%)",
+    });
 
     useEffect(() => {
         if (isActive && step) {
@@ -35,6 +48,9 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
                 // Apply tour styles
                 element.style.position = "relative";
                 element.style.zIndex = "9999";
+
+                // Calculate tooltip position
+                calculateTooltipPosition(element);
             }
         }
 
@@ -53,6 +69,63 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
             }
         };
     }, [isActive, step]);
+
+    function calculateTooltipPosition(element: HTMLElement) {
+        const rect = element.getBoundingClientRect();
+        const tooltipWidth = 384; // max-w-sm = 384px
+        const tooltipHeight = 200; // approximate height
+        const gap = 20; // gap between element and tooltip
+
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        // Try positioning to the right first
+        if (rect.right + gap + tooltipWidth < viewportWidth) {
+            setTooltipPosition({
+                top: `${rect.top + rect.height / 2}px`,
+                left: `${rect.right + gap}px`,
+                transform: "translateY(-50%)",
+            });
+            return;
+        }
+
+        // Try positioning to the left
+        if (rect.left - gap - tooltipWidth > 0) {
+            setTooltipPosition({
+                top: `${rect.top + rect.height / 2}px`,
+                right: `${viewportWidth - rect.left + gap}px`,
+                transform: "translateY(-50%)",
+            });
+            return;
+        }
+
+        // Try positioning below
+        if (rect.bottom + gap + tooltipHeight < viewportHeight) {
+            setTooltipPosition({
+                top: `${rect.bottom + gap}px`,
+                left: `${rect.left + rect.width / 2}px`,
+                transform: "translateX(-50%)",
+            });
+            return;
+        }
+
+        // Try positioning above
+        if (rect.top - gap - tooltipHeight > 0) {
+            setTooltipPosition({
+                bottom: `${viewportHeight - rect.top + gap}px`,
+                left: `${rect.left + rect.width / 2}px`,
+                transform: "translateX(-50%)",
+            });
+            return;
+        }
+
+        // Fallback: position at top of viewport
+        setTooltipPosition({
+            top: "20px",
+            left: "50%",
+            transform: "translateX(-50%)",
+        });
+    }
 
     if (!isActive || !step) return null;
 
@@ -74,12 +147,8 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="fixed z-[9999] max-w-sm"
-                        style={{
-                            top: "50%",
-                            left: "50%",
-                            transform: "translate(-50%, -50%)",
-                        }}
+                        className="fixed z-[10000] max-w-sm"
+                        style={tooltipPosition}
                     >
                         <Card>
                             <CardContent className="pt-6 space-y-4">

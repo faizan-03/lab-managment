@@ -65,19 +65,33 @@ export function DailyQuiz() {
     const [error, setError] = useState<string | null>(null);
     const [score, setScore] = useState({ correct: 0, total: 0 });
     const [retryCount, setRetryCount] = useState(0);
+    const [isRetrying, setIsRetrying] = useState(false);
 
-    async function fetchQ(signal?: AbortSignal) {
+    async function fetchQ(signal?: AbortSignal, attempt = 0) {
         setLoading(true);
         setSelected(null);
         setError(null);
 
+        const maxRetries = 3;
+        const retryDelay = Math.min(1000 * Math.pow(2, attempt), 5000); // Exponential backoff, max 5s
+
         try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+
             const r = await fetch(
                 "https://opentdb.com/api.php?amount=1&category=18&type=multiple&encode=url3986",
-                { cache: "no-store", signal }
+                {
+                    cache: "no-store",
+                    signal: signal || controller.signal,
+                }
             );
 
-            if (!r.ok) throw new Error("Failed to fetch question");
+            clearTimeout(timeoutId);
+
+            if (!r.ok) {
+                throw new Error(`API returned ${r.status}: ${r.statusText}`);
+            }
 
             const data = (await r.json()) as {
                 response_code: number;
@@ -98,18 +112,41 @@ export function DailyQuiz() {
                 setQ(decoded);
                 setOptions(shuffle([decoded.correct_answer, ...decoded.incorrect_answers]));
                 setRetryCount(0);
+                setError(null);
+            } else if (data.response_code === 1) {
+                throw new Error("No questions available for this category");
+            } else if (data.response_code === 2) {
+                throw new Error("Invalid API parameters");
             } else {
-                throw new Error("No questions available");
+                throw new Error("Unexpected API response");
             }
         } catch (err) {
             // Don't set error state if request was aborted
             if (err instanceof DOMException && err.name === "AbortError") {
+                if (signal?.aborted) {
+                    // User-initiated abort, don't retry
+                    return;
+                }
+                // Timeout abort, treat as error and retry
+                if (attempt < maxRetries) {
+                    await new Promise(resolve => setTimeout(resolve, retryDelay));
+                    return fetchQ(signal, attempt + 1);
+                }
+                setError("Request timed out. Please try again.");
                 return;
             }
+
+            // Auto-retry on network errors
+            if (attempt < maxRetries && !signal?.aborted) {
+                await new Promise(resolve => setTimeout(resolve, retryDelay));
+                return fetchQ(signal, attempt + 1);
+            }
+
             const errorMsg = err instanceof Error ? err.message : "Failed to load quiz";
             setError(errorMsg);
         } finally {
             setLoading(false);
+            setIsRetrying(false);
         }
     }
 
@@ -133,6 +170,7 @@ export function DailyQuiz() {
 
     function handleRetry() {
         setRetryCount((c) => c + 1);
+        setIsRetrying(true);
         void fetchQ();
     }
 
@@ -142,7 +180,7 @@ export function DailyQuiz() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
         >
-            <Card className="overflow-hidden" data-onboarding="quiz">
+            <Card className="overflow-hidden">
                 <CardHeader className="pb-3 pt-4">
                     <div className="flex items-center justify-between">
                         <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
@@ -201,19 +239,28 @@ export function DailyQuiz() {
                                     <p className="text-sm font-medium text-[--color-foreground] mb-1">
                                         Quiz Unavailable
                                     </p>
-                                    <p className="text-xs text-[--color-muted-foreground]">
+                                    <p className="text-xs text-[--color-muted-foreground] mb-1">
                                         {error}
                                     </p>
+                                    {retryCount > 0 && (
+                                        <p className="text-[10px] text-[--color-muted-foreground]">
+                                            Attempted {retryCount} {retryCount === 1 ? "time" : "times"}
+                                        </p>
+                                    )}
                                 </div>
                                 <Button
                                     onClick={handleRetry}
                                     size="sm"
                                     variant="outline"
                                     className="gap-1.5"
+                                    disabled={isRetrying}
                                 >
-                                    <RefreshCw size={12} />
-                                    {retryCount > 0 ? `Retry (${retryCount})` : "Try Again"}
+                                    <RefreshCw size={12} className={isRetrying ? "animate-spin" : ""} />
+                                    {isRetrying ? "Retrying..." : "Try Again"}
                                 </Button>
+                                <p className="text-[10px] text-[--color-muted-foreground] max-w-xs">
+                                    The quiz service may be temporarily unavailable. Please try again in a moment.
+                                </p>
                             </motion.div>
                         ) : q ? (
                             <motion.div
@@ -274,7 +321,7 @@ export function DailyQuiz() {
                                         className="flex justify-end pt-1"
                                     >
                                         <button
-                                            onClick={fetchQ}
+                                            onClick={() => fetchQ()}
                                             className="flex items-center gap-1.5 text-xs font-medium text-[hsl(258,70%,72%)] hover:text-[hsl(258,70%,84%)] transition-colors"
                                         >
                                             Next question <ChevronRight size={13} />

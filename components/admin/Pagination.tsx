@@ -33,8 +33,14 @@ export function Pagination({
         <div className="flex items-center justify-between px-4 py-3 border-t border-[--color-border] bg-[hsl(220_16%_10%)]">
             {totalItems !== undefined && itemsPerPage !== undefined && (
                 <p className="text-xs text-[--color-muted-foreground]">
-                    Showing {(currentPage - 1) * itemsPerPage + 1}–
-                    {Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems}
+                    {totalItems === 0 ? (
+                        "Showing 0 of 0"
+                    ) : (
+                        <>
+                            Showing {(currentPage - 1) * itemsPerPage + 1}–
+                            {Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems}
+                        </>
+                    )}
                 </p>
             )}
 

@@ -153,7 +153,7 @@ function AdminStudentsPageContent() {
                 setDialog(null);
                 refetchUsers();
             } else {
-                const d = (await res.json().catch(() => ({}))) as { error?: string };
+                const d = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
                 toast.error(d.error ?? "Action failed");
             }
         } catch {
@@ -165,9 +165,20 @@ function AdminStudentsPageContent() {
 
     async function handleBulkCreate(e: React.FormEvent) {
         e.preventDefault();
-        if (!bulkSectionId.trim()) { toast.error("Select a section"); return; }
+        const trimmedSectionId = bulkSectionId.trim();
+        const trimmedInput = bulkInput.trim();
 
-        const rows = bulkInput
+        if (!trimmedSectionId) {
+            toast.error("Select a section");
+            return;
+        }
+
+        if (!trimmedInput) {
+            toast.error("Enter at least one student");
+            return;
+        }
+
+        const rows = trimmedInput
             .split("\n")
             .map((l) => l.trim())
             .filter(Boolean)
@@ -176,8 +187,18 @@ function AdminStudentsPageContent() {
                 return { name: parts[0] ?? "", roll_number: parts[1] ?? "" };
             });
 
+        if (rows.length === 0) {
+            toast.error("Enter at least one student");
+            return;
+        }
+
         if (rows.some((r) => !r.name || !r.roll_number)) {
             toast.error("Each line must be: Name, RollNumber");
+            return;
+        }
+
+        if (rows.some((r) => r.name.length < 2)) {
+            toast.error("Student names must be at least 2 characters");
             return;
         }
 
@@ -188,8 +209,14 @@ function AdminStudentsPageContent() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ sectionId: bulkSectionId, rows }),
             });
+
+            if (!res.ok) {
+                const data = (await res.json().catch(() => ({ error: undefined }))) as { error?: string; created?: number; skipped?: string[] };
+                toast.error(data.error ?? "Failed to create");
+                return;
+            }
+
             const data = (await res.json()) as { error?: string; created?: number; skipped?: string[] };
-            if (!res.ok) { toast.error(data.error ?? "Failed to create"); return; }
             toast.success(
                 `Created ${data.created} student(s)` +
                 (data.skipped?.length ? `, skipped ${data.skipped.length}` : ""),
@@ -383,6 +410,8 @@ function AdminStudentsPageContent() {
                                         onChange={(e) => setBulkInput(e.target.value)}
                                         placeholder={"Ali Khan, 2021-CS-001\nSara Malik, 2021-CS-002"}
                                         required
+                                        aria-required="true"
+                                        aria-label="Student list (Name, Roll Number per line)"
                                     />
                                 </div>
                                 <LoadingButton

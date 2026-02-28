@@ -46,14 +46,45 @@ export default function CreateTaskPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
+    const trimmedTitle = title.trim();
+    const trimmedDescription = description.trim();
+    const trimmedGuidelines = guidelines.trim();
+
+    if (!trimmedTitle || !trimmedDescription || !deadline) {
+      toast.error("Title, description, and deadline are required");
+      return;
+    }
+
+    if (trimmedTitle.length < 3) {
+      toast.error("Title must be at least 3 characters");
+      return;
+    }
+
+    if (trimmedDescription.length < 10) {
+      toast.error("Description must be at least 10 characters");
+      return;
+    }
+
+    if (selectedSections.length === 0) {
+      toast.error("Select at least one section");
+      return;
+    }
+
+    const deadlineDate = new Date(deadline);
+    if (deadlineDate <= new Date()) {
+      toast.error("Deadline must be in the future");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const formData = new FormData();
-      formData.append("title", title);
-      formData.append("description", description);
-      formData.append("deadline", new Date(deadline).toISOString());
-      if (guidelines) formData.append("guidelines", guidelines);
+      formData.append("title", trimmedTitle);
+      formData.append("description", trimmedDescription);
+      formData.append("deadline", deadlineDate.toISOString());
+      if (trimmedGuidelines) formData.append("guidelines", trimmedGuidelines);
       if (pdfFile) formData.append("pdf", pdfFile);
 
       // Add selected sections
@@ -65,15 +96,20 @@ export default function CreateTaskPage() {
         method: "POST",
         body: formData,
       });
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({ error: undefined }))) as {
+          error?: string;
+          task?: { id: string };
+        };
+        toast.error(data.error ?? "Failed to create task");
+        return;
+      }
+
       const data = (await res.json()) as {
         error?: string;
         task?: { id: string };
       };
-
-      if (!res.ok) {
-        toast.error(data.error ?? "Failed to create task");
-        return;
-      }
       toast.success("Task created and assigned");
       router.push("/admin/dashboard");
     } catch {
@@ -99,8 +135,10 @@ export default function CreateTaskPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
+                minLength={3}
                 maxLength={200}
                 placeholder="Enter task title"
+                aria-required="true"
               />
             </div>
 
@@ -112,8 +150,10 @@ export default function CreateTaskPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 required
+                minLength={10}
                 maxLength={5000}
                 placeholder="Describe the task..."
+                aria-required="true"
               />
             </div>
 
@@ -126,6 +166,8 @@ export default function CreateTaskPage() {
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
                   required
+                  aria-required="true"
+                  aria-label="Task deadline"
                 />
               </div>
 

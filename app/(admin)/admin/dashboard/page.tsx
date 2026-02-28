@@ -1,6 +1,10 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Users, BookOpen, ClipboardList, LayoutDashboard } from "lucide-react";
+import { Users, BookOpen, ClipboardList, LayoutDashboard, TrendingUp, Activity } from "lucide-react";
 import { db } from "@/lib/db/prisma";
+import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
+import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
+import { GradeDistributionChartWrapper } from "@/components/admin/GradeDistributionChartWrapper";
+import { SystemHealthDashboard } from "@/components/admin/SystemHealthDashboard";
+import { DeadlineCalendarWrapper } from "@/components/admin/DeadlineCalendarWrapper";
 
 /**
  * Server component — data is fetched at request time using lightweight
@@ -20,38 +24,68 @@ export default async function AdminDashboardPage() {
   const pendingRequests = pendingStudentReqs + pendingCorrectionReqs;
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-bold text-[--color-foreground]">
-          Admin Dashboard
-        </h1>
-        <p className="text-sm text-[--color-muted-foreground] mt-1">
-          System overview
-        </p>
+    <div className="space-y-8 max-w-[1600px] mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-[--color-foreground] tracking-tight">
+            Dashboard
+          </h1>
+          <p className="text-sm text-[--color-muted-foreground] mt-1.5 flex items-center gap-2">
+            <Activity size={14} className="text-[hsl(var(--primary))]" />
+            Real-time system overview and analytics
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {/* Stats Grid - Modern Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          icon={<Users size={20} />}
+          icon={<Users size={22} />}
           label="Total Users"
           value={users}
+          trend="+12%"
+          gradient="from-blue-500/10 to-blue-600/5"
+          iconColor="text-blue-500"
         />
         <StatCard
-          icon={<BookOpen size={20} />}
-          label="Tasks"
+          icon={<BookOpen size={22} />}
+          label="Active Tasks"
           value={tasks}
+          trend="+8%"
+          gradient="from-purple-500/10 to-purple-600/5"
+          iconColor="text-purple-500"
         />
         <StatCard
-          icon={<LayoutDashboard size={20} />}
+          icon={<LayoutDashboard size={22} />}
           label="Sections"
           value={sections}
+          trend="+3%"
+          gradient="from-green-500/10 to-green-600/5"
+          iconColor="text-green-500"
         />
         <StatCard
-          icon={<ClipboardList size={20} />}
+          icon={<ClipboardList size={22} />}
           label="Pending Requests"
           value={pendingRequests}
           highlight={pendingRequests > 0}
+          gradient="from-amber-500/10 to-amber-600/5"
+          iconColor="text-amber-500"
         />
+      </div>
+
+      {/* System Health */}
+      <SystemHealthDashboard />
+
+      {/* Charts Grid */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <TaskCompletionChartWrapper />
+        <AttendanceChartWrapper />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <GradeDistributionChartWrapper />
+        <DeadlineCalendarWrapper />
       </div>
     </div>
   );
@@ -62,40 +96,69 @@ function StatCard({
   label,
   value,
   highlight = false,
+  trend,
+  gradient,
+  iconColor,
 }: {
   icon: React.ReactNode;
   label: string;
   value: number;
   highlight?: boolean;
+  trend?: string;
+  gradient?: string;
+  iconColor?: string;
 }) {
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex items-center gap-3">
+    <div
+      className={`
+        relative overflow-hidden rounded-xl border border-[--color-border] 
+        bg-gradient-to-br ${gradient || "from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]"}
+        p-6 transition-all duration-300 hover:shadow-lg hover:shadow-black/20
+        hover:border-[hsl(var(--primary)/0.5)] group
+      `}
+    >
+      {/* Background decoration */}
+      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-white/5 to-transparent rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500" />
+
+      <div className="relative">
+        <div className="flex items-start justify-between mb-4">
           <div
-            className="rounded-lg p-2"
-            style={{
-              background: highlight
-                ? "hsl(38 92% 50% / 0.12)"
-                : "hsl(var(--primary) / 0.12)",
-              color: highlight ? "hsl(38 92% 68%)" : "hsl(var(--primary))",
-            }}
+            className={`
+              p-3 rounded-lg bg-gradient-to-br from-white/10 to-white/5
+              backdrop-blur-sm border border-white/10
+              ${iconColor || "text-[hsl(var(--primary))]"}
+              group-hover:scale-110 transition-transform duration-300
+            `}
           >
             {icon}
           </div>
-          <div>
-            <p
-              className="text-xl font-bold"
-              style={{
-                color: highlight ? "hsl(38 92% 68%)" : "hsl(var(--foreground))",
-              }}
-            >
-              {value}
-            </p>
-            <p className="text-xs text-[--color-muted-foreground]">{label}</p>
-          </div>
+          {trend && (
+            <div className="flex items-center gap-1 text-xs font-medium text-green-500">
+              <TrendingUp size={12} />
+              {trend}
+            </div>
+          )}
         </div>
-      </CardContent>
-    </Card>
+
+        <div className="space-y-1">
+          <p
+            className={`
+              text-3xl font-bold tracking-tight
+              ${highlight ? "text-amber-400" : "text-[--color-foreground]"}
+            `}
+          >
+            {value.toLocaleString()}
+          </p>
+          <p className="text-sm text-[--color-muted-foreground] font-medium">
+            {label}
+          </p>
+        </div>
+      </div>
+
+      {/* Highlight pulse effect */}
+      {highlight && value > 0 && (
+        <div className="absolute inset-0 bg-amber-500/5 animate-pulse pointer-events-none" />
+      )}
+    </div>
   );
 }

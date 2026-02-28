@@ -7,16 +7,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 type Settings = {
-  isVisible:        boolean;
-  showPercentage:   boolean;
-  showLetterGrade:  boolean;
+  isVisible: boolean;
+  showPercentage: boolean;
+  showLetterGrade: boolean;
   attendanceMaxPts: number;
 };
 
 export default function AdminSettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [loading,  setLoading]  = useState(true);
-  const [saving,   setSaving]   = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     fetch("/api/admin/settings")
@@ -34,12 +34,18 @@ export default function AdminSettingsPage() {
     setSaving(true);
     try {
       const res = await fetch("/api/admin/settings", {
-        method:  "PATCH",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify(settings),
+        body: JSON.stringify(settings),
       });
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
+        toast.error(data.error ?? "Failed to save settings");
+        return;
+      }
+
       const data = (await res.json()) as { error?: string };
-      if (!res.ok) { toast.error(data.error ?? "Failed to save settings"); return; }
       toast.success("Settings saved");
     } catch {
       toast.error("Network error");
@@ -55,11 +61,11 @@ export default function AdminSettingsPage() {
     onChange,
     disabled,
   }: {
-    label:       string;
+    label: string;
     description: string;
-    checked:     boolean;
-    onChange:    (v: boolean) => void;
-    disabled?:   boolean;
+    checked: boolean;
+    onChange: (v: boolean) => void;
+    disabled?: boolean;
   }) {
     return (
       <label className={[
@@ -192,9 +198,9 @@ export default function AdminSettingsPage() {
             {[
               { range: "≥ 90%", grade: "A", color: "text-[hsl(152_60%_65%)]" },
               { range: "≥ 80%", grade: "B", color: "text-[hsl(200_80%_65%)]" },
-              { range: "≥ 70%", grade: "C", color: "text-[hsl(38_92%_68%)]"  },
-              { range: "≥ 60%", grade: "D", color: "text-[hsl(25_85%_65%)]"  },
-              { range: "< 60%", grade: "F", color: "text-[hsl(0_72%_70%)]"   },
+              { range: "≥ 70%", grade: "C", color: "text-[hsl(38_92%_68%)]" },
+              { range: "≥ 60%", grade: "D", color: "text-[hsl(25_85%_65%)]" },
+              { range: "< 60%", grade: "F", color: "text-[hsl(0_72%_70%)]" },
             ].map(({ range, grade, color }) => (
               <div key={grade} className="rounded-lg border border-[--color-border] p-3 text-center">
                 <p className={`text-lg font-bold ${color}`}>{grade}</p>

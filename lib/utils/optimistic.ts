@@ -3,9 +3,11 @@
  * Updates UI immediately, then syncs with server
  */
 
+let optimisticCounter = 0;
+
 export type OptimisticUpdate<T> = {
   optimisticData: T;
-  rollback: () => void;
+  rollback: () => T;
 };
 
 export function createOptimisticUpdate<T>(
@@ -13,7 +15,7 @@ export function createOptimisticUpdate<T>(
   newItem: T,
   idKey: keyof T = "id" as keyof T,
 ): OptimisticUpdate<T[]> {
-  const tempId = `temp-${Date.now()}`;
+  const tempId = `temp-${Date.now()}-${++optimisticCounter}`;
   const optimisticItem = { ...newItem, [idKey]: tempId };
   const optimisticData = [...currentData, optimisticItem as T];
 

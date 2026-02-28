@@ -34,8 +34,16 @@ export default function SectionsPage() {
 
     async function handleCreate(e: React.FormEvent) {
         e.preventDefault();
-        if (!name.trim() || !batch.trim()) {
+        const trimmedName = name.trim();
+        const trimmedBatch = batch.trim();
+
+        if (!trimmedName || !trimmedBatch) {
             toast.error("Name and batch are required");
+            return;
+        }
+
+        if (trimmedName.length < 2) {
+            toast.error("Section name must be at least 2 characters");
             return;
         }
 
@@ -44,11 +52,11 @@ export default function SectionsPage() {
             const res = await fetch("/api/admin/sections", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: name.trim(), batch: batch.trim() }),
+                body: JSON.stringify({ name: trimmedName, batch: trimmedBatch }),
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await res.json().catch(() => ({ error: undefined }));
                 toast.error(data.error ?? "Failed to create");
                 return;
             }
@@ -78,7 +86,7 @@ export default function SectionsPage() {
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await res.json().catch(() => ({ error: undefined }));
                 throw new Error(data.error ?? "Failed to delete");
             }
 
@@ -112,6 +120,11 @@ export default function SectionsPage() {
             return;
         }
 
+        if (trimmedName && trimmedName.length < 2) {
+            toast.error("Section name must be at least 2 characters");
+            return;
+        }
+
         if (
             trimmedName === sectionToEdit.name &&
             trimmedBatch === sectionToEdit.batch
@@ -133,7 +146,7 @@ export default function SectionsPage() {
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await res.json().catch(() => ({ error: undefined }));
                 throw new Error(data.error ?? "Failed to update");
             }
 
@@ -189,6 +202,10 @@ export default function SectionsPage() {
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     disabled={creating}
+                                    minLength={2}
+                                    maxLength={100}
+                                    required
+                                    aria-required="true"
                                 />
                             </div>
                             <div className="flex-1 space-y-1.5">
@@ -199,6 +216,9 @@ export default function SectionsPage() {
                                     value={batch}
                                     onChange={(e) => setBatch(e.target.value)}
                                     disabled={creating}
+                                    maxLength={50}
+                                    required
+                                    aria-required="true"
                                 />
                             </div>
                             <div className="sm:self-end">
@@ -282,6 +302,7 @@ export default function SectionsPage() {
                                                             onClick={() => openRenameDialog(s)}
                                                             icon={<Pencil size={14} />}
                                                             title="Rename section"
+                                                            aria-label={`Rename ${s.name}`}
                                                         />
                                                         <LoadingButton
                                                             variant="ghost"
@@ -289,6 +310,8 @@ export default function SectionsPage() {
                                                             className="h-8 w-8 p-0 text-[--color-destructive] hover:bg-[--color-destructive]/10 hover:text-[--color-destructive]"
                                                             onClick={() => setSectionToDelete(s)}
                                                             icon={<Trash2 size={14} />}
+                                                            title="Delete section"
+                                                            aria-label={`Delete ${s.name}`}
                                                         />
                                                     </div>
                                                 </td>
@@ -332,6 +355,9 @@ export default function SectionsPage() {
                                 onChange={(e) => setEditName(e.target.value)}
                                 disabled={isRenaming}
                                 placeholder="Section name"
+                                minLength={2}
+                                maxLength={100}
+                                aria-label="Section name"
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -342,6 +368,8 @@ export default function SectionsPage() {
                                 onChange={(e) => setEditBatch(e.target.value)}
                                 disabled={isRenaming}
                                 placeholder="Batch"
+                                maxLength={50}
+                                aria-label="Batch"
                             />
                         </div>
                     </div>

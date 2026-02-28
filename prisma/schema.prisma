@@ -116,6 +116,7 @@ model User {
   correction_reviews         AttendanceUpdateRequest[] @relation("CorrectionReviewer")
   submitted_student_requests StudentRequest[]          @relation("StudentRequestSubmitter")
   reviewed_student_requests  StudentRequest[]          @relation("StudentRequestReviewer")
+  notifications              Notification[]
 
   @@index([section_id])
   @@index([is_active])
@@ -349,4 +350,23 @@ model AuditLog {
   @@index([created_at])
   @@index([entity_type, entity_id])
   @@map("audit_logs")
+}
+
+model Notification {
+  id           String   @id @default(cuid())
+  user_id      String
+  type         String   // "task_assigned", "deadline_approaching", "grade_updated", "attendance_marked", "request_pending", "system_alert"
+  title        String
+  message      String
+  timestamp    DateTime @default(now())
+  read         Boolean  @default(false)
+  action_url   String?
+  action_label String?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([read])
+  @@index([timestamp])
+  @@map("notifications")
 }

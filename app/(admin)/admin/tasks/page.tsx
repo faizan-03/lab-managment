@@ -137,14 +137,18 @@ function AdminTasksPageContent() {
 
         try {
             const res = await fetch(`/api/admin/tasks/${taskId}/evaluate/${sectionId}`);
+
+            if (!res.ok) {
+                toast.error("Failed to load evaluations");
+                return;
+            }
+
             const data = (await res.json()) as {
                 evaluations?: {
                     id: string; status: EvalStatus; score: number | null; feedback: string | null;
                     student: { id: string; name: string; rollNumber: string | null };
                 }[];
             };
-
-            if (!res.ok) { toast.error("Failed to load evaluations"); return; }
 
             setPanelEvals(
                 [...(data.evaluations ?? [])]
@@ -186,7 +190,7 @@ function AdminTasksPageContent() {
             });
 
             if (!res.ok) {
-                const d = (await res.json()) as { error?: string };
+                const d = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
                 toast.error(d.error ?? "Failed to save");
                 return;
             }
@@ -225,7 +229,7 @@ function AdminTasksPageContent() {
             });
 
             if (!res.ok) {
-                const d = (await res.json()) as { error?: string };
+                const d = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
                 toast.error(d.error ?? "Failed to save");
                 return;
             }
@@ -257,7 +261,7 @@ function AdminTasksPageContent() {
                 refetchExpired();
                 setDeleteTask(null);
             } else {
-                const d = (await res.json()) as { error?: string };
+                const d = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
                 toast.error(d.error ?? "Failed to delete task");
             }
         } catch {
@@ -270,19 +274,56 @@ function AdminTasksPageContent() {
     // ── Create task ────────────────────────────────────────────────────────────
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+
+        const trimmedTitle = title.trim();
+        const trimmedDescription = description.trim();
+        const trimmedGuidelines = guidelines.trim();
+
+        if (!trimmedTitle || !trimmedDescription || !deadline) {
+            toast.error("Title, description, and deadline are required");
+            return;
+        }
+
+        if (trimmedTitle.length < 3) {
+            toast.error("Title must be at least 3 characters");
+            return;
+        }
+
+        if (trimmedDescription.length < 10) {
+            toast.error("Description must be at least 10 characters");
+            return;
+        }
+
+        if (selected.length === 0) {
+            toast.error("Select at least one section");
+            return;
+        }
+
+        const deadlineDate = new Date(deadline);
+        if (deadlineDate <= new Date()) {
+            toast.error("Deadline must be in the future");
+            return;
+        }
+
         setSubmitting(true);
         try {
             const fd = new FormData();
-            fd.append("title", title);
-            fd.append("description", description);
-            fd.append("deadline", new Date(deadline).toISOString());
-            if (guidelines) fd.append("guidelines", guidelines);
+            fd.append("title", trimmedTitle);
+            fd.append("description", trimmedDescription);
+            fd.append("deadline", deadlineDate.toISOString());
+            if (trimmedGuidelines) fd.append("guidelines", trimmedGuidelines);
             if (pdfFile) fd.append("pdf", pdfFile);
             selected.forEach((id) => fd.append("sectionIds", id));
 
             const res = await fetch("/api/admin/tasks", { method: "POST", body: fd });
+
+            if (!res.ok) {
+                const data = (await res.json().catch(() => ({ error: undefined }))) as { error?: string };
+                toast.error(data.error ?? "Failed to create task");
+                return;
+            }
+
             const data = (await res.json()) as { error?: string };
-            if (!res.ok) { toast.error(data.error ?? "Failed to create task"); return; }
 
             toast.success("Task created and assigned");
             setTitle(""); setDescription(""); setDeadline("");

@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/nav/sidebar";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
+import { NotificationsCenter } from "@/components/shared/NotificationsCenter";
 
 export default async function StudentLayout({
   children,
@@ -14,8 +15,13 @@ export default async function StudentLayout({
       <Sidebar role="STUDENT" isVerified={session.isVerified} />
       <main className="flex-1 overflow-y-auto">
         {/* Mobile top bar spacer */}
-        <div className="flex items-center h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">
+        <div className="flex items-center justify-between h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">
           <span className="ml-12 text-sm font-semibold tracking-wide" style={{ color: "var(--sidebar-text-bright)" }}>LabTrack — Student</span>
+          <NotificationsCenter />
+        </div>
+        {/* Desktop notifications */}
+        <div className="hidden md:flex justify-end p-4 sticky top-0 z-30 bg-[--color-background]/90 backdrop-blur-sm border-b border-[--color-border]">
+          <NotificationsCenter />
         </div>
         <div
           className="min-h-full p-3 sm:p-6"

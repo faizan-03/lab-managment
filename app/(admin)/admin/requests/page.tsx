@@ -40,7 +40,7 @@ export default function AdminRequestsPage() {
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await res.json().catch(() => ({ error: undefined }));
                 toast.error(data.error ?? "Failed");
                 return;
             }
@@ -145,6 +145,7 @@ export default function AdminRequestsPage() {
                                                     loading={reviewing === r.id}
                                                     icon={<CheckCircle2 size={14} />}
                                                     onClick={() => review(r.id, "APPROVED", "student")}
+                                                    aria-label={`Approve request from ${r.submitter.name}`}
                                                 >
                                                     Approve
                                                 </LoadingButton>
@@ -155,6 +156,7 @@ export default function AdminRequestsPage() {
                                                     loading={reviewing === r.id}
                                                     icon={<XCircle size={14} />}
                                                     onClick={() => review(r.id, "REJECTED", "student")}
+                                                    aria-label={`Reject request from ${r.submitter.name}`}
                                                 >
                                                     Reject
                                                 </LoadingButton>
@@ -256,6 +258,7 @@ export default function AdminRequestsPage() {
                                                     onClick={() =>
                                                         review(r.id, "APPROVED", "attendance")
                                                     }
+                                                    aria-label={`Approve attendance correction for ${r.subject.name}`}
                                                 >
                                                     Approve
                                                 </LoadingButton>
@@ -268,6 +271,7 @@ export default function AdminRequestsPage() {
                                                     onClick={() =>
                                                         review(r.id, "REJECTED", "attendance")
                                                     }
+                                                    aria-label={`Reject attendance correction for ${r.subject.name}`}
                                                 >
                                                     Reject
                                                 </LoadingButton>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DeadlineCalendar } from "./DeadlineCalendar";
 import { ChartLoadingSkeleton } from "@/components/shared/ChartWrapper";
 
@@ -14,11 +14,17 @@ type TaskDeadline = {
 // DeadlineCalendarWrapper keeps its own state because the endpoint changes
 // dynamically with the selected month. All other wrappers use the generic
 // <ChartWrapper> component from components/shared/ChartWrapper.tsx.
+//
+// IMPORTANT: we never unmount <DeadlineCalendar> after the first successful
+// render. Instead we pass a `loading` prop so it shows an overlay while
+// fetching new month data. This preserves navigation state and fixes the
+// bug where pressing Next/Prev would reset the calendar back to today.
 export function DeadlineCalendarWrapper() {
-    const [tasks, setTasks] = useState<TaskDeadline[]>([]);
+    const [tasks, setTasks] = useState<TaskDeadline[] | null>(null); // null = not yet loaded
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [currentMonth, setCurrentMonth] = useState(new Date());
+    const initialLoadDone = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -38,6 +44,7 @@ export function DeadlineCalendarWrapper() {
                 if (!cancelled) {
                     const deadlines = await res.json();
                     setTasks(deadlines);
+                    initialLoadDone.current = true;
                 }
             } catch (err) {
                 if (!cancelled) {
@@ -53,15 +60,24 @@ export function DeadlineCalendarWrapper() {
         return () => { cancelled = true; };
     }, [currentMonth]);
 
-    if (loading) {
+    // Show skeleton only on the very first load (calendar not yet mounted)
+    if (!initialLoadDone.current && loading) {
         return <ChartLoadingSkeleton text="Loading calendar..." />;
     }
 
-    if (error) {
-        return (
-            <ChartLoadingSkeleton text={error} />
-        );
+    if (!initialLoadDone.current && error) {
+        return <ChartLoadingSkeleton text={error} />;
     }
 
-    return <DeadlineCalendar tasks={tasks} onMonthChange={setCurrentMonth} />;
+    // After first load: keep <DeadlineCalendar> mounted at all times.
+    // Navigation fetches show an overlay via the `loading` prop instead
+    // of unmounting/remounting the component (which would reset currentDate).
+    return (
+        <DeadlineCalendar
+            tasks={tasks ?? []}
+            currentMonth={currentMonth}
+            onMonthChange={setCurrentMonth}
+            loading={loading}
+        />
+    );
 }

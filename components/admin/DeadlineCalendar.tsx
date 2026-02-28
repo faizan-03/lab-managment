@@ -15,8 +15,12 @@ type TaskDeadline = {
 
 type DeadlineCalendarProps = {
     tasks: TaskDeadline[];
+    /** Controlled current month — the parent is responsible for tracking this */
+    currentMonth: Date;
     /** Called when user navigates to a different month so the parent can re-fetch data */
-    onMonthChange?: (date: Date) => void;
+    onMonthChange: (date: Date) => void;
+    /** Shows a subtle loading overlay while new month data is being fetched */
+    loading?: boolean;
 };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -35,16 +39,15 @@ const MONTHS = [
     "December",
 ];
 
-export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps) {
-    const [currentDate, setCurrentDate] = useState(new Date());
+export function DeadlineCalendar({ tasks, currentMonth, onMonthChange, loading = false }: DeadlineCalendarProps) {
     const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
     const { year, month } = useMemo(
         () => ({
-            year: currentDate.getFullYear(),
-            month: currentDate.getMonth(),
+            year: currentMonth.getFullYear(),
+            month: currentMonth.getMonth(),
         }),
-        [currentDate]
+        [currentMonth]
     );
 
     const calendarDays = useMemo(() => {
@@ -89,22 +92,19 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
 
     const goToPreviousMonth = () => {
         const prev = new Date(year, month - 1, 1);
-        setCurrentDate(prev);
-        onMonthChange?.(prev);
+        onMonthChange(prev);
         setSelectedDay(null);
     };
 
     const goToNextMonth = () => {
         const next = new Date(year, month + 1, 1);
-        setCurrentDate(next);
-        onMonthChange?.(next);
+        onMonthChange(next);
         setSelectedDay(null);
     };
 
     const goToToday = () => {
         const today = new Date();
-        setCurrentDate(today);
-        onMonthChange?.(today);
+        onMonthChange(today);
         setSelectedDay(null);
     };
 
@@ -139,7 +139,16 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
     };
 
     return (
-        <Card className="border-[--color-border] bg-gradient-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)] shadow-lg">
+        <Card className="border-[--color-border] bg-gradient-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)] shadow-lg relative overflow-hidden">
+            {/* Loading overlay — keeps the calendar mounted so navigation state is preserved */}
+            {loading && (
+                <div className="absolute inset-0 z-10 bg-[hsl(220_16%_11%/0.6)] backdrop-blur-[1px] flex items-center justify-center rounded-xl">
+                    <div className="flex items-center gap-2 text-xs text-[--color-muted-foreground] bg-[hsl(220_16%_14%)] px-3 py-1.5 rounded-full border border-[--color-border] shadow">
+                        <span className="animate-spin rounded-full h-3 w-3 border-2 border-[--color-border] border-t-[hsl(var(--primary))]" />
+                        Loading…
+                    </div>
+                </div>
+            )}
             <CardHeader className="border-b border-[--color-border]/50 bg-gradient-to-r from-transparent to-[hsl(var(--primary)/0.05)]">
                 <div className="flex items-center justify-between">
                     <CardTitle className="text-base flex items-center gap-2 font-semibold">
@@ -149,16 +158,16 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
                         Task Deadlines
                     </CardTitle>
                     <div className="flex items-center gap-2">{/* Navigation buttons */}
-                        <Button size="sm" variant="outline" onClick={goToToday}>
+                        <Button size="sm" variant="outline" onClick={goToToday} disabled={loading}>
                             Today
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={goToPreviousMonth}>
+                        <Button size="sm" variant="ghost" onClick={goToPreviousMonth} disabled={loading}>
                             <ChevronLeft size={16} />
                         </Button>
                         <span className="text-sm font-medium min-w-[140px] text-center">
                             {MONTHS[month]} {year}
                         </span>
-                        <Button size="sm" variant="ghost" onClick={goToNextMonth}>
+                        <Button size="sm" variant="ghost" onClick={goToNextMonth} disabled={loading}>
                             <ChevronRight size={16} />
                         </Button>
                     </div>

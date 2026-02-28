@@ -268,6 +268,7 @@ export function NotificationsCenter({ role }: NotificationsCenterProps) {
                                                                     <a
                                                                         href={notification.actionUrl}
                                                                         className="text-xs text-[hsl(var(--primary))] hover:underline"
+                                                                        rel={notification.actionUrl.startsWith("http://") || notification.actionUrl.startsWith("https://") ? "noopener noreferrer" : undefined}
                                                                         onClick={() => {
                                                                             markAsRead(notification.id);
                                                                             setIsOpen(false);

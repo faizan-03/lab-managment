@@ -637,7 +637,7 @@ function AdminStudentsPageContent() {
                                                                             title="Deactivate this user"
                                                                         >
                                                                             <Trash2 size={13} />
-                                                                            Delete
+                                                                            Deactivate
                                                                         </Button>
                                                                     )}
                                                                 </div>

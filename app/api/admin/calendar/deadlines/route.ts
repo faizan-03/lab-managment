@@ -9,12 +9,15 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const year = parseInt(
-    searchParams.get("year") || new Date().getFullYear().toString(),
-  );
-  const month = parseInt(
-    searchParams.get("month") || (new Date().getMonth() + 1).toString(),
-  );
+  const now = new Date();
+  const rawYear = parseInt(searchParams.get("year") ?? "", 10);
+  const rawMonth = parseInt(searchParams.get("month") ?? "", 10);
+  const year = Number.isFinite(rawYear) && rawYear > 1970 && rawYear < 3000
+    ? rawYear
+    : now.getFullYear();
+  const month = Number.isFinite(rawMonth) && rawMonth >= 1 && rawMonth <= 12
+    ? rawMonth
+    : now.getMonth() + 1;
 
   try {
     const startDate = new Date(year, month - 1, 1);

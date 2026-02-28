@@ -16,16 +16,20 @@ export function useOnboarding(steps: OnboardingStep[]) {
   const [hasCompleted, setHasCompleted] = useState(false);
 
   useEffect(() => {
-    // Check if user has completed onboarding
-    const completed = localStorage.getItem(STUDENT_ONBOARDING_KEY);
-    if (completed === "true") {
-      setHasCompleted(true);
-    } else {
-      // Auto-start onboarding after a short delay
-      const timer = setTimeout(() => {
-        setIsActive(true);
-      }, 1000);
-      return () => clearTimeout(timer);
+    // Guard for SSR and restricted browser environments
+    if (typeof window === "undefined") return;
+    try {
+      const completed = localStorage.getItem(STUDENT_ONBOARDING_KEY);
+      if (completed === "true") {
+        setHasCompleted(true);
+      } else {
+        const timer = setTimeout(() => {
+          setIsActive(true);
+        }, 1000);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // localStorage may be unavailable in restricted environments; skip onboarding
     }
   }, []);
 
@@ -64,7 +68,8 @@ export function useOnboarding(steps: OnboardingStep[]) {
     isActive: isActive && steps.length > 0,
     currentStep,
     hasCompleted,
-    step: steps[currentStep],
+    // Clamp index so step is never undefined even when steps array changes
+    step: steps.length > 0 ? steps[Math.min(currentStep, steps.length - 1)] : undefined,
     totalSteps: steps.length,
     next,
     prev,

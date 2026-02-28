@@ -31,41 +31,43 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
 
     useEffect(() => {
         if (isActive && step) {
-            const element = document.querySelector(step.target) as HTMLElement;
-            targetRef.current = element;
+            const el = document.querySelector(step.target) as HTMLElement;
+            targetRef.current = el;
 
-            if (element) {
-                element.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
 
                 // Capture original styles
-                const originalPosition = element.style.position || "";
-                const originalZIndex = element.style.zIndex || "";
+                const originalPosition = el.style.position || "";
+                const originalZIndex = el.style.zIndex || "";
 
                 // Store originals in dataset
-                element.dataset.originalPosition = originalPosition;
-                element.dataset.originalZIndex = originalZIndex;
+                el.dataset.originalPosition = originalPosition;
+                el.dataset.originalZIndex = originalZIndex;
 
                 // Apply tour styles
-                element.style.position = "relative";
-                element.style.zIndex = "9999";
+                el.style.position = "relative";
+                el.style.zIndex = "9999";
 
                 // Calculate tooltip position
-                calculateTooltipPosition(element);
+                calculateTooltipPosition(el);
             }
         }
 
         return () => {
-            if (targetRef.current) {
+            // Use the captured local element (not targetRef.current which may have changed)
+            const el = targetRef.current;
+            if (el) {
                 // Restore original styles
-                const originalPosition = targetRef.current.dataset.originalPosition || "";
-                const originalZIndex = targetRef.current.dataset.originalZIndex || "";
+                const originalPosition = el.dataset.originalPosition || "";
+                const originalZIndex = el.dataset.originalZIndex || "";
 
-                targetRef.current.style.position = originalPosition;
-                targetRef.current.style.zIndex = originalZIndex;
+                el.style.position = originalPosition;
+                el.style.zIndex = originalZIndex;
 
                 // Clean up dataset
-                delete targetRef.current.dataset.originalPosition;
-                delete targetRef.current.dataset.originalZIndex;
+                delete el.dataset.originalPosition;
+                delete el.dataset.originalZIndex;
             }
         };
     }, [isActive, step]);

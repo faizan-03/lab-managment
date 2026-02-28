@@ -24,7 +24,7 @@ export function ErrorState({
                 : "Error";
 
     return (
-        <Card className="border-[hsl(0_72%_58%/0.3)]">
+        <Card className="border-[hsl(0_72%_58%/0.3)]" role="alert" aria-live="assertive" aria-atomic="true">
             <CardContent className="pt-6 text-center space-y-4">
                 <div className="flex justify-center">
                     <div className="rounded-full bg-[hsl(0_72%_58%/0.15)] p-3">

@@ -64,6 +64,10 @@ export function useApi<T>(
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef(true);
+  // Keep the latest fetcher in a ref so fetchData doesn't need to re-create
+  // on every render when the consumer passes an inline function.
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
   const fetchData = useCallback(
     async (skipCache = false) => {
@@ -89,7 +93,7 @@ export function useApi<T>(
       setError(null);
 
       try {
-        const result = await fetcher(abortControllerRef.current.signal);
+        const result = await fetcherRef.current(abortControllerRef.current.signal);
 
         if (isMountedRef.current) {
           setData(result);
@@ -120,7 +124,9 @@ export function useApi<T>(
         }
       }
     },
-    [fetcher, onSuccess, onError, cacheKey, cacheDuration],
+    // fetcherRef is stable so it is intentionally omitted from deps;
+    // onSuccess/onError are kept because callers may memoize them.
+    [onSuccess, onError, cacheKey, cacheDuration],
   );
 
   useEffect(() => {

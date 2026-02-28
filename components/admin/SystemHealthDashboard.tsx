@@ -40,6 +40,7 @@ export function SystemHealthDashboard() {
                 }
             } catch (error) {
                 console.error("Failed to fetch system health:", error);
+                setHealth(null);
             } finally {
                 setLoading(false);
             }

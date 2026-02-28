@@ -163,21 +163,21 @@ export default function StudentDashboardPage() {
                     className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3"
                     data-onboarding="stats"
                 >
-                    <StatCard label="Tasks Assigned" value={tasks.length} />
-                    <StatCard
+                    {!tasksError && <StatCard label="Tasks Assigned" value={tasks.length} />}
+                    {!tasksError && <StatCard
                         label="Tasks Pending"
                         value={pendingTasks}
                         color="text-yellow-600"
                         glowColor={pendingTasks > 0 ? "hsl(38,92%,55%)" : undefined}
-                    />
-                    <StatCard
+                    />}
+                    {!tasksError && <StatCard
                         label="Tasks Completed"
                         value={completedTasks}
                         color="text-green-600"
                         glowColor={completedTasks > 0 ? "hsl(152,60%,50%)" : undefined}
-                    />
-                    <StatCard label="Sessions" value={totalSessions} />
-                    {attendancePct !== null && (
+                    />}
+                    {!tasksError && <StatCard label="Sessions" value={totalSessions} />}
+                    {!attendanceError && attendancePct !== null && (
                         <StatCard
                             label="Attendance"
                             value={`${attendancePct}%`}
@@ -242,7 +242,7 @@ export default function StudentDashboardPage() {
                     )}
 
                 {/* Triple-Ring Grade Chart */}
-                {gradeInfo?.visible && gradeInfo.grade && (
+                {gradeInfo?.visible && gradeInfo.grade && (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
                     <div data-onboarding="grade">
                         <RingGrade
                             g={gradeInfo.grade}
@@ -253,7 +253,7 @@ export default function StudentDashboardPage() {
                 )}
 
                 {/* Grade Target Calculator - All possibilities */}
-                {gradeInfo?.visible && gradeInfo.grade && (
+                {gradeInfo?.visible && gradeInfo.grade && (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
                     <GradeCalculator grade={gradeInfo.grade} />
                 )}
 

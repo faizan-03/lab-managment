@@ -10,6 +10,7 @@
 export type OptimisticUpdate<T> = {
   optimisticData: T;
   rollback: () => T;
+  tempId: string;
 };
 
 export function createOptimisticUpdate<T>(
@@ -24,6 +25,7 @@ export function createOptimisticUpdate<T>(
   return {
     optimisticData,
     rollback: () => currentData,
+    tempId,
   };
 }
 

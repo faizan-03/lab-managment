@@ -17,6 +17,7 @@ type TaskDeadline = {
 export function DeadlineCalendarWrapper() {
     const [tasks, setTasks] = useState<TaskDeadline[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [currentMonth, setCurrentMonth] = useState(new Date());
 
     useEffect(() => {
@@ -24,18 +25,25 @@ export function DeadlineCalendarWrapper() {
 
         const fetchData = async () => {
             setLoading(true);
+            setError(null);
             try {
                 const year = currentMonth.getFullYear();
                 const month = currentMonth.getMonth() + 1;
                 const res = await fetch(
                     `/api/admin/calendar/deadlines?year=${year}&month=${month}`
                 );
-                if (res.ok && !cancelled) {
+                if (!res.ok) {
+                    throw new Error(`Failed to load calendar deadlines (${res.status} ${res.statusText})`);
+                }
+                if (!cancelled) {
                     const deadlines = await res.json();
                     setTasks(deadlines);
                 }
-            } catch (error) {
-                if (!cancelled) console.error("Failed to fetch calendar deadlines:", error);
+            } catch (err) {
+                if (!cancelled) {
+                    console.error("Failed to fetch calendar deadlines:", err);
+                    setError("Failed to load calendar deadlines");
+                }
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -47,6 +55,12 @@ export function DeadlineCalendarWrapper() {
 
     if (loading) {
         return <ChartLoadingSkeleton text="Loading calendar..." />;
+    }
+
+    if (error) {
+        return (
+            <ChartLoadingSkeleton text={error} />
+        );
     }
 
     return <DeadlineCalendar tasks={tasks} onMonthChange={setCurrentMonth} />;

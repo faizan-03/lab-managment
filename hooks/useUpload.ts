@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type UploadState = {
   uploading: boolean;
@@ -12,29 +12,44 @@ export function useUpload() {
     progress: 0,
     error: null,
   });
+  const mountedRef = useRef(true);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      xhrRef.current?.abort();
+    };
+  }, []);
+
+  const safeSetState = (updater: UploadState | ((prev: UploadState) => UploadState)) => {
+    if (mountedRef.current) setState(updater as Parameters<typeof setState>[0]);
+  };
 
   const upload = async (
     url: string,
     formData: FormData,
     options?: RequestInit,
   ): Promise<Response> => {
-    setState({ uploading: true, progress: 0, error: null });
+    safeSetState({ uploading: true, progress: 0, error: null });
 
     try {
       // Create XMLHttpRequest for progress tracking
       return await new Promise<Response>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        xhrRef.current = xhr;
 
         xhr.upload.addEventListener("progress", (e) => {
           if (e.lengthComputable) {
             const progress = Math.round((e.loaded / e.total) * 100);
-            setState((prev) => ({ ...prev, progress }));
+            safeSetState((prev) => ({ ...prev, progress }));
           }
         });
 
         xhr.addEventListener("load", () => {
           if (xhr.status >= 200 && xhr.status < 300) {
-            setState({ uploading: false, progress: 100, error: null });
+            safeSetState({ uploading: false, progress: 100, error: null });
             resolve(
               new Response(xhr.response, {
                 status: xhr.status,
@@ -43,20 +58,20 @@ export function useUpload() {
             );
           } else {
             const error = `Upload failed: ${xhr.statusText}`;
-            setState({ uploading: false, progress: 0, error });
+            safeSetState({ uploading: false, progress: 0, error });
             reject(new Error(error));
           }
         });
 
         xhr.addEventListener("error", () => {
           const error = "Network error during upload";
-          setState({ uploading: false, progress: 0, error });
+          safeSetState({ uploading: false, progress: 0, error });
           reject(new Error(error));
         });
 
         xhr.addEventListener("abort", () => {
           const error = "Upload cancelled";
-          setState({ uploading: false, progress: 0, error });
+          safeSetState({ uploading: false, progress: 0, error });
           reject(new Error(error));
         });
 
@@ -73,9 +88,12 @@ export function useUpload() {
         xhr.send(formData);
       });
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Upload failed";
-      setState({ uploading: false, progress: 0, error: errorMessage });
+      // Re-throw — the XHR event listeners already updated state.
+      // Only set error here if it originates outside the XHR handlers.
+      if (!(error instanceof Error && ["Upload failed:", "Network error", "Upload cancelled"].some(p => error.message.startsWith(p)))) {
+        const errorMessage = error instanceof Error ? error.message : "Upload failed";
+        safeSetState({ uploading: false, progress: 0, error: errorMessage });
+      }
       throw error;
     }
   };

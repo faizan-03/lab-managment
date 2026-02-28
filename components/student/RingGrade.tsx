@@ -125,7 +125,7 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                         fontWeight="600"
                                         fill="hsl(215,20%,75%)"
                                     >
-                                        {overallCount.toFixed(overallCount % 1 === 0 ? 0 : 1)}%
+                                        {overallCount.toFixed(Math.abs(overallCount - Math.round(overallCount)) < 0.05 ? 0 : 1)}%
                                     </tspan>
                                 )}
                             </text>

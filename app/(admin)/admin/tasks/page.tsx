@@ -182,12 +182,15 @@ function AdminTasksPageContent() {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    evaluations: panelEvals.map((r) => ({
-                        studentId: r.studentId,
-                        status: r.status,
-                        score: r.score !== "" ? parseFloat(r.score) : undefined,
-                        feedback: r.feedback || undefined,
-                    })),
+                    evaluations: panelEvals.map((r) => {
+                        const parsed = parseFloat(r.score);
+                        return {
+                            studentId: r.studentId,
+                            status: r.status,
+                            score: r.score !== "" && Number.isFinite(parsed) ? parsed : undefined,
+                            feedback: r.feedback || undefined,
+                        };
+                    }),
                 }),
             });
 
@@ -224,7 +227,7 @@ function AdminTasksPageContent() {
                     evaluations: [{
                         studentId: row.studentId,
                         status: row.status,
-                        score: row.score !== "" ? parseFloat(row.score) : undefined,
+                        score: (() => { const p = parseFloat(row.score); return row.score !== "" && Number.isFinite(p) ? p : undefined; })(),
                         feedback: row.feedback || undefined,
                     }],
                 }),

@@ -66,6 +66,7 @@ export function ChartWrapper<T>({
         let cancelled = false;
 
         const fetchData = async () => {
+            setLoading(true);
             setError(null);
             try {
                 const res = await fetch(endpoint);

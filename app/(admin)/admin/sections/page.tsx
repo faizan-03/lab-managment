@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import Link from "next/link";
 import { Plus, FolderOpen, ArrowRight, Trash2, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { clearApiCache } from "@/hooks/useApi";
 
 export default function SectionsPage() {
+    const router = useRouter();
     const { data, loading, error, refetch } = useSections();
     const sections = data?.sections ?? [];
 
@@ -115,12 +116,12 @@ export default function SectionsPage() {
         const trimmedName = editName.trim();
         const trimmedBatch = editBatch.trim();
 
-        if (!trimmedName && !trimmedBatch) {
-            toast.error("Provide a name or batch");
+        if (!trimmedName) {
+            toast.error("Section name is required");
             return;
         }
 
-        if (trimmedName && trimmedName.length < 2) {
+        if (trimmedName.length < 2) {
             toast.error("Section name must be at least 2 characters");
             return;
         }
@@ -286,15 +287,14 @@ export default function SectionsPage() {
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     <div className="flex items-center justify-end gap-2">
-                                                        <Link href={`/admin/sections/${s.id}`}>
-                                                            <LoadingButton
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                icon={<ArrowRight size={13} />}
-                                                            >
-                                                                View
-                                                            </LoadingButton>
-                                                        </Link>
+                                                        <LoadingButton
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            icon={<ArrowRight size={13} />}
+                                                            onClick={() => router.push(`/admin/sections/${s.id}`)}
+                                                        >
+                                                            View
+                                                        </LoadingButton>
                                                         <LoadingButton
                                                             variant="ghost"
                                                             size="sm"

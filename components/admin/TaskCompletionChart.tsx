@@ -25,16 +25,18 @@ type TaskCompletionData = {
 
 type TaskCompletionChartProps = {
     data: TaskCompletionData[];
+    /** Optional label describing the time range shown, e.g. "Last 30 Days" */
+    rangeLabel?: string;
 };
 
-export function TaskCompletionChart({ data }: TaskCompletionChartProps) {
+export function TaskCompletionChart({ data, rangeLabel }: TaskCompletionChartProps) {
     const chartData = {
-        labels: data.map((d) =>
-            new Date(d.date).toLocaleDateString("en-GB", {
-                day: "numeric",
-                month: "short",
-            })
-        ),
+        labels: data.map((d) => {
+            const date = new Date(d.date);
+            return isNaN(date.getTime())
+                ? d.date
+                : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        }),
         datasets: [
             {
                 label: "Completed",
@@ -146,7 +148,7 @@ export function TaskCompletionChart({ data }: TaskCompletionChartProps) {
                     </div>
                     Task Completion Trend
                     <span className="text-xs text-[--color-muted-foreground] font-normal ml-auto">
-                        Last 30 Days
+                        {rangeLabel ?? "Last 30 Days"}
                     </span>
                 </CardTitle>
             </CardHeader>

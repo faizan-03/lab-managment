@@ -88,7 +88,7 @@ export default function AuditLogsPage() {
                 {/* Error state */}
                 {error && <ErrorState error={error} onRetry={refetch} type="server" />}
 
-                <Card>
+                {!error && <Card>
                     <CardContent className="p-0">
                         {logs.length === 0 ? (
                             <p className="px-6 py-8 text-center text-sm text-[--color-muted-foreground]">
@@ -160,7 +160,7 @@ export default function AuditLogsPage() {
                             </ul>
                         )}
                     </CardContent>
-                </Card>
+                </Card>}
             </div>
         </ErrorBoundary>
     );

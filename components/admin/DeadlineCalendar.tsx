@@ -193,6 +193,14 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
                                             ? dayTasks.map((t) => t.title).join("\n")
                                             : undefined
                                     }
+                                    {...(hasDeadlines && {
+                                        tabIndex: 0,
+                                        role: "button",
+                                        "aria-label": `${day} — ${dayTasks.length} deadline${dayTasks.length !== 1 ? "s" : ""}: ${dayTasks.map((t) => t.title).join(", ")}`,
+                                        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+                                            if (e.key === "Enter" || e.key === " ") (e.currentTarget as HTMLDivElement).focus();
+                                        },
+                                    })}
                                 >
                                     <div className="flex flex-col h-full">
                                         <span

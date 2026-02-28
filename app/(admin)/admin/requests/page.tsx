@@ -70,11 +70,11 @@ export default function AdminRequestsPage() {
                     </p>
                 </div>
 
-                {/* Error state */}
+                {/* Error state — short-circuit so empty-state sections are hidden */}
                 {error && <ErrorState error={error} onRetry={refetch} type="server" />}
 
                 {/* Student Requests */}
-                <section className="space-y-6">
+                {!error && <><section className="space-y-6">
                     <div className="flex items-center gap-3">
                         <div className="bg-blue-500/10 p-2 rounded-lg text-blue-500">
                             <User size={20} />
@@ -282,7 +282,8 @@ export default function AdminRequestsPage() {
                             ))}
                         </div>
                     )}
-                </section>
+                </section></>
+            }
             </div>
         </ErrorBoundary>
     );

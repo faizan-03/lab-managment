@@ -12,34 +12,11 @@ import { ErrorState } from "@/components/student/ErrorState";
 import { GradeCalculator } from "@/components/student/GradeCalculator";
 import { ProgressVisualization } from "@/components/student/ProgressVisualization";
 import { DailyQuiz } from "@/components/student/DailyQuiz";
-import { OnboardingTour } from "@/components/student/OnboardingTour";
 import { useCountUp } from "@/hooks/useCountUp";
 import { RingGrade } from "@/components/student/RingGrade";
 import { QuoteCard } from "@/components/student/QuoteCard";
 import { AdviceCard } from "@/components/student/AdviceCard";
 import { StatCard } from "@/components/student/StatCard";
-
-// Onboarding steps
-const ONBOARDING_STEPS = [
-    {
-        id: "dashboard",
-        title: "Welcome to Your Dashboard",
-        description: "This is your central hub for tracking tasks, attendance, and grades.",
-        target: "[data-onboarding='stats']",
-    },
-    {
-        id: "grade",
-        title: "Track Your Grade",
-        description: "Monitor your overall performance with real-time grade calculations.",
-        target: "[data-onboarding='grade']",
-    },
-    {
-        id: "quiz",
-        title: "Daily CS Quiz",
-        description: "Test your knowledge with daily computer science questions.",
-        target: "[data-onboarding='quiz']",
-    },
-];
 
 export default function StudentDashboardPage() {
     // Use custom hooks with caching
@@ -97,9 +74,6 @@ export default function StudentDashboardPage() {
     return (
         <ErrorBoundary>
             <div className="space-y-6 max-w-4xl">
-                {/* Onboarding Tour */}
-                <OnboardingTour steps={ONBOARDING_STEPS} />
-
                 {/* Confetti burst (grade A only) */}
                 {showConfetti && (
                     <Confetti

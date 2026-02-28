@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Loader2, Trash2 } from "lucide-react";
+import { Plus, Loader2, Trash2, CalendarDays, Users, Lock, Unlock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,9 +104,12 @@ export default function ClassAdminSessionsPage() {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-3xl space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Sessions</h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Sessions</h1>
+          <p className="text-sm text-[--color-muted-foreground] mt-0.5">Manage lab attendance sessions</p>
+        </div>
         <Button size="sm" onClick={() => setShowForm((v) => !v)}>
           <Plus size={14} className="mr-1" /> New Session
         </Button>
@@ -114,9 +117,12 @@ export default function ClassAdminSessionsPage() {
 
       {/* Create Form */}
       {showForm && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Create New Session</CardTitle>
+        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+          <CardHeader className="border-b border-[--color-border]/50 pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <CalendarDays size={15} className="text-primary" />
+              Create New Session
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreate} className="grid grid-cols-2 gap-4">
@@ -164,9 +170,13 @@ export default function ClassAdminSessionsPage() {
       )}
 
       {/* Sessions List */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">All Sessions</CardTitle>
+      <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+        <CardHeader className="border-b border-[--color-border]/50 pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <CalendarDays size={15} className="text-primary" />
+            All Sessions
+            <span className="text-xs font-normal text-[--color-muted-foreground]">({sessions.length})</span>
+          </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
@@ -181,38 +191,41 @@ export default function ClassAdminSessionsPage() {
             <div className="overflow-x-auto">
             <div className="min-w-120">
               {/* Header */}
-              <div className="grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
+              <div className="grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]/50">
                 <span>Date</span>
                 <span>Session</span>
                 <span>Students</span>
                 <span>Status</span>
                 <span />
               </div>
-              <ul className="divide-y divide-[--color-border]">
-                {sessions.map((s) => (
+              <ul>
+                {sessions.map((s, idx) => (
                   <li
                     key={s.id}
-                    className="grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 items-center px-6 py-3"
+                    className={`grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 items-center px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
                   >
                     {/* Clickable row */}
                     <button
                       type="button"
-                      className="text-left text-sm font-medium hover:underline"
+                      className="text-left text-sm font-medium hover:text-primary transition-colors flex items-center gap-2 cursor-pointer"
                       onClick={() =>
                         router.push(`/classadmin/attendance/sessions/${s.id}`)
                       }
                     >
+                      <div className={`p-1 rounded ${s.is_locked ? "bg-green-500/10" : "bg-blue-500/10"}`}>
+                        {s.is_locked ? <Lock size={11} className="text-green-400" /> : <Unlock size={11} className="text-blue-400" />}
+                      </div>
                       {new Date(s.session_date).toLocaleDateString("en-GB", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
                       })}
                     </button>
-                    <span className="text-sm text-[--color-muted-foreground]">
+                    <span className="text-sm text-[--color-muted-foreground] font-medium">
                       #{s.session_number}
                     </span>
-                    <span className="text-sm text-[--color-muted-foreground]">
-                      {s._count.attendance_records}
+                    <span className="text-sm text-[--color-muted-foreground] flex items-center gap-1">
+                      <Users size={11} />{s._count.attendance_records}
                     </span>
                     <Badge variant={s.is_locked ? "success" : "secondary"}>
                       {s.is_locked ? "Locked" : "Open"}
@@ -225,7 +238,7 @@ export default function ClassAdminSessionsPage() {
                         e.stopPropagation();
                         setSessionToDelete(s);
                       }}
-                      className="flex items-center justify-center h-8 w-8 rounded-md transition-colors text-[--color-muted-foreground] hover:bg-red-600/10 hover:text-red-500"
+                      className="flex items-center justify-center h-8 w-8 rounded-md transition-colors text-[--color-muted-foreground] hover:bg-red-600/10 hover:text-red-500 cursor-pointer"
                     >
                       <Trash2 size={14} />
                     </button>

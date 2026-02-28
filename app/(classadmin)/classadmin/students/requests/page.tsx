@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Pencil, Trash2, X, Check } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, X, Check, Users, ClipboardList } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -172,7 +172,10 @@ export default function StudentRequestsPage() {
     <div className="max-w-4xl space-y-5">
       {/* Page header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Update Student Data</h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Update Student Data</h1>
+          <p className="text-sm text-[--color-muted-foreground] mt-0.5">Manage students in your section</p>
+        </div>
         <Button
           size="sm"
           onClick={() => {
@@ -187,13 +190,16 @@ export default function StudentRequestsPage() {
 
       {/* Add student form */}
       {showAdd && (
-        <Card>
-          <CardHeader>
+        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+          <CardHeader className="border-b border-[--color-border]/50 pb-3">
             <CardTitle className="text-base flex items-center justify-between">
-              Add New Student
+              <span className="flex items-center gap-2">
+                <Users size={15} className="text-primary" />
+                Add New Student
+              </span>
               <button
                 onClick={() => setShowAdd(false)}
-                className="text-[--color-muted-foreground] hover:text-[--color-foreground]"
+                className="text-[--color-muted-foreground] hover:text-[--color-foreground] p-1 rounded-md hover:bg-[hsl(220_16%_18%)] transition-colors"
               >
                 <X size={16} />
               </button>
@@ -251,10 +257,12 @@ export default function StudentRequestsPage() {
       )}
 
       {/* Students table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            My Section Students ({students.length})
+      <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+        <CardHeader className="border-b border-[--color-border]/50 pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users size={15} className="text-primary" />
+            My Section Students
+            <span className="text-xs font-normal text-[--color-muted-foreground]">({students.length})</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -266,32 +274,23 @@ export default function StudentRequestsPage() {
             <div className="overflow-x-auto">
             <div className="min-w-140">
               {/* Table header */}
-              <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
+              <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]/50">
                 <span>Name</span>
                 <span>Roll No.</span>
                 <span>Email / WhatsApp</span>
                 <span>Actions</span>
               </div>
 
-              <ul className="divide-y divide-[--color-border]">
-                {students.map((s) => (
-                  <li key={s.id}>
+              <ul>
+                {students.map((s, idx) => (
+                  <li key={s.id} className={idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}>
                     {/* Normal row */}
                     {editState?.studentId !== s.id ? (
-                      <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 items-center px-6 py-3">
-                        <span className="text-sm font-medium truncate">
-                          {s.name}
-                        </span>
-                        <span className="text-sm text-[--color-muted-foreground]">
-                          {s.roll_number ?? "—"}
-                        </span>
+                      <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 items-center px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)]">
+                        <span className="text-sm font-medium truncate">{s.name}</span>
+                        <span className="text-sm text-[--color-muted-foreground]">{s.roll_number ?? "—"}</span>
                         <span className="text-sm text-[--color-muted-foreground] truncate">
                           {s.email}
-                          {s.whatsapp_number && (
-                            <span className="ml-2 text-xs opacity-60">
-                              {s.whatsapp_number}
-                            </span>
-                          )}
                         </span>
                         <div className="flex gap-2">
                           <Button
@@ -393,16 +392,19 @@ export default function StudentRequestsPage() {
 
       {/* My pending requests history */}
       {requests.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">My Submitted Requests</CardTitle>
+        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+          <CardHeader className="border-b border-[--color-border]/50 pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <ClipboardList size={15} className="text-primary" />
+              My Submitted Requests
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <ul className="divide-y divide-[--color-border]">
-              {requests.map((r) => (
+            <ul>
+              {requests.map((r, idx) => (
                 <li
                   key={r.id}
-                  className="flex items-center justify-between px-6 py-3"
+                  className={`flex items-center justify-between px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
                 >
                   <div>
                     <p className="text-sm font-medium">{r.type} Student</p>

@@ -37,6 +37,7 @@ const MONTHS = [
 
 export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps) {
     const [currentDate, setCurrentDate] = useState(new Date());
+    const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
     const { year, month } = useMemo(
         () => ({
@@ -90,19 +91,26 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
         const prev = new Date(year, month - 1, 1);
         setCurrentDate(prev);
         onMonthChange?.(prev);
+        setSelectedDay(null);
     };
 
     const goToNextMonth = () => {
         const next = new Date(year, month + 1, 1);
         setCurrentDate(next);
         onMonthChange?.(next);
+        setSelectedDay(null);
     };
 
     const goToToday = () => {
         const today = new Date();
         setCurrentDate(today);
         onMonthChange?.(today);
+        setSelectedDay(null);
     };
+
+    function activateDay(day: number) {
+        setSelectedDay((prev) => (prev === day ? null : day));
+    }
 
     const getTasksForDay = (day: number) => {
         const key = `${year}-${month}-${day}`;
@@ -186,7 +194,8 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
                                     className={`
                     aspect-square p-1 rounded-lg border transition-all
                     ${isTodayDate ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.1)]" : "border-[--color-border]"}
-                    ${hasDeadlines ? "hover:bg-[hsl(220_16%_14%)]" : ""}
+                    ${hasDeadlines ? "hover:bg-[hsl(220_16%_14%)] cursor-pointer" : ""}
+                    ${hasDeadlines && selectedDay === day ? "bg-[hsl(220_16%_14%)] ring-1 ring-[hsl(var(--primary)/0.5)]" : ""}
                   `}
                                     title={
                                         hasDeadlines
@@ -196,9 +205,12 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
                                     {...(hasDeadlines && {
                                         tabIndex: 0,
                                         role: "button",
+                                        "aria-pressed": selectedDay === day,
                                         "aria-label": `${day} — ${dayTasks.length} deadline${dayTasks.length !== 1 ? "s" : ""}: ${dayTasks.map((t) => t.title).join(", ")}`,
+                                        onClick: () => activateDay(day),
                                         onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
-                                            if (e.key === "Enter" || e.key === " ") (e.currentTarget as HTMLDivElement).focus();
+                                            if (e.key === "Enter") { activateDay(day); }
+                                            if (e.key === " ") { e.preventDefault(); activateDay(day); }
                                         },
                                     })}
                                 >
@@ -229,6 +241,29 @@ export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps
                             );
                         })}
                     </div>
+
+                    {/* Selected day detail */}
+                    {selectedDay !== null && (() => {
+                        const selected = getTasksForDay(selectedDay);
+                        return selected.length > 0 ? (
+                            <div className="pt-3 border-t border-[--color-border] space-y-2">
+                                <p className="text-xs font-medium text-[--color-muted-foreground]">
+                                    Deadlines on {MONTHS[month]} {selectedDay}
+                                </p>
+                                <ul className="space-y-1.5">
+                                    {selected.map((t) => (
+                                        <li key={t.id} className="flex items-center gap-2 text-xs">
+                                            <div className={`h-2 w-2 rounded-full shrink-0 ${getUrgencyColor(t.deadline)}`} />
+                                            <span className="flex-1 truncate">{t.title}</span>
+                                            <span className="text-[--color-muted-foreground] shrink-0">
+                                                {t.sectionCount} section{t.sectionCount !== 1 ? "s" : ""}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null;
+                    })()}
 
                     {/* Legend */}
                     <div className="flex items-center justify-center gap-4 text-xs pt-3 border-t border-[--color-border]">

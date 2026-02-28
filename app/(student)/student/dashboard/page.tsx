@@ -176,7 +176,7 @@ export default function StudentDashboardPage() {
                         color="text-green-600"
                         glowColor={completedTasks > 0 ? "hsl(152,60%,50%)" : undefined}
                     />}
-                    {!tasksError && <StatCard label="Sessions" value={totalSessions} />}
+                    {!attendanceError && <StatCard label="Sessions" value={totalSessions} />}
                     {!attendanceError && attendancePct !== null && (
                         <StatCard
                             label="Attendance"

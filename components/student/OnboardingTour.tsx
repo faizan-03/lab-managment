@@ -30,12 +30,17 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
     });
 
     useEffect(() => {
-        if (isActive && step) {
-            const el = document.querySelector(step.target) as HTMLElement;
-            targetRef.current = el;
+        // Capture the target element once here so both setup and cleanup
+        // always reference the same DOM node, even if targetRef.current
+        // changes before the cleanup runs.
+        const el = (isActive && step)
+            ? document.querySelector(step.target) as HTMLElement | null
+            : null;
 
-            if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
+        targetRef.current = el;
+
+        if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
 
                 // Capture original styles
                 const originalPosition = el.style.position || "";
@@ -51,12 +56,10 @@ export function OnboardingTour({ steps }: OnboardingTourProps) {
 
                 // Calculate tooltip position
                 calculateTooltipPosition(el);
-            }
         }
 
         return () => {
-            // Use the captured local element (not targetRef.current which may have changed)
-            const el = targetRef.current;
+            // Use the closure-captured el, not targetRef.current
             if (el) {
                 // Restore original styles
                 const originalPosition = el.dataset.originalPosition || "";

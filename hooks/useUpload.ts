@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
+class UploadXHRError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UploadXHRError";
+  }
+}
+
 export type UploadState = {
   uploading: boolean;
   progress: number;
@@ -59,20 +66,20 @@ export function useUpload() {
           } else {
             const error = `Upload failed: ${xhr.statusText}`;
             safeSetState({ uploading: false, progress: 0, error });
-            reject(new Error(error));
+            reject(new UploadXHRError(error));
           }
         });
 
         xhr.addEventListener("error", () => {
           const error = "Network error during upload";
           safeSetState({ uploading: false, progress: 0, error });
-          reject(new Error(error));
+          reject(new UploadXHRError(error));
         });
 
         xhr.addEventListener("abort", () => {
           const error = "Upload cancelled";
           safeSetState({ uploading: false, progress: 0, error });
-          reject(new Error(error));
+          reject(new UploadXHRError(error));
         });
 
         xhr.open(options?.method || "POST", url);
@@ -88,9 +95,9 @@ export function useUpload() {
         xhr.send(formData);
       });
     } catch (error) {
-      // Re-throw — the XHR event listeners already updated state.
-      // Only set error here if it originates outside the XHR handlers.
-      if (!(error instanceof Error && ["Upload failed:", "Network error", "Upload cancelled"].some(p => error.message.startsWith(p)))) {
+      // XHR event listeners already called safeSetState — skip for those.
+      // Only update state for errors that originate outside the XHR handlers.
+      if (!(error instanceof UploadXHRError)) {
         const errorMessage = error instanceof Error ? error.message : "Upload failed";
         safeSetState({ uploading: false, progress: 0, error: errorMessage });
       }

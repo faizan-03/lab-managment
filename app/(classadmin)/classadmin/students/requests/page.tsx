@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { Modal } from "@/components/ui/modal";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import type { Student } from "@/types/entities";
 
 type RequestRecord = {
@@ -33,6 +35,7 @@ export default function StudentRequestsPage() {
   const [editState, setEditState] = useState<EditState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null); // studentId being deleted
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
 
   // Add-student form fields
   const [addName, setAddName] = useState("");
@@ -125,21 +128,21 @@ export default function StudentRequestsPage() {
     }
   }
 
-  async function handleDelete(student: Student) {
-    if (
-      !confirm(
-        `Remove ${student.name} (${student.roll_number ?? student.email}) from section? This sends a request to admin.`,
-      )
-    )
-      return;
-    setDeleting(student.id);
+  function handleDelete(student: Student) {
+    setDeleteTarget(student);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(deleteTarget.id);
     try {
       await submitRequest({
         requestCategory: "student",
         type: "DELETE",
-        payload: { student_id: student.id },
+        payload: { student_id: deleteTarget.id },
       });
       toast.success("Delete request sent to admin for approval.");
+      setDeleteTarget(null);
       load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error");
@@ -284,103 +287,42 @@ export default function StudentRequestsPage() {
               <ul>
                 {students.map((s, idx) => (
                   <li key={s.id} className={idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}>
-                    {/* Normal row */}
-                    {editState?.studentId !== s.id ? (
-                      <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 items-center px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)]">
-                        <span className="text-sm font-medium truncate">{s.name}</span>
-                        <span className="text-sm text-[--color-muted-foreground]">{s.roll_number ?? "—"}</span>
-                        <span className="text-sm text-[--color-muted-foreground] truncate">
-                          {s.email}
-                        </span>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setEditState({
-                                studentId: s.id,
-                                name: s.name,
-                                rollNumber: s.roll_number ?? "",
-                              })
-                            }
-                          >
-                            <Pencil size={13} className="mr-1" />
-                            Update
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            disabled={deleting === s.id}
-                            onClick={() => handleDelete(s)}
-                          >
-                            {deleting === s.id ? (
-                              <Loader2 size={13} className="animate-spin" />
-                            ) : (
-                              <Trash2 size={13} />
-                            )}
-                          </Button>
-                        </div>
+                    {/* Normal row — no inline edit anymore */}
+                    <div className="grid grid-cols-[1fr_110px_1fr_140px] gap-3 items-center px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)]">
+                      <span className="text-sm font-medium truncate">{s.name}</span>
+                      <span className="text-sm text-[--color-muted-foreground]">{s.roll_number ?? "—"}</span>
+                      <span className="text-sm text-[--color-muted-foreground] truncate">
+                        {s.email}
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setEditState({
+                              studentId: s.id,
+                              name: s.name,
+                              rollNumber: s.roll_number ?? "",
+                            })
+                          }
+                        >
+                          <Pencil size={13} className="mr-1" />
+                          Update
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={deleting === s.id}
+                          onClick={() => handleDelete(s)}
+                        >
+                          {deleting === s.id ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={13} />
+                          )}
+                        </Button>
                       </div>
-                    ) : (
-                      /* Inline edit row */
-                      <form
-                        onSubmit={handleUpdate}
-                        className="px-6 py-3 space-y-2 bg-[hsl(220_16%_14%/0.8)]"
-                      >
-                        <p className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wider">
-                          Editing: {s.name}
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <Label>New Name</Label>
-                            <Input
-                              placeholder={s.name}
-                              value={editState.name}
-                              onChange={(e) =>
-                                setEditState({
-                                  ...editState,
-                                  name: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label>New Roll Number</Label>
-                            <Input
-                              placeholder={s.roll_number ?? "e.g. 2023-CS-01"}
-                              value={editState.rollNumber}
-                              onChange={(e) =>
-                                setEditState({
-                                  ...editState,
-                                  rollNumber: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="flex gap-2 pt-1">
-                          <Button type="submit" size="sm" disabled={submitting}>
-                            {submitting ? (
-                              <Loader2
-                                size={13}
-                                className="animate-spin mr-1"
-                              />
-                            ) : (
-                              <Check size={13} className="mr-1" />
-                            )}
-                            Send Update Request
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditState(null)}
-                          >
-                            <X size={13} className="mr-1" /> Cancel
-                          </Button>
-                        </div>
-                      </form>
-                    )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -421,6 +363,64 @@ export default function StudentRequestsPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* ── Update Student Modal ──────────────────────────────── */}
+      {editState && (() => {
+        const student = students.find((s) => s.id === editState.studentId);
+        return (
+          <Modal
+            isOpen={!!editState}
+            onClose={() => setEditState(null)}
+            title="Update Student"
+            description={`Editing details for ${student?.name ?? "student"}. Changes will be sent for admin approval.`}
+          >
+            <form onSubmit={handleUpdate} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-name">New Name</Label>
+                <Input
+                  id="edit-name"
+                  placeholder={student?.name ?? ""}
+                  value={editState.name}
+                  onChange={(e) => setEditState({ ...editState, name: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-roll">New Roll Number</Label>
+                <Input
+                  id="edit-roll"
+                  placeholder={student?.roll_number ?? "e.g. 2023-CS-01"}
+                  value={editState.rollNumber}
+                  onChange={(e) => setEditState({ ...editState, rollNumber: e.target.value })}
+                />
+              </div>
+              <div className="flex gap-3 pt-1">
+                <Button type="submit" className="flex-1" disabled={submitting}>
+                  {submitting
+                    ? <><Loader2 size={14} className="animate-spin mr-1.5" /> Sending…</>
+                    : <><Check size={14} className="mr-1.5" /> Send Update Request</>
+                  }
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setEditState(null)} disabled={submitting}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        );
+      })()}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Remove Student"
+        description={`Remove ${deleteTarget?.name} (${deleteTarget?.roll_number ?? deleteTarget?.email}) from your section? This will send a removal request to the admin for approval.`}
+        confirmText="Remove"
+        cancelText="Cancel"
+        isDestructive
+        isLoading={!!deleting}
+      />
     </div>
   );
 }

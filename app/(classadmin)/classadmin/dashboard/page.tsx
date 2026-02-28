@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
-import { CalendarDays, ClipboardList, Bell, Lock, Unlock } from "lucide-react";
+import { CalendarDays, Bell, Lock, Unlock } from "lucide-react";
 
 type Session = {
   id: string;

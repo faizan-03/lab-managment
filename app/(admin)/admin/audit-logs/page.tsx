@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useAuditLogs } from "@/hooks/useAdminData";
-import { ErrorBoundary } from "@/components/admin/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
 
 const ACTION_LABELS: Record<string, string> = {

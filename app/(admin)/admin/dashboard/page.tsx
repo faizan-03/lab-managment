@@ -1,4 +1,4 @@
-import { Users, BookOpen, ClipboardList, LayoutDashboard, TrendingUp, Activity } from "lucide-react";
+import { Users, BookOpen, ClipboardList, LayoutDashboard, TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { db } from "@/lib/db/prisma";
 import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
 import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
@@ -44,7 +44,6 @@ export default async function AdminDashboardPage() {
           icon={<Users size={22} />}
           label="Total Users"
           value={users}
-          trend="+12%"
           gradient="from-blue-500/10 to-blue-600/5"
           iconColor="text-blue-500"
         />
@@ -52,7 +51,6 @@ export default async function AdminDashboardPage() {
           icon={<BookOpen size={22} />}
           label="Active Tasks"
           value={tasks}
-          trend="+8%"
           gradient="from-purple-500/10 to-purple-600/5"
           iconColor="text-purple-500"
         />
@@ -60,7 +58,6 @@ export default async function AdminDashboardPage() {
           icon={<LayoutDashboard size={22} />}
           label="Sections"
           value={sections}
-          trend="+3%"
           gradient="from-green-500/10 to-green-600/5"
           iconColor="text-green-500"
         />
@@ -132,12 +129,15 @@ function StatCard({
           >
             {icon}
           </div>
-          {trend && (
-            <div className="flex items-center gap-1 text-xs font-medium text-green-500">
-              <TrendingUp size={12} />
-              {trend}
-            </div>
-          )}
+          {trend && (() => {
+            const isNegative = parseFloat(trend) < 0;
+            return (
+              <div className={`flex items-center gap-1 text-xs font-medium ${isNegative ? "text-red-500" : "text-green-500"}`}>
+                {isNegative ? <TrendingDown size={12} /> : <TrendingUp size={12} />}
+                {trend}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="space-y-1">

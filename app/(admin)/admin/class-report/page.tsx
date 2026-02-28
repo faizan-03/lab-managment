@@ -19,10 +19,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import type { Section } from "@/hooks/useAdminData";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-
-type Section = { id: string; name: string; batch: string };
 
 type TaskMeta = { id: string; title: string; deadline: string };
 

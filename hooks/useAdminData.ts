@@ -1,91 +1,29 @@
 import { useApi } from "./useApi";
+import type {
+  Section,
+  User,
+  UserRole,
+  AdminTask as Task,
+  TaskWithSections,
+  StudentRequest,
+  CorrectionRequest,
+  AuditLog,
+  Pagination,
+} from "@/types/entities";
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-export type Section = {
-  id: string;
-  name: string;
-  batch: string;
-  created_at?: string;
-};
-
-export type User = {
-  id: string;
-  name: string;
-  email: string;
-  role: "STUDENT" | "CLASSADMIN" | "ADMIN";
-  roll_number: string | null;
-  section_id: string | null;
-  whatsapp_number: string | null;
-  is_active: boolean;
-  is_verified: boolean;
-  last_login_at: string | null;
-  created_at: string;
-};
-
-export type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  deadline: string;
-  guidelines: string | null;
-  created_at: string;
-};
-
-export type TaskWithSections = Task & {
-  sections: {
-    sectionId: string;
-    name: string;
-    batch: string;
-    total: number;
-    complete: number;
-    incomplete: number;
-    pending: number;
-  }[];
-};
-
-export type StudentRequest = {
-  id: string;
-  type: string;
-  status: string;
-  payload: any;
-  submitter: { name: string; email: string };
-  section: { name: string; batch: string };
-};
-
-export type CorrectionRequest = {
-  id: string;
-  requested_status: string;
-  status: string;
-  reason: string;
-  expires_at: string;
-  requestor: { name: string };
-  subject: { name: string; roll_number: string | null };
-  lab_session: { session_date: string; session_number: number };
-};
-
-export type AuditLog = {
-  id: string;
-  action: string;
-  entity_type: string | null;
-  entity_id: string | null;
-  ip_address: string;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  actor: {
-    id: string;
-    name: string;
-    roll_number: string | null;
-    role: string;
-    section: { name: string } | null;
-  } | null;
-};
-
-export type Pagination = {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
+// Re-export types so existing imports like:
+//   import { useSections, type Section } from "@/hooks/useAdminData"
+// continue to work without changes.
+export type {
+  Section,
+  User,
+  UserRole,
+  Task,
+  TaskWithSections,
+  StudentRequest,
+  CorrectionRequest,
+  AuditLog,
+  Pagination,
 };
 
 // ── Hooks ──────────────────────────────────────────────────────────────────────

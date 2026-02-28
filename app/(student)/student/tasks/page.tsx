@@ -18,17 +18,7 @@ import { Button } from "@/components/ui/button";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-
-type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  deadline: string | null;
-  guidelines: string | null;
-  created_at: string;
-  status: "PENDING" | "COMPLETE" | "INCOMPLETE";
-  score: number | null;
-};
+import type { StudentTask as Task } from "@/types/entities";
 
 const STATUS_CONFIG = {
   PENDING: {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DeadlineCalendar } from "./DeadlineCalendar";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ChartLoadingSkeleton } from "@/components/shared/ChartWrapper";
 
 type TaskDeadline = {
     id: string;
@@ -11,50 +11,43 @@ type TaskDeadline = {
     sectionCount: number;
 };
 
+// DeadlineCalendarWrapper keeps its own state because the endpoint changes
+// dynamically with the selected month. All other wrappers use the generic
+// <ChartWrapper> component from components/shared/ChartWrapper.tsx.
 export function DeadlineCalendarWrapper() {
     const [tasks, setTasks] = useState<TaskDeadline[]>([]);
     const [loading, setLoading] = useState(true);
     const [currentMonth, setCurrentMonth] = useState(new Date());
 
     useEffect(() => {
+        let cancelled = false;
+
         const fetchData = async () => {
+            setLoading(true);
             try {
                 const year = currentMonth.getFullYear();
                 const month = currentMonth.getMonth() + 1;
                 const res = await fetch(
                     `/api/admin/calendar/deadlines?year=${year}&month=${month}`
                 );
-                if (res.ok) {
+                if (res.ok && !cancelled) {
                     const deadlines = await res.json();
                     setTasks(deadlines);
                 }
             } catch (error) {
-                console.error("Failed to fetch calendar deadlines:", error);
+                if (!cancelled) console.error("Failed to fetch calendar deadlines:", error);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
         fetchData();
+        return () => { cancelled = true; };
     }, [currentMonth]);
 
     if (loading) {
-        return (
-            <Card className="border-[--color-border] bg-gradient-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)] shadow-lg">
-                <CardHeader className="border-b border-[--color-border]/50">
-                    <div className="h-6 w-48 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
-                </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="h-[300px] flex items-center justify-center">
-                        <div className="space-y-3 text-center">
-                            <div className="h-12 w-12 rounded-full border-4 border-[hsl(var(--primary)/0.3)] border-t-[hsl(var(--primary))] animate-spin mx-auto" />
-                            <p className="text-sm text-[--color-muted-foreground]">Loading calendar...</p>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-        );
+        return <ChartLoadingSkeleton text="Loading calendar..." />;
     }
 
-    return <DeadlineCalendar tasks={tasks} />;
+    return <DeadlineCalendar tasks={tasks} onMonthChange={setCurrentMonth} />;
 }

@@ -9,13 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { compareRollNumbers } from "@/lib/utils";
-
-type Student = {
-  id: string;
-  name: string;
-  roll_number: string | null;
-  email: string;
-};
+import type { Student } from "@/types/entities";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE";
 

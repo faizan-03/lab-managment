@@ -15,6 +15,8 @@ type TaskDeadline = {
 
 type DeadlineCalendarProps = {
     tasks: TaskDeadline[];
+    /** Called when user navigates to a different month so the parent can re-fetch data */
+    onMonthChange?: (date: Date) => void;
 };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -33,7 +35,7 @@ const MONTHS = [
     "December",
 ];
 
-export function DeadlineCalendar({ tasks }: DeadlineCalendarProps) {
+export function DeadlineCalendar({ tasks, onMonthChange }: DeadlineCalendarProps) {
     const [currentDate, setCurrentDate] = useState(new Date());
 
     const { year, month } = useMemo(
@@ -85,15 +87,21 @@ export function DeadlineCalendar({ tasks }: DeadlineCalendarProps) {
     }, [tasks, year, month]);
 
     const goToPreviousMonth = () => {
-        setCurrentDate(new Date(year, month - 1, 1));
+        const prev = new Date(year, month - 1, 1);
+        setCurrentDate(prev);
+        onMonthChange?.(prev);
     };
 
     const goToNextMonth = () => {
-        setCurrentDate(new Date(year, month + 1, 1));
+        const next = new Date(year, month + 1, 1);
+        setCurrentDate(next);
+        onMonthChange?.(next);
     };
 
     const goToToday = () => {
-        setCurrentDate(new Date());
+        const today = new Date();
+        setCurrentDate(today);
+        onMonthChange?.(today);
     };
 
     const getTasksForDay = (day: number) => {
@@ -104,6 +112,7 @@ export function DeadlineCalendar({ tasks }: DeadlineCalendarProps) {
     const getUrgencyColor = (deadline: string) => {
         const now = new Date();
         const deadlineDate = new Date(deadline);
+        if (isNaN(deadlineDate.getTime())) return "bg-[hsl(220_16%_30%)]";
         const diffHours = (deadlineDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
         if (diffHours < 0) return "bg-[hsl(220_16%_30%)]"; // Past
@@ -177,7 +186,7 @@ export function DeadlineCalendar({ tasks }: DeadlineCalendarProps) {
                                     className={`
                     aspect-square p-1 rounded-lg border transition-all
                     ${isTodayDate ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.1)]" : "border-[--color-border]"}
-                    ${hasDeadlines ? "hover:bg-[hsl(220_16%_14%)] cursor-pointer" : ""}
+                    ${hasDeadlines ? "hover:bg-[hsl(220_16%_14%)]" : ""}
                   `}
                                     title={
                                         hasDeadlines

@@ -8,16 +8,45 @@ export type ApiState<T> = {
 };
 
 type UseApiOptions<T> = {
+  /** Called when data is successfully fetched */
   onSuccess?: (data: T) => void;
+  /** Called when an error occurs */
   onError?: (error: string) => void;
+  /** Set to false to skip the initial fetch (useful for conditional fetching) */
   enabled?: boolean;
+  /** Unique key used to cache the response in memory */
   cacheKey?: string;
-  cacheDuration?: number; // in milliseconds
+  /** How long (in ms) the cached data is considered fresh. Default: 5 minutes */
+  cacheDuration?: number;
 };
 
-// Simple in-memory cache
+// ── In-memory cache ───────────────────────────────────────────────────────────
+
 const cache = new Map<string, { data: unknown; timestamp: number }>();
 
+// Dev-only cache stats (only populated in development)
+export const cacheStats = {
+  hits: 0,
+  misses: 0,
+  reset() {
+    this.hits = 0;
+    this.misses = 0;
+  },
+};
+
+/**
+ * Generic data-fetching hook with:
+ * - In-memory caching with configurable TTL
+ * - AbortController cleanup on unmount
+ * - Loading / error / data states
+ * - Manual refetch that bypasses cache
+ *
+ * @example
+ * const { data, loading, error, refetch } = useApi(
+ *   async (signal) => fetch("/api/admin/sections", { signal }).then(r => r.json()),
+ *   { cacheKey: "admin-sections", cacheDuration: 5 * 60 * 1000 },
+ * );
+ */
 export function useApi<T>(
   fetcher: (signal?: AbortSignal) => Promise<T>,
   options: UseApiOptions<T> = {},
@@ -42,10 +71,12 @@ export function useApi<T>(
       if (cacheKey && !skipCache) {
         const cached = cache.get(cacheKey);
         if (cached && Date.now() - cached.timestamp < cacheDuration) {
+          if (process.env.NODE_ENV === "development") cacheStats.hits++;
           setData(cached.data as T);
           setLoading(false);
           return;
         }
+        if (process.env.NODE_ENV === "development") cacheStats.misses++;
       }
 
       // Cancel previous request
@@ -112,11 +143,26 @@ export function useApi<T>(
   return { data, loading, error, refetch: () => fetchData(true) };
 }
 
-// Clear cache utility
+/**
+ * Clear one or all entries from the in-memory cache.
+ *
+ * Known cache keys:
+ *   Admin:   "admin-sections" | "admin-students-{id|all}" | "admin-tasks-{active|expired|all}"
+ *            "admin-requests" | "admin-audit-logs-{limit}"
+ *   Student: "student-tasks" | "student-attendance" | "student-grade" | "student-profile"
+ */
 export function clearApiCache(key?: string) {
   if (key) {
     cache.delete(key);
   } else {
     cache.clear();
   }
+}
+
+/**
+ * Returns the list of keys currently in the cache. Useful for debugging.
+ * @example console.log(getCacheKeys()); // ["admin-sections", "student-tasks"]
+ */
+export function getCacheKeys(): string[] {
+  return Array.from(cache.keys());
 }

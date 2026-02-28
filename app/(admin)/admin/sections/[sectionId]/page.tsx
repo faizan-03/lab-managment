@@ -7,18 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { Users } from "lucide-react";
-
-type User = {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  roll_number: string | null;
-  is_verified: boolean;
-  is_active: boolean;
-};
-
-type Section = { id: string; name: string; batch: string };
+import type { User, Section } from "@/hooks/useAdminData";
 
 export default function SectionDetailPage() {
   const params = useParams();

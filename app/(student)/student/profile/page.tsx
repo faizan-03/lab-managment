@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useObjectUrl } from "@/hooks/useObjectUrl";
 import { useUpload } from "@/hooks/useUpload";
-import { ErrorBoundary } from "@/components/student/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
 type Profile = {
   id: string;

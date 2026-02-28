@@ -1,16 +1,9 @@
 import { useApi } from "./useApi";
+import type { StudentTask } from "@/types/entities";
 
-export type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  deadline: string | null;
-  guidelines: string | null;
-  created_at: string;
-  status: "PENDING" | "COMPLETE" | "INCOMPLETE";
-  score: number | null;
-  feedback: string | null;
-};
+// Re-export StudentTask as the canonical student task type, extended with
+// the feedback field returned by the student tasks API.
+export type Task = StudentTask & { feedback: string | null };
 
 export type AttendanceRecord = {
   id: string;

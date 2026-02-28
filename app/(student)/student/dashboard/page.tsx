@@ -7,7 +7,7 @@ import { TrendingUp, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Confetti from "react-confetti";
 import { useTasks, useAttendance, useGrade } from "@/hooks/useStudentData";
-import { ErrorBoundary } from "@/components/student/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
 import { GradeCalculator } from "@/components/student/GradeCalculator";
 import { ProgressVisualization } from "@/components/student/ProgressVisualization";

@@ -9,15 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableSkeleton } from "@/components/ui/skeleton";
-
-type Student = {
-  id: string;
-  name: string;
-  email: string;
-  roll_number: string | null;
-  whatsapp_number: string | null;
-  is_active: boolean;
-};
+import type { Student } from "@/types/entities";
 
 type RequestRecord = {
   id: string;

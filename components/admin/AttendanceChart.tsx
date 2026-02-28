@@ -157,8 +157,8 @@ export function AttendanceChart({ data }: AttendanceChartProps) {
                         {/* Summary */}
                         <div className="pt-3 border-t border-[--color-border]">
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-                                {data.map((section) => (
-                                    <div key={section.sectionName} className="space-y-1">
+                                {data.map((section, i) => (
+                                    <div key={`${section.sectionName}-${i}`} className="space-y-1">
                                         <p className="text-xs font-medium text-[--color-foreground]">
                                             {section.sectionName}
                                         </p>

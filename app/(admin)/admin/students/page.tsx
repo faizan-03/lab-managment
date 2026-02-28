@@ -25,7 +25,7 @@ import { useSections, useStudents, type User, type Section } from "@/hooks/useAd
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Pagination } from "@/components/admin/Pagination";
 import { LoadingButton } from "@/components/admin/LoadingButton";
-import { ErrorBoundary } from "@/components/admin/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -207,7 +207,7 @@ function AdminStudentsPageContent() {
             const res = await fetch("/api/admin/students", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ sectionId: bulkSectionId, rows }),
+                body: JSON.stringify({ sectionId: trimmedSectionId, rows }),
             });
 
             if (!res.ok) {

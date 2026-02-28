@@ -29,7 +29,7 @@ import { compareRollNumbers } from "@/lib/utils";
 import { useSections, useTasks, type Section, type TaskWithSections } from "@/hooks/useAdminData";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { LoadingButton } from "@/components/admin/LoadingButton";
-import { ErrorBoundary } from "@/components/admin/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -140,6 +140,7 @@ function AdminTasksPageContent() {
 
             if (!res.ok) {
                 toast.error("Failed to load evaluations");
+                setOpenKey(null);
                 return;
             }
 
@@ -165,6 +166,7 @@ function AdminTasksPageContent() {
             );
         } catch {
             toast.error("Failed to load evaluations");
+            setOpenKey(null);
         } finally {
             setPanelLoading(false);
         }
@@ -322,8 +324,6 @@ function AdminTasksPageContent() {
                 toast.error(data.error ?? "Failed to create task");
                 return;
             }
-
-            const data = (await res.json()) as { error?: string };
 
             toast.success("Task created and assigned");
             setTitle(""); setDescription(""); setDeadline("");

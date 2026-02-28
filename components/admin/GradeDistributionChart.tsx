@@ -33,6 +33,8 @@ const GRADE_COLORS = {
 
 export function GradeDistributionChart({ data }: GradeDistributionChartProps) {
     const total = data.reduce((sum, d) => sum + d.count, 0);
+    // Use the pre-computed percentages from the API; avoid recalculating inside the tooltip callback
+    const percentages = data.map((d) => d.percentage);
 
     const chartData = {
         labels: data.map((d) => `Grade ${d.grade}`),
@@ -67,7 +69,7 @@ export function GradeDistributionChart({ data }: GradeDistributionChartProps) {
                     label: function (context) {
                         const label = context.label || "";
                         const value = context.parsed;
-                        const percentage = total > 0 ? Math.round((value / total) * 100) : 0;
+                        const percentage = percentages[context.dataIndex] ?? 0;
                         return `${label}: ${value} students (${percentage}%)`;
                     },
                 },

@@ -14,16 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-
-type Task = {
-  id: string;
-  title: string;
-  description: string | null;
-  deadline: string | null;
-  guidelines: string | null;
-  created_at: string;
-  status: "PENDING" | "COMPLETE" | "INCOMPLETE";
-};
+import type { StudentTask as Task } from "@/types/entities";
 
 const STATUS_CONFIG = {
   PENDING: {

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { useSections, type Section } from "@/hooks/useAdminData";
-import { ErrorBoundary } from "@/components/admin/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
 import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";

@@ -26,14 +26,16 @@ export async function GET() {
     });
 
     // Get storage usage estimate (count of files)
+    const MAX_FILE_CAPACITY = 1000;
     const tasksWithPdf = await db.task.count({
       where: { pdf_storage_path: { not: null } },
     });
     const usersWithAvatar = await db.user.count({
       where: { profile_picture_path: { not: null } },
     });
-    const storageUsagePercent = Math.min(
-      ((tasksWithPdf + usersWithAvatar) / 1000) * 100,
+    const fileCount = tasksWithPdf + usersWithAvatar;
+    const fileCapacityPercent = Math.min(
+      (fileCount / MAX_FILE_CAPACITY) * 100,
       100,
     );
 
@@ -52,12 +54,13 @@ export async function GET() {
       },
       storage: {
         status:
-          storageUsagePercent < 70
+          fileCapacityPercent < 70
             ? "healthy"
-            : storageUsagePercent < 90
+            : fileCapacityPercent < 90
               ? "warning"
               : "critical",
-        usagePercent: Math.round(storageUsagePercent),
+        usagePercent: Math.round(fileCapacityPercent),
+        fileCount,
       },
       api: {
         status:
@@ -70,7 +73,7 @@ export async function GET() {
       },
       activeUsers: {
         count: activeUsers,
-        status: "healthy",
+        status: activeUsers > 0 ? "healthy" : "degraded",
       },
     });
   } catch (error) {

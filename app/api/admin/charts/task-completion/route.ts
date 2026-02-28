@@ -42,7 +42,8 @@ export async function GET() {
       if (data) {
         if (evaluation.status === "COMPLETE") data.completed++;
         else if (evaluation.status === "PENDING") data.pending++;
-        else data.incomplete++;
+        else if (evaluation.status === "INCOMPLETE") data.incomplete++;
+        else console.warn("Unknown evaluation status:", evaluation.status);
       }
     });
 

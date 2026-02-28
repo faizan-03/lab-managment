@@ -8,12 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-type Section = {
-  id: string;
-  name: string;
-  batch: string;
-};
+import type { Section } from "@/hooks/useAdminData";
 
 export default function CreateTaskPage() {
   const router = useRouter();

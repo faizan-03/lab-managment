@@ -75,15 +75,29 @@ export function DailyQuiz() {
         const maxRetries = 3;
         const retryDelay = Math.min(1000 * Math.pow(2, attempt), 5000); // Exponential backoff, max 5s
 
+        /** Delay that rejects immediately when `signal` is aborted */
+        const cancellableDelay = (ms: number) =>
+            new Promise<void>((resolve, reject) => {
+                if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
+                const timer = setTimeout(resolve, ms);
+                signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); }, { once: true });
+            });
+
         try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+
+            // Combine the external lifecycle signal with the internal 10-second timeout signal
+            // so BOTH can cancel the request independently.
+            const combinedSignal = signal
+                ? AbortSignal.any([signal, controller.signal])
+                : controller.signal;
 
             const r = await fetch(
                 "https://opentdb.com/api.php?amount=1&category=18&type=multiple&encode=url3986",
                 {
                     cache: "no-store",
-                    signal: signal || controller.signal,
+                    signal: combinedSignal,
                 }
             );
 
@@ -129,7 +143,7 @@ export function DailyQuiz() {
                 }
                 // Timeout abort, treat as error and retry
                 if (attempt < maxRetries) {
-                    await new Promise(resolve => setTimeout(resolve, retryDelay));
+                    await cancellableDelay(retryDelay);
                     return fetchQ(signal, attempt + 1);
                 }
                 setError("Request timed out. Please try again.");
@@ -138,7 +152,7 @@ export function DailyQuiz() {
 
             // Auto-retry on network errors
             if (attempt < maxRetries && !signal?.aborted) {
-                await new Promise(resolve => setTimeout(resolve, retryDelay));
+                await cancellableDelay(retryDelay);
                 return fetchQ(signal, attempt + 1);
             }
 

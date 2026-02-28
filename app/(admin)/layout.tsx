@@ -17,11 +17,11 @@ export default async function AdminLayout({
         {/* Mobile top bar spacer (hamburger button lives here) */}
         <div className="flex items-center justify-between h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">
           <span className="ml-12 text-sm font-semibold tracking-wide" style={{ color: "var(--sidebar-text-bright)" }}>LabTrack — Admin</span>
-          <NotificationsCenter />
+          <NotificationsCenter role="admin" />
         </div>
         {/* Desktop notifications */}
         <div className="hidden md:flex justify-end p-4 sticky top-0 z-30 bg-[--color-background]/90 backdrop-blur-sm border-b border-[--color-border]">
-          <NotificationsCenter />
+          <NotificationsCenter role="admin" />
         </div>
         {/* Subtle dot-grid texture overlay */}
         <div

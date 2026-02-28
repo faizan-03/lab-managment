@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import { useAttendance, useProfile } from "@/hooks/useStudentData";
-import { ErrorBoundary } from "@/components/student/ErrorBoundary";
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
 import { AttendanceChart } from "@/components/student/AttendanceChart";
 

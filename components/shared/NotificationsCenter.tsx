@@ -61,9 +61,13 @@ export function NotificationsCenter({ role }: NotificationsCenterProps) {
 
     async function markAsRead(id: string) {
         try {
-            await fetch(`/api/${role}/notifications/${id}/read`, {
+            const res = await fetch(`/api/${role}/notifications/${id}/read`, {
                 method: "POST",
             });
+            if (!res.ok) {
+                console.error("Failed to mark notification as read", res.status);
+                return;
+            }
             setNotifications((prev) =>
                 prev.map((n) => (n.id === id ? { ...n, read: true } : n))
             );
@@ -74,9 +78,13 @@ export function NotificationsCenter({ role }: NotificationsCenterProps) {
 
     async function markAllAsRead() {
         try {
-            await fetch(`/api/${role}/notifications/read-all`, {
+            const res = await fetch(`/api/${role}/notifications/read-all`, {
                 method: "POST",
             });
+            if (!res.ok) {
+                console.error("Failed to mark all notifications as read", res.status);
+                return;
+            }
             setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         } catch (error) {
             console.error("Failed to mark all as read:", error);
@@ -85,14 +93,39 @@ export function NotificationsCenter({ role }: NotificationsCenterProps) {
 
     async function deleteNotification(id: string) {
         try {
-            await fetch(`/api/${role}/notifications/${id}`, {
+            const res = await fetch(`/api/${role}/notifications/${id}`, {
                 method: "DELETE",
             });
+            if (!res.ok) {
+                console.error("Failed to delete notification", res.status);
+                return;
+            }
             setNotifications((prev) => prev.filter((n) => n.id !== id));
         } catch (error) {
             console.error("Failed to delete notification:", error);
         }
     }
+
+    /** Returns true only for relative paths and http/https URLs to prevent javascript: XSS */
+    function isSafeUrl(url: string): boolean {
+        if (url.startsWith("/")) return true;
+        try {
+            const { protocol } = new URL(url);
+            return protocol === "http:" || protocol === "https:";
+        } catch {
+            return false;
+        }
+    }
+
+    // Close panel on Escape key
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setIsOpen(false);
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen]);
 
     const getIcon = (type: Notification["type"]) => {
         switch (type) {
@@ -231,7 +264,7 @@ export function NotificationsCenter({ role }: NotificationsCenterProps) {
                                                                 )}
                                                             </span>
                                                             <div className="flex items-center gap-2">
-                                                                {notification.actionUrl && (
+                                                                {notification.actionUrl && isSafeUrl(notification.actionUrl) && (
                                                                     <a
                                                                         href={notification.actionUrl}
                                                                         className="text-xs text-[hsl(var(--primary))] hover:underline"

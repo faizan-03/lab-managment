@@ -35,6 +35,8 @@ export function SystemHealthDashboard() {
                 if (res.ok) {
                     const data = await res.json();
                     setHealth(data);
+                } else {
+                    setHealth(null);
                 }
             } catch (error) {
                 console.error("Failed to fetch system health:", error);
@@ -150,10 +152,10 @@ export function SystemHealthDashboard() {
                     <HealthMetric
                         icon={<Users size={20} />}
                         label="Active Users"
-                        status="healthy"
+                        status={health.activeUsers.status}
                         value={`${health.activeUsers.count}`}
                         detail="Online Now"
-                        percentage={100}
+                        percentage={health.activeUsers.count > 0 ? 100 : 0}
                     />
                 </div>
             </CardContent>
@@ -213,7 +215,7 @@ function HealthMetric({
                     <div className={`${statusColor} transition-colors`}>{icon}</div>
                     <div
                         className={`
-              h-2 w-2 rounded-full ${barColor.replace("bg-", "bg-")}
+              h-2 w-2 rounded-full ${barColor}
               animate-pulse
             `}
                     />

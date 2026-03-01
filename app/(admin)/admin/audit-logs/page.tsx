@@ -1,11 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useAuditLogs, useDeveloperPageVisits } from "@/hooks/useAdminData";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
+import { Pagination } from "@/components/admin/Pagination";
+
+const PAGE_SIZE = 30;
 
 const ACTION_LABELS: Record<string, string> = {
     USER_LOGIN: "logged in",
@@ -63,11 +67,20 @@ function actionVariant(
 }
 
 export default function AuditLogsPage() {
-    const { data, loading, error, refetch } = useAuditLogs(100);
+    const { data, loading, error, refetch } = useAuditLogs(200);
     const logs = data?.logs ?? [];
 
     const { data: visitsData, loading: visitsLoading, error: visitsError, refetch: visitsRefetch } = useDeveloperPageVisits();
     const visits = visitsData?.visits ?? [];
+
+    const [auditPage, setAuditPage]   = useState(1);
+    const [visitsPage, setVisitsPage] = useState(1);
+
+    const auditTotalPages  = Math.max(1, Math.ceil(logs.length / PAGE_SIZE));
+    const visitsTotalPages = Math.max(1, Math.ceil(visits.length / PAGE_SIZE));
+
+    const auditPageData  = logs.slice((auditPage - 1) * PAGE_SIZE, auditPage * PAGE_SIZE);
+    const visitsPageData = visits.slice((visitsPage - 1) * PAGE_SIZE, visitsPage * PAGE_SIZE);
 
     if (loading) {
         return (
@@ -91,79 +104,90 @@ export default function AuditLogsPage() {
                 {/* Error state */}
                 {error && <ErrorState error={error} onRetry={refetch} type="server" />}
 
-                {!error && <Card>
-                    <CardContent className="p-0">
-                        {logs.length === 0 ? (
-                            <p className="px-6 py-8 text-center text-sm text-[--color-muted-foreground]">
-                                No audit logs yet.
-                            </p>
-                        ) : (
-                            <ul className="divide-y divide-[--color-border]">
-                                {logs.map((log) => {
-                                    const actor = log.actor;
-                                    const hasRoll = actor?.roll_number;
-                                    const section = actor?.section?.name;
-                                    const timeStr = new Date(log.created_at).toLocaleString(
-                                        "en-GB",
-                                        {
-                                            day: "2-digit",
-                                            month: "short",
-                                            year: "numeric",
-                                            hour: "2-digit",
-                                            minute: "2-digit",
-                                        }
-                                    );
+                {!error && (
+                    <Card>
+                        <CardContent className="p-0">
+                            {logs.length === 0 ? (
+                                <p className="px-6 py-8 text-center text-sm text-[--color-muted-foreground]">
+                                    No audit logs yet.
+                                </p>
+                            ) : (
+                                <>
+                                    <ul className="divide-y divide-[--color-border]">
+                                        {auditPageData.map((log) => {
+                                            const actor   = log.actor;
+                                            const hasRoll = actor?.roll_number;
+                                            const section = actor?.section?.name;
+                                            const timeStr = new Date(log.created_at).toLocaleString(
+                                                "en-GB",
+                                                {
+                                                    day:    "2-digit",
+                                                    month:  "short",
+                                                    year:   "numeric",
+                                                    hour:   "2-digit",
+                                                    minute: "2-digit",
+                                                }
+                                            );
 
-                                    return (
-                                        <li
-                                            key={log.id}
-                                            className="flex items-start gap-4 px-6 py-4"
-                                        >
-                                            <Badge
-                                                variant={actionVariant(log.action)}
-                                                className="mt-0.5 shrink-0 text-[10px] uppercase tracking-wide"
-                                            >
-                                                {log.action.replace(/_/g, " ")}
-                                            </Badge>
+                                            return (
+                                                <li
+                                                    key={log.id}
+                                                    className="flex items-start gap-4 px-6 py-4"
+                                                >
+                                                    <Badge
+                                                        variant={actionVariant(log.action)}
+                                                        className="mt-0.5 shrink-0 text-[10px] uppercase tracking-wide"
+                                                    >
+                                                        {log.action.replace(/_/g, " ")}
+                                                    </Badge>
 
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-sm leading-snug">
-                                                    {actor ? (
-                                                        <>
-                                                            <span className="font-semibold">{actor.name}</span>
-                                                            {hasRoll && (
-                                                                <span className="text-[--color-muted-foreground]">
-                                                                    {" "}
-                                                                    ({actor.roll_number})
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="text-sm leading-snug">
+                                                            {actor ? (
+                                                                <>
+                                                                    <span className="font-semibold">{actor.name}</span>
+                                                                    {hasRoll && (
+                                                                        <span className="text-[--color-muted-foreground]">
+                                                                            {" "}
+                                                                            ({actor.roll_number})
+                                                                        </span>
+                                                                    )}
+                                                                    {section && (
+                                                                        <span className="text-[--color-muted-foreground]">
+                                                                            {" "}
+                                                                            of Sec {section}
+                                                                        </span>
+                                                                    )}{" "}
+                                                                    <span className="text-[--color-muted-foreground]">
+                                                                        {actionLabel(log.action)}
+                                                                    </span>
+                                                                </>
+                                                            ) : (
+                                                                <span className="text-[--color-muted-foreground] italic">
+                                                                    System — {actionLabel(log.action)}
                                                                 </span>
                                                             )}
-                                                            {section && (
-                                                                <span className="text-[--color-muted-foreground]">
-                                                                    {" "}
-                                                                    of Sec {section}
-                                                                </span>
-                                                            )}{" "}
-                                                            <span className="text-[--color-muted-foreground]">
-                                                                {actionLabel(log.action)}
-                                                            </span>
-                                                        </>
-                                                    ) : (
-                                                        <span className="text-[--color-muted-foreground] italic">
-                                                            System — {actionLabel(log.action)}
-                                                        </span>
-                                                    )}
-                                                </p>
-                                                <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-                                                    {timeStr}
-                                                </p>
-                                            </div>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        )}
-                    </CardContent>
-                </Card>}
+                                                        </p>
+                                                        <p className="text-xs text-[--color-muted-foreground] mt-0.5">
+                                                            {timeStr}
+                                                        </p>
+                                                    </div>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                    <Pagination
+                                        currentPage={auditPage}
+                                        totalPages={auditTotalPages}
+                                        onPageChange={setAuditPage}
+                                        totalItems={logs.length}
+                                        itemsPerPage={PAGE_SIZE}
+                                    />
+                                </>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
 
                 {/* ── Developer Page Visitors ───────────────────────────── */}
                 <div className="mt-8">
@@ -194,44 +218,53 @@ export default function AuditLogsPage() {
                                         No visits recorded yet.
                                     </p>
                                 ) : (
-                                    <ul className="divide-y divide-[--color-border]">
-                                        {visits.map((visit) => {
-                                            const timeStr = new Date(visit.created_at).toLocaleString(
-                                                "en-GB",
-                                                {
-                                                    day: "2-digit",
-                                                    month: "short",
-                                                    year: "numeric",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit",
-                                                }
-                                            );
-                                            return (
-                                                <li key={visit.id} className="flex items-start gap-4 px-6 py-4">
-                                                    <Badge
-                                                        variant={visit.visitor_id ? "default" : "secondary"}
-                                                        className="mt-0.5 shrink-0 text-[10px] uppercase tracking-wide"
-                                                    >
-                                                        {visit.visitor_role ?? "Anonymous"}
-                                                    </Badge>
+                                    <>
+                                        <ul className="divide-y divide-[--color-border]">
+                                            {visitsPageData.map((visit) => {
+                                                const timeStr = new Date(visit.created_at).toLocaleString(
+                                                    "en-GB",
+                                                    {
+                                                        day:    "2-digit",
+                                                        month:  "short",
+                                                        year:   "numeric",
+                                                        hour:   "2-digit",
+                                                        minute: "2-digit",
+                                                    }
+                                                );
+                                                return (
+                                                    <li key={visit.id} className="flex items-start gap-4 px-6 py-4">
+                                                        <Badge
+                                                            variant={visit.visitor_id ? "default" : "secondary"}
+                                                            className="mt-0.5 shrink-0 text-[10px] uppercase tracking-wide"
+                                                        >
+                                                            {visit.visitor_role ?? "Anonymous"}
+                                                        </Badge>
 
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="text-sm leading-snug">
-                                                            <span className="font-semibold">
-                                                                {visit.visitor_name ?? "Anonymous visitor"}
-                                                            </span>
-                                                            <span className="text-[--color-muted-foreground]">
-                                                                {" "}viewed the developer page
-                                                            </span>
-                                                        </p>
-                                                        <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-                                                            {timeStr} · IP: {visit.ip_address}
-                                                        </p>
-                                                    </div>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
+                                                        <div className="flex-1 min-w-0">
+                                                            <p className="text-sm leading-snug">
+                                                                <span className="font-semibold">
+                                                                    {visit.visitor_name ?? "Anonymous visitor"}
+                                                                </span>
+                                                                <span className="text-[--color-muted-foreground]">
+                                                                    {" "}viewed the developer page
+                                                                </span>
+                                                            </p>
+                                                            <p className="text-xs text-[--color-muted-foreground] mt-0.5">
+                                                                {timeStr} · IP: {visit.ip_address}
+                                                            </p>
+                                                        </div>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                        <Pagination
+                                            currentPage={visitsPage}
+                                            totalPages={visitsTotalPages}
+                                            onPageChange={setVisitsPage}
+                                            totalItems={visits.length}
+                                            itemsPerPage={PAGE_SIZE}
+                                        />
+                                    </>
                                 )}
                             </CardContent>
                         </Card>

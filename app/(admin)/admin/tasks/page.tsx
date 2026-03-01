@@ -80,12 +80,17 @@ function AdminTasksPageContent() {
 
     // ── Data loading with caching (lazy load per tab) ──────────────────────────
     const { data: sectionsData, loading: sectionsLoading } = useSections();
-    const { data: activeTasksData, loading: activeLoading, refetch: refetchActive } = useTasks("active");
-    const { data: expiredTasksData, loading: expiredLoading, refetch: refetchExpired } = useTasks("expired");
+    const { data: activeTasksData, loading: activeLoading, error: activeError, refetch: refetchActive } = useTasks("active");
+    const { data: expiredTasksData, loading: expiredLoading, error: expiredError, refetch: refetchExpired } = useTasks("expired");
 
     const sections = sectionsData?.sections ?? [];
     const activeTasks = activeTasksData?.tasks ?? [];
     const expiredTasks = expiredTasksData?.tasks ?? [];
+
+    // Show a single toast if task loading fails (only fire when activeError changes to avoid duplicates)
+    useEffect(() => {
+        if (activeError) toast.error(`Failed to load tasks: ${activeError}`);
+    }, [activeError]);
 
     // ── Eval panel state ───────────────────────────────────────────────────────
     const [openKey, setOpenKey] = useState<string | null>(null);
@@ -585,12 +590,19 @@ function AdminTasksPageContent() {
     }
 
     // ── Shared task list renderer ──────────────────────────────────────────────
-    function renderTaskList(tasks: TaskWithSections[], isPast: boolean, emptyMsg: string, loading: boolean) {
+    function renderTaskList(tasks: TaskWithSections[], isPast: boolean, emptyMsg: string, loading: boolean, error?: string | null) {
         if (loading)
             return (
                 <div className="space-y-4 animate-in fade-in duration-300">
                     <div className="h-5 w-44 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
                     <CardSkeleton rows={3} />
+                </div>
+            );
+
+        if (error)
+            return (
+                <div className="rounded-lg border border-[hsl(0_72%_50%/0.4)] bg-[hsl(0_72%_50%/0.07)] px-4 py-3 text-sm text-[hsl(0_72%_70%)]">
+                    Failed to load tasks — {error}
                 </div>
             );
 
@@ -773,6 +785,7 @@ function AdminTasksPageContent() {
                 false,
                 "No active tasks. All assigned tasks have passed their deadline — check \"Previous Tasks\".",
                 activeLoading,
+                activeError,
             )}
 
             {/* ── Previous Tasks ────────────────────────────────────────────────────── */}
@@ -790,6 +803,7 @@ function AdminTasksPageContent() {
                         true,
                         "No previous tasks yet. Tasks will appear here once their deadline passes.",
                         expiredLoading,
+                        expiredError,
                     )}
                 </div>
             )}

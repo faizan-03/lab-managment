@@ -58,6 +58,10 @@ export interface GradeStudentsParams {
  * Returns all evaluations for the given task+section combination.
  * Includes private feedback — Admin eyes only.
  *
+ * Queries from the STUDENT side so that any active section member always
+ * appears — even students added after the task was assigned. Missing
+ * StudentTaskEvaluation rows are backfilled automatically with PENDING status.
+ *
  * Throws a descriptive error if the task is not assigned to the section.
  */
 export async function getTaskSectionEvaluations(
@@ -74,41 +78,57 @@ export async function getTaskSectionEvaluations(
     throw new Error("Task is not assigned to this section");
   }
 
-  const rows = await db.studentTaskEvaluation.findMany({
-    where:   { task_id: taskId, section_id: sectionId },
-    orderBy: [{ student: { roll_number: "asc" } }, { student: { name: "asc" } }],
+  // All active students (and classadmins) currently in the section
+  const students = await db.user.findMany({
+    where:   { section_id: sectionId, role: { in: ["STUDENT", "CLASSADMIN"] } },
+    select:  { id: true, name: true, email: true, roll_number: true },
+  });
+
+  if (students.length === 0) return [];
+
+  // Backfill any missing evaluation rows (covers students added after task assignment)
+  await db.studentTaskEvaluation.createMany({
+    data: students.map((s) => ({
+      task_id:    taskId,
+      student_id: s.id,
+      section_id: sectionId,
+    })),
+    skipDuplicates: true,
+  });
+
+  // Fetch the (now-complete) evaluation set for this task+section
+  const evals = await db.studentTaskEvaluation.findMany({
+    where:  { task_id: taskId, section_id: sectionId },
     select: {
       id:           true,
+      student_id:   true,
       status:       true,
       score:        true,
       feedback:     true,
       evaluated_at: true,
       evaluated_by: true,
-      student: {
-        select: {
-          id:          true,
-          name:        true,
-          email:       true,
-          roll_number: true,
-        },
-      },
     },
   });
 
-  return rows.map((r) => ({
-    id:          r.id,
-    status:      r.status,
-    score:       r.score,
-    feedback:    r.feedback,
-    evaluatedAt: r.evaluated_at,
-    evaluatedBy: r.evaluated_by,
-    student: {
-      id:         r.student.id,
-      name:       r.student.name,
-      email:      r.student.email,
-      rollNumber: r.student.roll_number,
-    },
-  }));
+  const evalMap = new Map(evals.map((e) => [e.student_id, e]));
+
+  return students.map((s) => {
+    const ev = evalMap.get(s.id)!; // guaranteed present after createMany
+    return {
+      id:          ev.id,
+      status:      ev.status,
+      score:       ev.score,
+      feedback:    ev.feedback,
+      evaluatedAt: ev.evaluated_at,
+      evaluatedBy: ev.evaluated_by,
+      student: {
+        id:         s.id,
+        name:       s.name,
+        email:      s.email,
+        rollNumber: s.roll_number,
+      },
+    };
+  });
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────────

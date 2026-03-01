@@ -11,12 +11,16 @@ import { compareRollNumbers } from "@/lib/utils";
 type EvalStatus = "PENDING" | "COMPLETE" | "INCOMPLETE";
 
 type Evaluation = {
-  studentId:   string;
-  studentName: string;
-  rollNumber:  string | null;
-  status:      EvalStatus;
-  score:       number | null;
-  feedback:    string | null;
+  id:       string;
+  status:   EvalStatus;
+  score:    number | null;
+  feedback: string | null;
+  student: {
+    id:         string;
+    name:       string;
+    email:      string;
+    rollNumber: string | null;
+  };
 };
 
 const EVAL_STATUSES: { value: EvalStatus; label: string }[] = [
@@ -55,7 +59,7 @@ export default function EvaluateSectionPage() {
 
         const initial: typeof edits = {};
         sorted.forEach((e) => {
-          initial[e.studentId] = {
+          initial[e.student.id] = {
             status:   e.status,
             score:    e.score !== null ? String(e.score) : "",
             feedback: e.feedback ?? "",
@@ -81,8 +85,8 @@ export default function EvaluateSectionPage() {
   function markAll(status: EvalStatus) {
     setEdits((prev) => {
       const next = { ...prev };
-      evaluations.forEach(({ studentId }) => {
-        next[studentId] = { ...next[studentId]!, status };
+      evaluations.forEach(({ student }) => {
+        next[student.id] = { ...next[student.id]!, status };
       });
       return next;
     });
@@ -91,7 +95,7 @@ export default function EvaluateSectionPage() {
   async function handleSave() {
     setSaving(true);
     const entries = evaluations.map((e) => {
-      const scoreStr = edits[e.studentId]?.score ?? "";
+      const scoreStr = edits[e.student.id]?.score ?? "";
       let score: number | undefined;
       if (scoreStr !== "") {
         const parsed = parseFloat(scoreStr);
@@ -100,10 +104,10 @@ export default function EvaluateSectionPage() {
         }
       }
       return {
-        studentId: e.studentId,
-        status:    edits[e.studentId]?.status   ?? e.status,
+        studentId: e.student.id,
+        status:    edits[e.student.id]?.status   ?? e.status,
         score,
-        feedback:  edits[e.studentId]?.feedback || undefined,
+        feedback:  edits[e.student.id]?.feedback || undefined,
       };
     });
 
@@ -173,14 +177,14 @@ export default function EvaluateSectionPage() {
         <p className="text-[--color-muted-foreground]">No evaluations found.</p>
       ) : (
         evaluations.map((ev) => (
-          <Card key={ev.studentId}>
+          <Card key={ev.student.id}>
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-base">{ev.studentName}</CardTitle>
-                  {ev.rollNumber && (
+                  <CardTitle className="text-base">{ev.student.name}</CardTitle>
+                  {ev.student.rollNumber && (
                     <p className="text-xs text-[--color-muted-foreground]">
-                      {ev.rollNumber}
+                      {ev.student.rollNumber}
                     </p>
                   )}
                 </div>
@@ -190,22 +194,22 @@ export default function EvaluateSectionPage() {
                     <input
                       type="number"
                       min="0" max="5" step="0.5"
-                      aria-label={`Score for ${ev.studentName}`}
+                      aria-label={`Score for ${ev.student.name}`}
                       className="h-9 w-20 rounded-md border border-[--color-input] bg-[--color-background] px-2 text-sm text-center"
-                      value={edits[ev.studentId]?.score ?? ""}
-                      onChange={(e) => updateEdit(ev.studentId, "score", e.target.value)}
+                      value={edits[ev.student.id]?.score ?? ""}
+                      onChange={(e) => updateEdit(ev.student.id, "score", e.target.value)}
                       placeholder="—"
                     />
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <label className="text-[10px] text-[--color-muted-foreground] uppercase tracking-wide">Status</label>
                     <select
-                      id={`status-${ev.studentId}`}
-                      aria-label={`Evaluation status for ${ev.studentName}`}
+                      id={`status-${ev.student.id}`}
+                      aria-label={`Evaluation status for ${ev.student.name}`}
                       className="h-9 rounded-md border border-[--color-input] bg-[--color-background] px-3 text-sm"
-                      value={edits[ev.studentId]?.status ?? ev.status}
+                      value={edits[ev.student.id]?.status ?? ev.status}
                       onChange={(e) =>
-                        updateEdit(ev.studentId, "status", e.target.value)
+                        updateEdit(ev.student.id, "status", e.target.value)
                       }
                     >
                       {EVAL_STATUSES.map(({ value, label }) => (
@@ -220,13 +224,13 @@ export default function EvaluateSectionPage() {
             </CardHeader>
             <CardContent>
               <textarea
-                id={`feedback-${ev.studentId}`}
-                aria-label={`Feedback for ${ev.studentName}`}
+                id={`feedback-${ev.student.id}`}
+                aria-label={`Feedback for ${ev.student.name}`}
                 className="flex min-h-15 w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm"
                 placeholder="Private feedback (optional, max 2000 chars)"
-                value={edits[ev.studentId]?.feedback ?? ""}
+                value={edits[ev.student.id]?.feedback ?? ""}
                 onChange={(e) =>
-                  updateEdit(ev.studentId, "feedback", e.target.value)
+                  updateEdit(ev.student.id, "feedback", e.target.value)
                 }
                 maxLength={2000}
               />

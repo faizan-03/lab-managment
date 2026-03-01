@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Activity, Database, HardDrive, Zap, Users } from "lucide-react";
+import { Activity, Database, HardDrive, Zap, Users, RefreshCw } from "lucide-react";
 
 type SystemHealth = {
     database: {
@@ -27,29 +27,30 @@ type SystemHealth = {
 export function SystemHealthDashboard() {
     const [health, setHealth] = useState<SystemHealth | null>(null);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchHealth = useCallback(async (isRefresh = false) => {
+        if (isRefresh) setRefreshing(true);
+        try {
+            const res = await fetch("/api/admin/system-health");
+            if (res.ok) {
+                const data = await res.json();
+                setHealth(data);
+            } else {
+                setHealth(null);
+            }
+        } catch (error) {
+            console.error("Failed to fetch system health:", error);
+            setHealth(null);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
 
     useEffect(() => {
-        async function fetchHealth() {
-            try {
-                const res = await fetch("/api/admin/system-health");
-                if (res.ok) {
-                    const data = await res.json();
-                    setHealth(data);
-                } else {
-                    setHealth(null);
-                }
-            } catch (error) {
-                console.error("Failed to fetch system health:", error);
-                setHealth(null);
-            } finally {
-                setLoading(false);
-            }
-        }
-
         fetchHealth();
-        const interval = setInterval(fetchHealth, 30000);
-        return () => clearInterval(interval);
-    }, []);
+    }, [fetchHealth]);
 
     if (loading) {
         return (
@@ -107,6 +108,17 @@ export function SystemHealthDashboard() {
                     >
                         {allHealthy ? "All Systems Operational" : "Issues Detected"}
                     </Badge>
+                    <button
+                        onClick={() => fetchHealth(true)}
+                        disabled={refreshing}
+                        className="p-1.5 rounded-md hover:bg-[hsl(220_16%_18%)] transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                        aria-label="Refresh system health"
+                    >
+                        <RefreshCw
+                            size={14}
+                            className={`text-[--color-muted-foreground] ${refreshing ? "animate-spin" : ""}`}
+                        />
+                    </button>
                 </CardTitle>
             </CardHeader>
             <CardContent className="pt-6">

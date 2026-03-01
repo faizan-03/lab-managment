@@ -165,7 +165,7 @@ async function executeStudentRequestApproval(
         throw new Error("Request was already processed by another reviewer");
       }
 
-      await tx.user.create({
+      const newStudent = await tx.user.create({
         data: {
           name:                 payload.name,
           email,
@@ -176,7 +176,26 @@ async function executeStudentRequestApproval(
           must_change_password: true,
           is_verified:          false,
         },
+        select: { id: true },
       });
+
+      // Enroll the new student in every task already assigned to this section
+      // so they appear in all previous tasks with a default PENDING status.
+      const assignedTasks = await tx.taskAssignment.findMany({
+        where:  { section_id: request.section_id },
+        select: { task_id: true },
+      });
+
+      if (assignedTasks.length > 0) {
+        await tx.studentTaskEvaluation.createMany({
+          data: assignedTasks.map((a) => ({
+            task_id:    a.task_id,
+            student_id: newStudent.id,
+            section_id: request.section_id,
+          })),
+          skipDuplicates: true,
+        });
+      }
     });
 
     await Promise.all([

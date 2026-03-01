@@ -1,10 +1,11 @@
-import { Users, BookOpen, ClipboardList, LayoutDashboard, TrendingUp, TrendingDown, Activity } from "lucide-react";
+import { Users, BookOpen, LayoutDashboard, TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { db } from "@/lib/db/prisma";
 import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
 import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
 import { GradeDistributionChartWrapper } from "@/components/admin/GradeDistributionChartWrapper";
 import { SystemHealthDashboard } from "@/components/admin/SystemHealthDashboard";
 import { DeadlineCalendarWrapper } from "@/components/admin/DeadlineCalendarWrapper";
+import { PendingRequestsCard } from "@/components/admin/PendingRequestsCard";
 
 /**
  * Server component — data is fetched at request time using lightweight
@@ -12,16 +13,11 @@ import { DeadlineCalendarWrapper } from "@/components/admin/DeadlineCalendarWrap
  * is part of the initial server-rendered HTML so it paints instantly.
  */
 export default async function AdminDashboardPage() {
-  const [users, tasks, sections, pendingStudentReqs, pendingCorrectionReqs] =
-    await Promise.all([
-      db.user.count(),
-      db.task.count(),
-      db.section.count(),
-      db.studentRequest.count({ where: { status: "PENDING" } }),
-      db.attendanceUpdateRequest.count({ where: { status: "PENDING" } }),
-    ]);
-
-  const pendingRequests = pendingStudentReqs + pendingCorrectionReqs;
+  const [users, tasks, sections] = await Promise.all([
+    db.user.count(),
+    db.task.count(),
+    db.section.count(),
+  ]);
 
   return (
     <div className="space-y-8 max-w-[1600px] mx-auto">
@@ -61,14 +57,7 @@ export default async function AdminDashboardPage() {
           gradient="from-green-500/10 to-green-600/5"
           iconColor="text-green-500"
         />
-        <StatCard
-          icon={<ClipboardList size={22} />}
-          label="Pending Requests"
-          value={pendingRequests}
-          highlight={pendingRequests > 0}
-          gradient="from-amber-500/10 to-amber-600/5"
-          iconColor="text-amber-500"
-        />
+        <PendingRequestsCard />
       </div>
 
       {/* System Health */}

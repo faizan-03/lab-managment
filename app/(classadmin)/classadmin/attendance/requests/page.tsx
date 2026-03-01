@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ChevronRight, Loader2, Send, CalendarDays, Users, Lock, Unlock } from "lucide-react";
+import { ChevronRight, ClipboardList, Loader2, Send, CalendarDays, Users, Lock, Unlock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,17 @@ import { Modal } from "@/components/ui/modal";
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE";
+
+type CorrectionRecord = {
+  id: string;
+  requested_status: AttendanceStatus;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+  expires_at: string;
+  created_at: string;
+  reviewed_at: string | null;
+  subject: { name: string; roll_number: string };
+  lab_session: { session_date: string; session_number: number };
+};
 
 type SessionSummary = {
   id: string;
@@ -38,6 +49,7 @@ type SessionDetail = {
 
 export default function SessionRecordPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [myRequests, setMyRequests] = useState<CorrectionRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Which session is open in the modal
@@ -54,13 +66,21 @@ export default function SessionRecordPage() {
   // ── Load sessions list ─────────────────────────────────────────────────────
 
   useEffect(() => {
-    fetch("/api/classadmin/sessions")
-      .then(async (r) => {
+    Promise.all([
+      fetch("/api/classadmin/sessions").then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return r.json() as Promise<{ sessions?: SessionSummary[] }>;
+      }),
+      fetch("/api/classadmin/requests").then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json() as Promise<{ correctionRequests?: CorrectionRecord[] }>;
+      }),
+    ])
+      .then(([sd, rq]) => {
+        setSessions(sd.sessions ?? []);
+        setMyRequests(rq.correctionRequests ?? []);
       })
-      .then((d) => setSessions(d.sessions ?? []))
-      .catch(() => toast.error("Failed to load sessions"))
+      .catch(() => toast.error("Failed to load data"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -100,19 +120,21 @@ export default function SessionRecordPage() {
     }
   }
 
-  // ── Toggle a single student's status (Present ↔ Absent cycling) ───────────
+  // ── Toggle a single student's status (cycling, null starts at PRESENT) ─────
 
   function cycleStatus(
     sessionId: string,
     studentId: string,
-    current: AttendanceStatus,
+    current: AttendanceStatus | null,
   ) {
     const next: AttendanceStatus =
-      current === "PRESENT"
-        ? "ABSENT"
-        : current === "ABSENT"
-          ? "LATE"
-          : "PRESENT";
+      current === null
+        ? "PRESENT"
+        : current === "PRESENT"
+          ? "ABSENT"
+          : current === "ABSENT"
+            ? "LATE"
+            : "PRESENT";
     setEdits((prev) => ({
       ...prev,
       [sessionId]: { ...prev[sessionId], [studentId]: next },
@@ -125,10 +147,13 @@ export default function SessionRecordPage() {
     const rows = details[sessionId]?.rows ?? [];
     const edMap = edits[sessionId] ?? {};
 
-    // Only submit students whose status actually changed
-    const changed = rows.filter(
-      (row) => row.status !== null && edMap[row.studentId] !== row.status,
-    );
+    // Submit students whose status changed OR who had no record (null) and now have one
+    const changed = rows.filter((row) => {
+      const edited = edMap[row.studentId];
+      if (edited === undefined) return false;          // no edit made at all
+      if (row.status === null) return true;            // new student — any status is a new record
+      return edited !== row.status;                    // existing student — only if changed
+    });
 
     if (changed.length === 0) {
       toast("No changes to submit. Toggle at least one student's status.");
@@ -141,7 +166,9 @@ export default function SessionRecordPage() {
 
     for (const row of changed) {
       const newStatus = edMap[row.studentId];
-      const reason = `Status correction requested by class admin: ${row.status} → ${newStatus}`;
+      const reason = row.status === null
+        ? `Attendance set by class admin for newly added student: ${newStatus}`
+        : `Status correction requested by class admin: ${row.status} → ${newStatus}`;
       try {
         const res = await fetch("/api/classadmin/requests", {
           method: "POST",
@@ -185,6 +212,17 @@ export default function SessionRecordPage() {
     s: AttendanceStatus,
   ): "success" | "destructive" | "secondary" =>
     s === "PRESENT" ? "success" : s === "LATE" ? "secondary" : "destructive";
+
+  const requestStatusVariant = (
+    s: string,
+  ): "default" | "success" | "destructive" | "secondary" =>
+    s === "APPROVED"
+      ? "success"
+      : s === "REJECTED"
+        ? "destructive"
+        : s === "EXPIRED"
+          ? "secondary"
+          : "default";
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -268,6 +306,51 @@ export default function SessionRecordPage() {
         </Card>
       )}
 
+      {/* ── My Submitted Correction Requests ─────────────────── */}
+      {myRequests.length > 0 && (
+        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
+          <CardHeader className="border-b border-[--color-border]/50 pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <ClipboardList size={15} className="text-primary" />
+              My Submitted Correction Requests
+              <span className="text-xs font-normal text-[--color-muted-foreground]">({myRequests.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <ul>
+              {myRequests.map((r, idx) => {
+                const dateLabel = new Date(r.lab_session.session_date).toLocaleDateString("en-GB", {
+                  day: "numeric", month: "short", year: "numeric",
+                });
+                return (
+                  <li
+                    key={r.id}
+                    className={`flex items-center justify-between px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-medium">
+                        {r.subject.name}
+                        <span className="ml-2 text-xs font-mono text-[--color-muted-foreground]">{r.subject.roll_number}</span>
+                      </p>
+                      <p className="text-xs text-[--color-muted-foreground]">
+                        Session #{r.lab_session.session_number} · {dateLabel}
+                        {" · "}
+                        <span className="font-medium">→ {r.requested_status}</span>
+                      </p>
+                      <p className="text-xs text-[--color-muted-foreground]">
+                        Submitted: {new Date(r.created_at).toLocaleString()}
+                        {r.reviewed_at && ` · Reviewed: ${new Date(r.reviewed_at).toLocaleString()}`}
+                      </p>
+                    </div>
+                    <Badge variant={requestStatusVariant(r.status)}>{r.status}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       {/* ── Session Detail Modal ──────────────────────────────── */}
       {openId && (() => {
         const s = markedSessions.find((x) => x.id === openId);
@@ -278,7 +361,12 @@ export default function SessionRecordPage() {
           weekday: "long", day: "numeric", month: "long", year: "numeric",
         });
         const changedCount = detail?.loaded
-          ? detail.rows.filter((row) => row.status !== null && editMap[row.studentId] !== row.status).length
+          ? detail.rows.filter((row) => {
+              const edited = editMap[row.studentId];
+              if (edited === undefined) return false;
+              if (row.status === null) return true;
+              return edited !== row.status;
+            }).length
           : 0;
 
         return (
@@ -330,24 +418,22 @@ export default function SessionRecordPage() {
                           <span className="text-sm font-medium truncate">{row.name}</span>
                           <span className="text-sm text-[--color-muted-foreground]">{row.roll_number ?? "—"}</span>
                           <div className="flex items-center gap-2">
-                            {current === null ? (
-                              <Badge variant="default" className="opacity-50 cursor-default select-none">—</Badge>
-                            ) : (
-                              <button
-                                type="button"
-                                title="Click to cycle: Present → Absent → Late → Present"
-                                onClick={() => cycleStatus(s.id, row.studentId, current)}
+                            <button
+                              type="button"
+                              title={current === null ? "Click to set status" : "Click to cycle: Present → Absent → Late → Present"}
+                              onClick={() => cycleStatus(s.id, row.studentId, current)}
+                            >
+                              <Badge
+                                variant={current === null ? "default" : statusVariant(current)}
+                                className={`cursor-pointer select-none transition-all ${current === null ? "opacity-60" : ""} ${ changed ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-[hsl(220_16%_13%)]" : "" }`}
                               >
-                                <Badge
-                                  variant={statusVariant(current)}
-                                  className={`cursor-pointer select-none transition-all ${ changed ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-[hsl(220_16%_13%)]" : "" }`}
-                                >
-                                  {current}
-                                </Badge>
-                              </button>
-                            )}
+                                {current ?? "—"}
+                              </Badge>
+                            </button>
                             {changed && (
-                              <span className="text-[10px] text-amber-500 font-medium whitespace-nowrap">was {original}</span>
+                              <span className="text-[10px] text-amber-500 font-medium whitespace-nowrap">
+                                {original === null ? "new" : `was ${original}`}
+                              </span>
                             )}
                           </div>
                         </li>

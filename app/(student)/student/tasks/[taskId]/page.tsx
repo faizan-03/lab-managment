@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -141,15 +141,23 @@ export default function StudentTaskDetailPage() {
   const [task, setTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   function loadTask() {
+    // Abort any in-flight request from a previous call
+    abortRef.current?.abort();
     const controller = new AbortController();
+    abortRef.current = controller;
+
     fetch("/api/student/tasks", { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return r.json() as Promise<{ tasks?: Task[] }>;
       })
-      .then((d) => setTask(d.tasks?.find((t) => t.id === taskId) ?? null))
+      .then((d) => {
+        if (controller.signal.aborted) return;
+        setTask(d.tasks?.find((t) => t.id === taskId) ?? null);
+      })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         toast.error("Failed to load task");
@@ -161,8 +169,8 @@ export default function StudentTaskDetailPage() {
   }
 
   useEffect(() => {
-    const controller = loadTask();
-    return () => controller.abort();
+    loadTask();
+    return () => abortRef.current?.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 

@@ -106,9 +106,18 @@ export async function selectApiKey(): Promise<SelectedKey> {
     }
 
     if (newCount <= MAX_PER_KEY) {
-      // This key has capacity — use it
+      // This key has capacity — use it.
+      // Lookup the env var AFTER confirming capacity but BEFORE returning;
+      // if the env var is missing, roll back the increment so the counter stays accurate.
+      let apiKey: string;
+      try {
+        apiKey = getApiKeyByIndex(i);
+      } catch (err) {
+        await redis.decr(key);
+        throw err;
+      }
       return {
-        apiKey:   getApiKeyByIndex(i),
+        apiKey,
         keyIndex: i,
       };
     }

@@ -91,12 +91,18 @@ export async function getTaskSectionEvaluations(
     },
   });
 
-  // Fetch queue entries for this task (latest per student)
+  // Fetch queue entries for this task — order by created_at desc so the
+  // latest entry wins during dedup (safety net; unique constraint normally
+  // ensures only one entry per task+student).
   const queueEntries = await db.evaluationQueue.findMany({
-    where:  { task_id: taskId },
-    select: { student_id: true, status: true, error_message: true },
+    where:   { task_id: taskId },
+    select:  { student_id: true, status: true, error_message: true },
+    orderBy: { created_at: "desc" },
   });
-  const queueMap = new Map(queueEntries.map((q) => [q.student_id, q]));
+  const queueMap = new Map<string, (typeof queueEntries)[number]>();
+  for (const q of queueEntries) {
+    if (!queueMap.has(q.student_id)) queueMap.set(q.student_id, q);
+  }
 
   const evalMap = new Map(evals.map((e) => [e.student_id, e]));
 
@@ -213,6 +219,13 @@ export async function bulkApproveEvaluations(params: {
   approvedBy: string;
   ipAddress:  string;
 }): Promise<{ approved: number }> {
+  // Validate task is assigned to the section (same check as other functions)
+  const assignment = await db.taskAssignment.findUnique({
+    where:  { task_id_section_id: { task_id: params.taskId, section_id: params.sectionId } },
+    select: { id: true },
+  });
+  if (!assignment) throw new Error("Task is not assigned to this section");
+
   // Fetch FAILED student IDs so we can exclude them
   const failedEntries = await db.evaluationQueue.findMany({
     where:  { task_id: params.taskId, status: "FAILED" },
@@ -223,11 +236,13 @@ export async function bulkApproveEvaluations(params: {
   // Fetch REVIEW2 rows with AI suggestions (exclude queue-FAILED students)
   const eligible = await db.studentTaskEvaluation.findMany({
     where: {
-      task_id:         params.taskId,
-      section_id:      params.sectionId,
-      status:          "REVIEW2",
-      ai_evaluated_at: { not: null },
-      student_id:      failedStudentIds.length > 0
+      task_id:             params.taskId,
+      section_id:          params.sectionId,
+      status:              "REVIEW2",
+      ai_evaluated_at:     { not: null },
+      // Exclude rows where AI didn't produce a status — don't silently default to INCOMPLETE
+      ai_suggested_status: { not: null },
+      student_id:          failedStudentIds.length > 0
         ? { notIn: failedStudentIds }
         : undefined,
     },
@@ -250,7 +265,8 @@ export async function bulkApproveEvaluations(params: {
       db.studentTaskEvaluation.update({
         where: { id: ev.id },
         data: {
-          status:       (ev.ai_suggested_status ?? "INCOMPLETE") as TaskStatus,
+          // ai_suggested_status is guaranteed non-null by the where filter above
+          status:       ev.ai_suggested_status! as TaskStatus,
           score:        ev.ai_suggested_score,
           feedback:     ev.ai_feedback,
           evaluated_by: params.approvedBy,

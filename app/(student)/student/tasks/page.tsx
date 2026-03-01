@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -193,6 +193,7 @@ function UploadWidget({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function handleUpload() {
     if (!file) return;
@@ -208,15 +209,22 @@ function UploadWidget({
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to upload");
+        let errorMsg = "Failed to upload";
+        try {
+          const data = await res.json();
+          errorMsg = (data as { error?: string }).error ?? errorMsg;
+        } catch {
+          errorMsg = res.statusText || errorMsg;
+        }
+        throw new Error(errorMsg);
       }
 
       toast.success("Assignment submitted successfully!");
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       onUploadSuccess();
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -225,6 +233,7 @@ function UploadWidget({
   return (
     <div className="flex items-center gap-2 mt-3 p-3 rounded-lg border border-[--color-border] bg-[hsl(220_16%_9%)]">
       <input
+        ref={fileInputRef}
         type="file"
         accept="application/pdf"
         id={`upload-${taskId}`}

@@ -22,6 +22,7 @@ import { NextResponse }          from "next/server";
 import { requireRole }           from "@/lib/auth/session";
 import { db }                    from "@/lib/db/prisma";
 import { uploadFile, deleteFile, BUCKETS } from "@/lib/storage/supabase";
+import { randomUUID }            from "crypto";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -143,29 +144,63 @@ export async function POST(
       );
     }
 
-    // ── Delete old PDF if present ─────────────────────────────────────────────
-    if (evaluation.submission_storage_path) {
-      await deleteFile(BUCKETS.TASK_PDFS, evaluation.submission_storage_path);
-    }
-
-    // ── Upload new PDF ────────────────────────────────────────────────────────
-    const storagePath = `task-submissions/${taskId}/${session.userId}/submission.pdf`;
+    // ── Upload to temp path (before transaction) ─────────────────────────────
+    const tempPath = `task-submissions/${taskId}/${session.userId}/submission-${randomUUID()}.pdf`;
     await uploadFile({
       bucket:      BUCKETS.TASK_PDFS,
-      path:        storagePath,
+      path:        tempPath,
       file:        buffer,
       contentType: "application/pdf",
     });
 
-    // ── Update evaluation row ─────────────────────────────────────────────────
-    await db.studentTaskEvaluation.update({
-      where: { task_id_student_id: { task_id: taskId, student_id: session.userId } },
-      data: {
-        status:                  "REVIEW1",
-        submission_storage_path: storagePath,
-        submitted_at:            new Date(),
-      },
-    });
+    let oldPath: string | null = null;
+
+    try {
+      // ── Transact: re-check state and commit atomically ──────────────────────
+      await db.$transaction(async (tx) => {
+        // Re-fetch row inside transaction to guard against concurrent updates
+        const evaluation = await tx.studentTaskEvaluation.findUnique({
+          where:  { task_id_student_id: { task_id: taskId, student_id: session.userId } },
+          select: { id: true, status: true, submission_storage_path: true },
+        });
+
+        if (!evaluation) {
+          throw Object.assign(new Error("Task not assigned to your section"), { httpStatus: 404 });
+        }
+
+        if (evaluation.status !== "PENDING" && evaluation.status !== "REVIEW1") {
+          throw Object.assign(new Error("Submission is no longer accepted for this task"), { httpStatus: 422 });
+        }
+
+        const processingEntry = await tx.evaluationQueue.findFirst({
+          where:  { task_id: taskId, student_id: session.userId, status: "PROCESSING" },
+          select: { id: true },
+        });
+        if (processingEntry) {
+          throw Object.assign(new Error("Your submission is currently being evaluated. Please wait."), { httpStatus: 409 });
+        }
+
+        oldPath = evaluation.submission_storage_path;
+
+        await tx.studentTaskEvaluation.update({
+          where: { task_id_student_id: { task_id: taskId, student_id: session.userId } },
+          data: {
+            status:                  "REVIEW1",
+            submission_storage_path: tempPath,
+            submitted_at:            new Date(),
+          },
+        });
+      });
+    } catch (txError: unknown) {
+      // Clean up temp upload — transaction failed or was rolled back
+      await deleteFile(BUCKETS.TASK_PDFS, tempPath).catch(() => {});
+      throw txError;
+    }
+
+    // ── Delete old PDF after successful commit ────────────────────────────────
+    if (oldPath) {
+      await deleteFile(BUCKETS.TASK_PDFS, oldPath).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, status: "REVIEW1" });
   } catch (error) {
@@ -175,6 +210,11 @@ export async function POST(
       }
       if (error.name === "ForbiddenError") {
         return NextResponse.json({ error: error.message }, { status: 403 });
+      }
+      // Errors thrown from inside the transaction carry a httpStatus
+      const httpStatus = (error as Error & { httpStatus?: number }).httpStatus;
+      if (httpStatus) {
+        return NextResponse.json({ error: error.message }, { status: httpStatus });
       }
     }
     console.error("[student/tasks/submit POST]", error);

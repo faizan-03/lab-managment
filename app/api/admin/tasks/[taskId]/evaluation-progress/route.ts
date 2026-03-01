@@ -4,7 +4,7 @@
  * Returns live queue progress counts for a task's evaluation run.
  * Polled every 12 seconds by the admin frontend.
  *
- * Response: { total, done, processing, failed, pending }
+ * Response: { progress: { total, done, processing, failed, pending } }
  */
 
 import { NextResponse } from "next/server";

@@ -34,6 +34,7 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/otp/send",
   "/api/auth/otp/verify",
+  "/api/about/visit",
 ]);
 
 /** During the first-login flow, only these are accessible. */

@@ -8,6 +8,7 @@ import type {
   StudentRequest,
   CorrectionRequest,
   AuditLog,
+  PageVisit,
   Pagination,
 } from "@/types/entities";
 
@@ -23,6 +24,7 @@ export type {
   StudentRequest,
   CorrectionRequest,
   AuditLog,
+  PageVisit,
   Pagination,
 };
 
@@ -116,6 +118,20 @@ export function useAuditLogs(limit = 100) {
     },
     {
       cacheKey: `admin-audit-logs-${limit}`,
+      cacheDuration: 1 * 60 * 1000, // 1 minute
+    },
+  );
+}
+
+export function useDeveloperPageVisits() {
+  return useApi<{ visits: PageVisit[] }>(
+    async () => {
+      const res = await fetch("/api/admin/developer-page-visits");
+      if (!res.ok) throw new Error("Failed to load developer page visits");
+      return res.json();
+    },
+    {
+      cacheKey: "admin-developer-page-visits",
       cacheDuration: 1 * 60 * 1000, // 1 minute
     },
   );

@@ -352,6 +352,21 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+model PageVisit {
+  id           String   @id @default(cuid())
+  page         String   @default("developer")
+  visitor_id   String?
+  visitor_name String?
+  visitor_role String?
+  ip_address   String
+  user_agent   String?
+  created_at   DateTime @default(now())
+
+  @@index([page])
+  @@index([created_at])
+  @@map("page_visits")
+}
+
 model Notification {
   id           String   @id @default(cuid())
   user_id      String

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Mail, Linkedin, Globe, Code2, BrainCircuit } from "lucide-react";
+import { VisitTracker } from "@/components/about/VisitTracker";
 
 export const metadata = {
   title: "About the Developer | LabTrack",
@@ -7,6 +8,8 @@ export const metadata = {
 
 export default function AboutPage() {
   return (
+    <>
+    <VisitTracker />
     <div className="flex justify-center">
       <div className="w-full max-w-xl">
         {/* Card */}
@@ -90,5 +93,6 @@ export default function AboutPage() {
         </div>
       </div>
     </div>
+    </>
   );
 }

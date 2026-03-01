@@ -3,7 +3,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
-import { useAuditLogs } from "@/hooks/useAdminData";
+import { useAuditLogs, useDeveloperPageVisits } from "@/hooks/useAdminData";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
 
@@ -65,6 +65,9 @@ function actionVariant(
 export default function AuditLogsPage() {
     const { data, loading, error, refetch } = useAuditLogs(100);
     const logs = data?.logs ?? [];
+
+    const { data: visitsData, loading: visitsLoading, error: visitsError, refetch: visitsRefetch } = useDeveloperPageVisits();
+    const visits = visitsData?.visits ?? [];
 
     if (loading) {
         return (
@@ -161,6 +164,79 @@ export default function AuditLogsPage() {
                         )}
                     </CardContent>
                 </Card>}
+
+                {/* ── Developer Page Visitors ───────────────────────────── */}
+                <div className="mt-8">
+                    <div>
+                        <h2 className="text-xl font-semibold">Developer Page Visitors</h2>
+                        <p className="text-sm text-[--color-muted-foreground] mt-0.5">
+                            Everyone who visited the /about developer page
+                        </p>
+                    </div>
+
+                    {visitsLoading && (
+                        <div className="mt-4">
+                            <TableSkeleton cols={3} rows={4} />
+                        </div>
+                    )}
+
+                    {visitsError && (
+                        <div className="mt-4">
+                            <ErrorState error={visitsError} onRetry={visitsRefetch} type="server" />
+                        </div>
+                    )}
+
+                    {!visitsLoading && !visitsError && (
+                        <Card className="mt-4">
+                            <CardContent className="p-0">
+                                {visits.length === 0 ? (
+                                    <p className="px-6 py-8 text-center text-sm text-[--color-muted-foreground]">
+                                        No visits recorded yet.
+                                    </p>
+                                ) : (
+                                    <ul className="divide-y divide-[--color-border]">
+                                        {visits.map((visit) => {
+                                            const timeStr = new Date(visit.created_at).toLocaleString(
+                                                "en-GB",
+                                                {
+                                                    day: "2-digit",
+                                                    month: "short",
+                                                    year: "numeric",
+                                                    hour: "2-digit",
+                                                    minute: "2-digit",
+                                                }
+                                            );
+                                            return (
+                                                <li key={visit.id} className="flex items-start gap-4 px-6 py-4">
+                                                    <Badge
+                                                        variant={visit.visitor_id ? "default" : "secondary"}
+                                                        className="mt-0.5 shrink-0 text-[10px] uppercase tracking-wide"
+                                                    >
+                                                        {visit.visitor_role ?? "Anonymous"}
+                                                    </Badge>
+
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="text-sm leading-snug">
+                                                            <span className="font-semibold">
+                                                                {visit.visitor_name ?? "Anonymous visitor"}
+                                                            </span>
+                                                            <span className="text-[--color-muted-foreground]">
+                                                                {" "}viewed the developer page
+                                                            </span>
+                                                        </p>
+                                                        <p className="text-xs text-[--color-muted-foreground] mt-0.5">
+                                                            {timeStr} · IP: {visit.ip_address}
+                                                        </p>
+                                                    </div>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+                </div>
             </div>
         </ErrorBoundary>
     );

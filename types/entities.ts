@@ -93,6 +93,17 @@ export type AuditLog = {
     } | null;
 };
 
+export type PageVisit = {
+    id: string;
+    page: string;
+    visitor_id: string | null;
+    visitor_name: string | null;
+    visitor_role: string | null;
+    ip_address: string;
+    user_agent: string | null;
+    created_at: string;
+};
+
 export type Pagination = {
     page: number;
     limit: number;

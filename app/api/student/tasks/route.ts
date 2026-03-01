@@ -70,17 +70,32 @@ export async function GET(request: Request): Promise<Response> {
     const taskIds = assignments.map((a) => a.task_id);
     const evaluations = await db.studentTaskEvaluation.findMany({
       where:  { student_id: session.userId, task_id: { in: taskIds } },
-      select: { task_id: true, status: true, score: true, feedback: true },
+      select: {
+        task_id:                 true,
+        status:                  true,
+        score:                   true,
+        feedback:                true,
+        submission_storage_path: true,
+        submitted_at:            true,
+      },
     });
 
-    const evalMap = new Map(evaluations.map((e) => [e.task_id, { status: e.status, score: e.score, feedback: e.feedback }]));
+    const evalMap = new Map(evaluations.map((e) => [e.task_id, e]));
 
-    const tasks = assignments.map((a) => ({
-      ...a.task,
-      status:   evalMap.get(a.task_id)?.status   ?? "PENDING",
-      score:    evalMap.get(a.task_id)?.score     ?? null,
-      feedback: evalMap.get(a.task_id)?.feedback ?? null,
-    }));
+    const tasks = assignments.map((a) => {
+      const ev = evalMap.get(a.task_id);
+      const status = ev?.status ?? "PENDING";
+      const isFinalized = status === "COMPLETE" || status === "INCOMPLETE";
+      return {
+        ...a.task,
+        status,
+        score:                    isFinalized ? (ev?.score ?? null) : null,
+        // Feedback only visible after admin finalizes the grade
+        feedback:                 isFinalized ? (ev?.feedback ?? null) : null,
+        submission_storage_path:  ev?.submission_storage_path ?? null,
+        submitted_at:             ev?.submitted_at?.toISOString() ?? null,
+      };
+    });
 
     return NextResponse.json({ tasks });
   } catch (error) {

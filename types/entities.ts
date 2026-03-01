@@ -125,7 +125,7 @@ export type Student = {
 
 // ── Student (portal) ──────────────────────────────────────────────────────────
 
-/** Task as seen by a student — includes submission status and score */
+/** Task as seen by a student — includes submission status, score, and AI feedback */
 export type StudentTask = {
     id: string;
     title: string;
@@ -133,8 +133,71 @@ export type StudentTask = {
     deadline: string | null;
     guidelines: string | null;
     created_at: string;
-    status: "PENDING" | "COMPLETE" | "INCOMPLETE";
+    status: TaskStatus;
     score: number | null;
+    // Submission
+    submission_storage_path: string | null;
+    submitted_at: string | null;
+    // AI-approved feedback (visible to student ONLY after admin approval)
+    feedback: string | null;
 };
 
-export type TaskStatus = "PENDING" | "COMPLETE" | "INCOMPLETE";
+export type TaskStatus =
+    | "PENDING"
+    | "REVIEW1"    // Submitted — can re-submit
+    | "REVIEW2"    // Locked — AI processing or failed
+    | "COMPLETE"
+    | "INCOMPLETE";
+
+// ── AI Evaluation ─────────────────────────────────────────────────────────────
+
+/** Queue status (EvaluationQueue.status) — separate from TaskStatus */
+export type QueueStatus = "PENDING" | "PROCESSING" | "DONE" | "FAILED";
+
+export type EvaluationQueueEntry = {
+    id: string;
+    task_id: string;
+    student_id: string;
+    status: QueueStatus;
+    created_at: string;
+    processed_at: string | null;
+    evaluation_started_at: string | null;
+    error_message: string | null;
+};
+
+/** Admin view of a student evaluation row — includes AI suggestion fields + queue status */
+export type AiEvaluationRecord = {
+    id: string;
+    student: {
+        id: string;
+        name: string;
+        email: string;
+        rollNumber: string | null;
+    };
+    // Current student TaskStatus
+    status: TaskStatus;
+    score: number | null;
+    feedback: string | null;
+    evaluated_at: string | null;
+    evaluated_by: string | null;
+    // Submission
+    submission_storage_path: string | null;
+    submitted_at: string | null;
+    // AI suggestions (pre-fill for admin)
+    ai_suggested_status: TaskStatus | null;
+    ai_suggested_score: number | null;
+    ai_feedback: string | null;
+    ai_report: string | null;
+    ai_evaluated_at: string | null;
+    // Queue state — null means not queued / already before evaluation
+    queue_status: QueueStatus | null;
+    queue_error: string | null;
+};
+
+export type EvaluationProgress = {
+    total: number;
+    done: number;
+    processing: number;
+    failed: number;
+    pending: number;
+};

@@ -20,17 +20,28 @@ import { motion } from "framer-motion";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import type { StudentTask as Task } from "@/types/entities";
 
-const STATUS_CONFIG = {
+const STATUS_CONFIG: Record<
+  Task["status"],
+  { variant: "warning" | "success" | "destructive" | "default"; label: string }
+> = {
   PENDING: {
-    variant: "warning" as const,
+    variant: "warning",
     label: "Pending",
   },
+  REVIEW1: {
+    variant: "default",
+    label: "Under Review",
+  },
+  REVIEW2: {
+    variant: "default",
+    label: "Under Review",
+  },
   COMPLETE: {
-    variant: "success" as const,
+    variant: "success",
     label: "Complete",
   },
   INCOMPLETE: {
-    variant: "destructive" as const,
+    variant: "destructive",
     label: "Incomplete",
   },
 };
@@ -53,19 +64,27 @@ function getTimeRemaining(deadline: string): {
   hours: number;
   minutes: number;
   seconds: number;
-  urgent: boolean;    // < 6 hours
+  urgent: boolean; // < 6 hours
   label: string;
 } {
   const diff = new Date(deadline).getTime() - Date.now();
   if (diff <= 0) {
-    return { expired: true, days: 0, hours: 0, minutes: 0, seconds: 0, urgent: false, label: "Expired" };
+    return {
+      expired: true,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      urgent: false,
+      label: "Expired",
+    };
   }
 
-  const days    = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours   = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
   const minutes = Math.floor((diff / (1000 * 60)) % 60);
   const seconds = Math.floor((diff / 1000) % 60);
-  const urgent  = diff < 6 * 60 * 60 * 1000;
+  const urgent = diff < 6 * 60 * 60 * 1000;
 
   const parts: string[] = [];
   if (days > 0) parts.push(`${days}d`);
@@ -73,14 +92,25 @@ function getTimeRemaining(deadline: string): {
   parts.push(`${minutes}m`);
   if (days === 0) parts.push(`${seconds}s`);
 
-  return { expired: false, days, hours, minutes, seconds, urgent, label: parts.join(" ") };
+  return {
+    expired: false,
+    days,
+    hours,
+    minutes,
+    seconds,
+    urgent,
+    label: parts.join(" "),
+  };
 }
 
 function CountdownBadge({ deadline }: { deadline: string }) {
   const [remaining, setRemaining] = useState(() => getTimeRemaining(deadline));
 
   useEffect(() => {
-    const id = setInterval(() => setRemaining(getTimeRemaining(deadline)), 1000);
+    const id = setInterval(
+      () => setRemaining(getTimeRemaining(deadline)),
+      1000,
+    );
     return () => clearInterval(id);
   }, [deadline]);
 
@@ -119,22 +149,26 @@ function ScoreBar({ score }: { score: number }) {
     return () => clearTimeout(t);
   }, []);
 
-  const pct   = (score / 5) * 100;
+  const pct = (score / 5) * 100;
   const color =
-    score >= 3.5 ? "hsl(152,60%,50%)" :
-    score >= 2.5 ? "hsl(38,92%,55%)"  :
-                   "hsl(0,72%,55%)";
+    score >= 3.5
+      ? "hsl(152,60%,50%)"
+      : score >= 2.5
+        ? "hsl(38,92%,55%)"
+        : "hsl(0,72%,55%)";
 
   return (
     <div className="flex items-center gap-2.5">
-      <span className="text-[10px] text-[--color-muted-foreground] shrink-0 w-10">Score</span>
+      <span className="text-[10px] text-[--color-muted-foreground] shrink-0 w-10">
+        Score
+      </span>
       <div className="flex-1 h-1.5 rounded-full bg-[hsl(220_16%_16%)] overflow-hidden">
         <div
           className="h-full rounded-full"
           style={{
-            width:           mounted ? `${pct}%` : "0%",
+            width: mounted ? `${pct}%` : "0%",
             backgroundColor: color,
-            transition:      "width 0.9s cubic-bezier(0.4,0,0.2,1)",
+            transition: "width 0.9s cubic-bezier(0.4,0,0.2,1)",
           }}
         />
       </div>
@@ -148,18 +182,94 @@ function ScoreBar({ score }: { score: number }) {
   );
 }
 
+// ── Upload Widget ─────────────────────────────────────────────────────────────
+
+function UploadWidget({
+  taskId,
+  onUploadSuccess,
+}: {
+  taskId: string;
+  onUploadSuccess: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleUpload() {
+    if (!file) return;
+    setUploading(true);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch(`/api/student/tasks/${taskId}/submit`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to upload");
+      }
+
+      toast.success("Assignment submitted successfully!");
+      setFile(null);
+      onUploadSuccess();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2 mt-3 p-3 rounded-lg border border-[--color-border] bg-[hsl(220_16%_9%)]">
+      <input
+        type="file"
+        accept="application/pdf"
+        id={`upload-${taskId}`}
+        className="hidden"
+        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+      />
+      <label
+        htmlFor={`upload-${taskId}`}
+        className="flex-1 cursor-pointer truncate text-sm text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
+      >
+        {file ? file.name : "Select PDF file..."}
+      </label>
+      {file && (
+        <Button size="sm" onClick={handleUpload} disabled={uploading}>
+          {uploading ? (
+            <Loader2 size={14} className="animate-spin mr-1" />
+          ) : null}
+          Submit
+        </Button>
+      )}
+      {!file && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => document.getElementById(`upload-${taskId}`)?.click()}
+        >
+          Browse
+        </Button>
+      )}
+    </div>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function StudentTasksPage() {
   const router = useRouter();
-  const [tasks,       setTasks]       = useState<Task[]>([]);
-  const [loading,     setLoading]     = useState(true);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
 
   // Auto-animate handles smooth DOM-change animations (future filtering/removal)
   const [listParent] = useAutoAnimate({ duration: 300 });
 
-  useEffect(() => {
+  const loadTasks = () => {
     fetch("/api/student/tasks")
       .then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
@@ -168,6 +278,10 @@ export default function StudentTasksPage() {
       .then((d) => setTasks(d.tasks ?? []))
       .catch(() => toast.error("Failed to load tasks"))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadTasks();
   }, []);
 
   async function openPdf(taskId: string) {
@@ -210,16 +324,19 @@ export default function StudentTasksPage() {
       ) : (
         <div ref={listParent} className="space-y-5">
           {tasks.map((t, index) => {
-            const cfg = STATUS_CONFIG[t.status];
+            const cfg = STATUS_CONFIG[t.status] || {
+              variant: "default" as any,
+              label: t.status,
+            };
             return (
               <motion.div
                 key={t.id}
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
-                  delay:    index * 0.06,
+                  delay: index * 0.06,
                   duration: 0.3,
-                  ease:     [0.4, 0, 0.2, 1],
+                  ease: [0.4, 0, 0.2, 1],
                 }}
               >
                 <Card className="overflow-hidden">
@@ -230,7 +347,9 @@ export default function StudentTasksPage() {
                         ? "h-1 bg-[hsl(152_60%_40%/0.7)]"
                         : t.status === "INCOMPLETE"
                           ? "h-1 bg-[hsl(0_72%_58%/0.7)]"
-                          : "h-1 bg-[hsl(38_92%_50%/0.7)]"
+                          : t.status === "REVIEW1" || t.status === "REVIEW2"
+                            ? "h-1 bg-[hsl(var(--primary)/0.7)]"
+                            : "h-1 bg-[hsl(38_92%_50%/0.7)]"
                     }
                   />
 
@@ -260,9 +379,7 @@ export default function StudentTasksPage() {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 mt-0.5">
-                        <Badge variant={cfg.variant}>
-                          {cfg.label}
-                        </Badge>
+                        <Badge variant={cfg.variant as any}>{cfg.label}</Badge>
                       </div>
                     </div>
                   </CardHeader>
@@ -277,7 +394,10 @@ export default function StudentTasksPage() {
                     {t.guidelines && (
                       <div className="rounded-md border border-[hsl(220_16%_22%)] bg-[hsl(220_16%_11%)] p-3">
                         <div className="flex items-center gap-1.5 mb-2">
-                          <ClipboardList size={13} className="text-[--color-muted-foreground]" />
+                          <ClipboardList
+                            size={13}
+                            className="text-[--color-muted-foreground]"
+                          />
                           <span className="text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide">
                             Guidelines
                           </span>
@@ -291,29 +411,49 @@ export default function StudentTasksPage() {
                     {/* ── Animated score bar ── */}
                     {t.score !== null && <ScoreBar score={t.score} />}
 
-                    <div className="flex gap-2 pt-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openPdf(t.id)}
-                        disabled={downloading === t.id}
-                      >
-                        {downloading === t.id ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <FileText size={13} />
+                    <div className="flex gap-2 pt-1 flex-col">
+                      <div className="flex gap-2">
+                        {t.status !== "PENDING" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openPdf(t.id)}
+                            disabled={downloading === t.id}
+                          >
+                            {downloading === t.id ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <FileText size={13} />
+                            )}
+                            View Submission
+                          </Button>
                         )}
-                        View PDF
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => router.push(`/student/tasks/${t.id}`)}
-                        className="gap-1"
-                      >
-                        Details
-                        <ArrowRight size={13} />
-                      </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => router.push(`/student/tasks/${t.id}`)}
+                          className="gap-1"
+                        >
+                          Details
+                          <ArrowRight size={13} />
+                        </Button>
+                      </div>
+
+                      {/* Upload Widget for PENDING or REVIEW1 tasks */}
+                      {(t.status === "PENDING" || t.status === "REVIEW1") && (
+                        <div className="mt-2 text-sm text-[--color-muted-foreground]">
+                          {t.status === "REVIEW1" && (
+                            <p className="mb-2 text-xs text-[hsl(38_92%_68%)]">
+                              You can re-upload your submission while it is
+                              still under AI review.
+                            </p>
+                          )}
+                          <UploadWidget
+                            taskId={t.id}
+                            onUploadSuccess={loadTasks}
+                          />
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -325,4 +465,3 @@ export default function StudentTasksPage() {
     </div>
   );
 }
-

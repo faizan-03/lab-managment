@@ -70,12 +70,16 @@ export async function PATCH(
       taskId,
       sectionId,
       gradedBy:  session.userId,
-      entries:   data.evaluations.map((e) => ({
-        studentId: e.studentId,
-        status:    e.status,
-        score:     e.score,
-        feedback:  e.feedback,
-      })),
+      entries:   data.evaluations
+        .filter((e): e is typeof e & { status: "COMPLETE" | "INCOMPLETE" } =>
+          e.status === "COMPLETE" || e.status === "INCOMPLETE",
+        )
+        .map((e) => ({
+          studentId: e.studentId,
+          status:    e.status,
+          score:     e.score,
+          feedback:  e.feedback,
+        })),
       ipAddress: ip,
     });
 
@@ -87,6 +91,40 @@ export async function PATCH(
       if (error.message.includes("not assigned")) return NextResponse.json({ error: error.message }, { status: 404 });
     }
     console.error("[evaluate PATCH]", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+// ── POST — bulk-approve AI evaluations ───────────────────────────────────────
+
+/**
+ * Bulk-approves all AI-evaluated (REVIEW2 + ai_evaluated_at) students.
+ * Excludes students whose queue entry is FAILED (those need manual grading).
+ */
+export async function POST(
+  request: Request,
+  { params }: RouteParams,
+): Promise<Response> {
+  try {
+    const session               = await requireRole("ADMIN");
+    const ip                    = getIpAddress(request);
+    const { taskId, sectionId } = await params;
+    const { bulkApproveEvaluations } = await import("@/lib/services/evaluationService");
+
+    const { approved } = await bulkApproveEvaluations({
+      taskId,
+      sectionId,
+      approvedBy: session.userId,
+      ipAddress:  ip,
+    });
+
+    return NextResponse.json({ success: true, approved });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });
+      if (error.name === "ForbiddenError")       return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    console.error("[evaluate POST bulk-approve]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

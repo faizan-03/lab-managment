@@ -28,6 +28,8 @@ enum TaskStatus {
   COMPLETE
   INCOMPLETE
   PENDING
+  REVIEW1 // Submitted — student can still re-submit
+  REVIEW2 // Locked — queue picked it (or AI failed, stays here)
 }
 
 enum AttendanceStatus {
@@ -76,6 +78,8 @@ enum AuditAction {
   FILE_UPLOADED
   SESSION_DELETED
   SECTION_DELETED
+  AI_EVALUATION_TRIGGERED
+  AI_EVALUATION_COMPLETE
 }
 
 // ============================================================
@@ -205,6 +209,18 @@ model StudentTaskEvaluation {
   created_at   DateTime   @default(now())
   updated_at   DateTime   @updatedAt
 
+  // ── AI evaluation fields ─────────────────────────────────
+  // Path within the "labs" Supabase bucket (no permanent URLs stored)
+  submission_storage_path String?
+  submitted_at            DateTime?
+  ai_suggested_status     TaskStatus?
+  ai_suggested_score      Float?
+  // Short student-facing summary (shown after admin approval)
+  ai_feedback             String?
+  // Full markdown report — admin-only, never sent to students
+  ai_report               String?
+  ai_evaluated_at         DateTime?
+
   task      Task  @relation(fields: [task_id], references: [id], onDelete: Cascade)
   student   User  @relation("StudentEvaluations", fields: [student_id], references: [id], onDelete: Cascade)
   evaluator User? @relation("EvaluatorEvaluations", fields: [evaluated_by], references: [id])
@@ -217,16 +233,40 @@ model StudentTaskEvaluation {
 }
 
 model GradeSettings {
-  id                    String   @id @default("singleton")
+  id                 String   @id @default("singleton")
   // Master toggle — if false, no grade info is shown to students
-  is_visible            Boolean  @default(true)
-  show_percentage       Boolean  @default(true)
-  show_letter_grade     Boolean  @default(true)
+  is_visible         Boolean  @default(true)
+  show_percentage    Boolean  @default(true)
+  show_letter_grade  Boolean  @default(true)
   // Max points per attendance session (denominator). Default 5.
-  attendance_max_pts    Float    @default(5)
-  updated_at            DateTime @updatedAt
+  attendance_max_pts Float    @default(5)
+  updated_at         DateTime @updatedAt
 
   @@map("grade_settings")
+}
+
+// ── AI Evaluation Queue ─────────────────────────────────────────
+
+/// Queue status values (NOT a TaskStatus — separate concept):
+/// PENDING → PROCESSING → DONE
+///                      ↘ FAILED  (student TaskStatus stays REVIEW2)
+model EvaluationQueue {
+  id                    String    @id @default(cuid())
+  task_id               String
+  student_id            String
+  // PENDING | PROCESSING | DONE | FAILED
+  status                String    @default("PENDING")
+  created_at            DateTime  @default(now())
+  // Set when status transitions to DONE
+  processed_at          DateTime?
+  // Set when status transitions to PROCESSING (for stuck-state detection)
+  evaluation_started_at DateTime?
+  // Populated on FAILED — stores raw error or Gemini output snippet
+  error_message         String?
+
+  @@unique([task_id, student_id]) // prevents double-insert
+  @@index([task_id, status]) // fast PENDING polls every 12s
+  @@map("evaluation_queue")
 }
 
 model LabSession {
@@ -370,7 +410,7 @@ model PageVisit {
 model Notification {
   id           String   @id @default(cuid())
   user_id      String
-  type         String   // "task_assigned", "deadline_approaching", "grade_updated", "attendance_marked", "request_pending", "system_alert"
+  type         String // "task_assigned", "deadline_approaching", "grade_updated", "attendance_marked", "request_pending", "system_alert"
   title        String
   message      String
   timestamp    DateTime @default(now())

@@ -10,23 +10,37 @@ import {
   Clock,
   ArrowLeft,
   ClipboardList,
+  Upload,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { StudentTask as Task } from "@/types/entities";
 
-const STATUS_CONFIG = {
+const STATUS_CONFIG: Record<
+  Task["status"],
+  { variant: "warning" | "success" | "destructive" | "default"; label: string }
+> = {
   PENDING: {
-    variant: "warning" as const,
+    variant: "warning",
     label: "Pending",
   },
+  REVIEW1: {
+    variant: "default",
+    label: "Under Review",
+  },
+  REVIEW2: {
+    variant: "default",
+    label: "Under Review",
+  },
   COMPLETE: {
-    variant: "success" as const,
+    variant: "success",
     label: "Complete",
   },
   INCOMPLETE: {
-    variant: "destructive" as const,
+    variant: "destructive",
     label: "Incomplete",
   },
 };
@@ -49,6 +63,76 @@ function formatDate(iso: string) {
   });
 }
 
+// ── Upload Widget ─────────────────────────────────────────────────────────────
+
+function UploadWidget({
+  taskId,
+  onUploadSuccess,
+}: {
+  taskId: string;
+  onUploadSuccess: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleUpload() {
+    if (!file) return;
+    setUploading(true);
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const res = await fetch(`/api/student/tasks/${taskId}/submit`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error((data as { error?: string }).error ?? "Failed to upload");
+      }
+      toast.success("Assignment submitted successfully!");
+      setFile(null);
+      onUploadSuccess();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2 p-3 rounded-lg border border-[--color-border] bg-[hsl(220_16%_9%)]">
+      <input
+        type="file"
+        accept="application/pdf"
+        id="detail-upload"
+        className="hidden"
+        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+      />
+      <label
+        htmlFor="detail-upload"
+        className="flex-1 cursor-pointer truncate text-sm text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
+      >
+        {file ? file.name : "Select PDF file…"}
+      </label>
+      {file ? (
+        <Button size="sm" onClick={handleUpload} disabled={uploading}>
+          {uploading ? <Loader2 size={14} className="animate-spin mr-1" /> : null}
+          Submit
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => document.getElementById("detail-upload")?.click()}
+        >
+          <Upload size={13} className="mr-1" />
+          Browse
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function StudentTaskDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -58,7 +142,7 @@ export default function StudentTaskDetailPage() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
 
-  useEffect(() => {
+  function loadTask() {
     const controller = new AbortController();
     fetch("/api/student/tasks", { signal: controller.signal })
       .then(async (r) => {
@@ -73,9 +157,13 @@ export default function StudentTaskDetailPage() {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      controller.abort();
-    };
+    return controller;
+  }
+
+  useEffect(() => {
+    const controller = loadTask();
+    return () => controller.abort();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 
   async function openPdf() {
@@ -142,7 +230,10 @@ export default function StudentTaskDetailPage() {
       {/* Title + status */}
       <div className="flex items-start justify-between gap-4">
         <h1 className="text-2xl font-semibold leading-snug">{task.title}</h1>
-        <Badge variant={cfg.variant} className="shrink-0 mt-1 text-sm px-3 py-1">
+        <Badge
+          variant={cfg.variant}
+          className="shrink-0 mt-1 text-sm px-3 py-1"
+        >
           {cfg.label}
         </Badge>
       </div>
@@ -194,7 +285,10 @@ export default function StudentTaskDetailPage() {
         <Card className="border-[hsl(220_16%_24%)]">
           <CardHeader className="pb-2">
             <div className="flex items-center gap-2">
-              <ClipboardList size={15} className="text-[--color-muted-foreground]" />
+              <ClipboardList
+                size={15}
+                className="text-[--color-muted-foreground]"
+              />
               <CardTitle className="text-base">Guidelines</CardTitle>
             </div>
           </CardHeader>
@@ -207,6 +301,75 @@ export default function StudentTaskDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Result card for COMPLETE / INCOMPLETE */}
+      {(task.status === "COMPLETE" || task.status === "INCOMPLETE") && (
+        <Card
+          className={
+            task.status === "COMPLETE"
+              ? "border-[hsl(152_60%_35%/0.5)] bg-[hsl(152_60%_6%)]"
+              : "border-[hsl(0_72%_35%/0.5)] bg-[hsl(0_72%_6%)]"
+          }
+        >
+          <CardContent className="pt-4 pb-4 space-y-3">
+            <div className="flex items-center gap-2">
+              {task.status === "COMPLETE" ? (
+                <CheckCircle2 size={18} className="text-[hsl(152_60%_55%)]" />
+              ) : (
+                <XCircle size={18} className="text-[hsl(0_72%_55%)]" />
+              )}
+              <span className="font-medium text-sm">
+                {task.status === "COMPLETE" ? "Task Complete" : "Task Incomplete"}
+              </span>
+              {task.score !== null && (
+                <span className="ml-auto text-sm font-semibold tabular-nums">
+                  Score: {task.score} / 5
+                </span>
+              )}
+            </div>
+            {task.feedback && (
+              <p className="text-sm text-[--color-muted-foreground] leading-relaxed border-t border-[hsl(220_16%_20%)] pt-3">
+                {task.feedback}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Status hint for REVIEW1 / REVIEW2 */}
+      {task.status === "REVIEW1" && (
+        <p className="text-xs text-[hsl(38_92%_68%)] -mt-1">
+          📋 Submitted — Under Review. You may re-submit before the deadline.
+        </p>
+      )}
+      {task.status === "REVIEW2" && (
+        <p className="text-xs text-[--color-muted-foreground] -mt-1">
+          🔒 Under Review — submission is now closed.
+        </p>
+      )}
+
+      {/* Upload widget for PENDING / REVIEW1 */}
+      {(task.status === "PENDING" || task.status === "REVIEW1") &&
+        task.deadline &&
+        new Date() < new Date(task.deadline) && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Upload size={15} />
+                {task.status === "PENDING" ? "Submit Your Work" : "Re-submit Your Work"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <UploadWidget
+                taskId={taskId}
+                onUploadSuccess={() => {
+                  setLoading(true);
+                  loadTask();
+                }}
+              />
+            </CardContent>
+          </Card>
+        )}
 
       {/* Actions */}
       <div className="flex gap-2 pt-1">

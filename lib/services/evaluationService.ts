@@ -5,77 +5,62 @@
  *
  * Responsibilities:
  *   - Fetch all student evaluations for a task+section (Admin view)
- *   - Bulk-grade students with status + private feedback
- *   - Emit TASK_EVALUATED audit log per student actually graded
+ *     Includes AI suggestion fields and live queue status
+ *   - Grade individual students (manual) or bulk-approve AI suggestions
+ *   - Enforce valid transition: only REVIEW2 → COMPLETE | INCOMPLETE
  *
- * RBAC is enforced at the route-handler layer (requireRole("ADMIN")).
- * This service trusts that the caller is already verified as Admin.
+ * RBAC: enforced at route layer (requireRole("ADMIN")).
  *
- * Privacy rules:
- *   - feedback is returned in the Admin view (Admin has full access)
- *   - feedback must NEVER be returned to students via /api/student/* routes
+ * Privacy:
+ *   - ai_report is Admin-only; never returned to students
+ *   - student-facing feedback only visible after admin saves (status ≥ COMPLETE)
  */
 
 import type { TaskStatus } from "@prisma/client";
 import { db }              from "@/lib/db/prisma";
 import { writeAuditLog }   from "@/lib/db/audit";
+import type { AiEvaluationRecord, EvaluationProgress } from "@/types/entities";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface EvaluationRecord {
-  id:          string;
-  status:      TaskStatus;
-  score:       number | null;
-  feedback:    string | null;
-  evaluatedAt: Date | null;
-  evaluatedBy: string | null;
-  student: {
-    id:          string;
-    name:        string;
-    email:       string;
-    rollNumber:  string | null;
-  };
-}
-
 export interface GradeEntry {
   studentId: string;
-  status:    "COMPLETE" | "INCOMPLETE" | "PENDING";
+  status:    "COMPLETE" | "INCOMPLETE";
   score?:    number;
   feedback?: string;
 }
 
 export interface GradeStudentsParams {
-  taskId:      string;
-  sectionId:   string;
-  gradedBy:    string;
-  entries:     GradeEntry[];
-  ipAddress:   string;
+  taskId:     string;
+  sectionId:  string;
+  gradedBy:   string;
+  entries:    GradeEntry[];
+  ipAddress:  string;
 }
 
+// ── Queries ───────────────────────────────────────────────────────────────────
 
+/**
+ * Returns all student evaluation records for a task+section.
+ * Includes AI suggestion fields and the latest queue status per student.
+ */
 export async function getTaskSectionEvaluations(
   taskId:    string,
   sectionId: string,
-): Promise<EvaluationRecord[]> {
-  // Verify the assignment exists
+): Promise<AiEvaluationRecord[]> {
   const assignment = await db.taskAssignment.findUnique({
-    where: { task_id_section_id: { task_id: taskId, section_id: sectionId } },
+    where:  { task_id_section_id: { task_id: taskId, section_id: sectionId } },
     select: { id: true },
   });
+  if (!assignment) throw new Error("Task is not assigned to this section");
 
-  if (!assignment) {
-    throw new Error("Task is not assigned to this section");
-  }
-
-  // All active students (and classadmins) currently in the section
   const students = await db.user.findMany({
-    where:   { section_id: sectionId, role: { in: ["STUDENT", "CLASSADMIN"] } },
-    select:  { id: true, name: true, email: true, roll_number: true },
+    where:  { section_id: sectionId, role: { in: ["STUDENT", "CLASSADMIN"] } },
+    select: { id: true, name: true, email: true, roll_number: true },
   });
-
   if (students.length === 0) return [];
 
-  // Backfill any missing evaluation rows (covers students added after task assignment)
+  // Backfill missing evaluation rows
   await db.studentTaskEvaluation.createMany({
     data: students.map((s) => ({
       task_id:    taskId,
@@ -85,41 +70,64 @@ export async function getTaskSectionEvaluations(
     skipDuplicates: true,
   });
 
-  // Fetch the (now-complete) evaluation set for this task+section
+  // Fetch evaluations with all fields
   const evals = await db.studentTaskEvaluation.findMany({
     where:  { task_id: taskId, section_id: sectionId },
     select: {
-      id:           true,
-      student_id:   true,
-      status:       true,
-      score:        true,
-      feedback:     true,
-      evaluated_at: true,
-      evaluated_by: true,
+      id:                      true,
+      student_id:              true,
+      status:                  true,
+      score:                   true,
+      feedback:                true,
+      evaluated_at:            true,
+      evaluated_by:            true,
+      submission_storage_path: true,
+      submitted_at:            true,
+      ai_suggested_status:     true,
+      ai_suggested_score:      true,
+      ai_feedback:             true,
+      ai_report:               true,
+      ai_evaluated_at:         true,
     },
   });
 
+  // Fetch queue entries for this task (latest per student)
+  const queueEntries = await db.evaluationQueue.findMany({
+    where:  { task_id: taskId },
+    select: { student_id: true, status: true, error_message: true },
+  });
+  const queueMap = new Map(queueEntries.map((q) => [q.student_id, q]));
+
   const evalMap = new Map(evals.map((e) => [e.student_id, e]));
 
-  // Use flatMap so that any student whose eval row is missing (e.g., the
-  // createMany insert was skipped due to an FK violation from a mid-request
-  // deletion) is silently omitted rather than throwing at runtime.
   return students.flatMap((s) => {
     const ev = evalMap.get(s.id);
     if (!ev) return [];
+
+    const q = queueMap.get(s.id);
+
     return [{
-      id:          ev.id,
-      status:      ev.status,
-      score:       ev.score,
-      feedback:    ev.feedback,
-      evaluatedAt: ev.evaluated_at,
-      evaluatedBy: ev.evaluated_by,
+      id: ev.id,
       student: {
         id:         s.id,
         name:       s.name,
         email:      s.email,
         rollNumber: s.roll_number,
       },
+      status:                  ev.status as unknown as AiEvaluationRecord["status"],
+      score:                   ev.score,
+      feedback:                ev.feedback,
+      evaluated_at:            ev.evaluated_at?.toISOString() ?? null,
+      evaluated_by:            ev.evaluated_by,
+      submission_storage_path: ev.submission_storage_path,
+      submitted_at:            ev.submitted_at?.toISOString() ?? null,
+      ai_suggested_status:     ev.ai_suggested_status as unknown as AiEvaluationRecord["ai_suggested_status"],
+      ai_suggested_score:      ev.ai_suggested_score,
+      ai_feedback:             ev.ai_feedback,
+      ai_report:               ev.ai_report,
+      ai_evaluated_at:         ev.ai_evaluated_at?.toISOString() ?? null,
+      queue_status:            (q?.status as AiEvaluationRecord["queue_status"]) ?? null,
+      queue_error:             q?.error_message ?? null,
     }];
   });
 }
@@ -127,27 +135,16 @@ export async function getTaskSectionEvaluations(
 // ── Commands ──────────────────────────────────────────────────────────────────
 
 /**
- * Bulk-grades students on a task within a section.
- *
- * Each entry sets the student's status (COMPLETE | INCOMPLETE) and optional
- * private feedback. Only evaluations for students actually in the
- * StudentTaskEvaluation table for this task+section are updated.
- *
- * All updates run inside a single transaction.
- * Audit logs are written only for entries that actually updated a row.
+ * Saves an admin's manual grade for a single student.
+ * Valid source states: REVIEW1, REVIEW2 (not COMPLETE/INCOMPLETE — use re-open pattern if needed).
  */
 export async function gradeStudents(params: GradeStudentsParams): Promise<void> {
-  // Verify task → section assignment
   const assignment = await db.taskAssignment.findUnique({
     where:  { task_id_section_id: { task_id: params.taskId, section_id: params.sectionId } },
     select: { id: true },
   });
+  if (!assignment) throw new Error("Task is not assigned to this section");
 
-  if (!assignment) {
-    throw new Error("Task is not assigned to this section");
-  }
-
-  // Pre-fetch evaluation IDs so the audit log can reference them
   const evalRows = await db.studentTaskEvaluation.findMany({
     where: {
       task_id:    params.taskId,
@@ -160,7 +157,6 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
 
   const now = new Date();
 
-  // Atomic bulk update inside a transaction — capture per-entry counts
   const updateResults = await db.$transaction(
     params.entries.map((entry) =>
       db.studentTaskEvaluation.updateMany({
@@ -168,6 +164,8 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
           task_id:    params.taskId,
           student_id: entry.studentId,
           section_id: params.sectionId,
+          // Only update REVIEW1/REVIEW2 rows — not already-finalized rows
+          status:     { in: ["REVIEW1", "REVIEW2"] },
         },
         data: {
           status:       entry.status as TaskStatus,
@@ -180,8 +178,6 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
     ),
   );
 
-  // Audit log per student that was actually updated (count > 0)
-  // Awaited so failures surface to the caller
   await Promise.all(
     params.entries
       .filter((_, i) => updateResults[i].count > 0)
@@ -196,9 +192,116 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
             sectionId: params.sectionId,
             studentId: entry.studentId,
             status:    entry.status,
+            manual:    true,
           },
           ipAddress: params.ipAddress,
         }),
       ),
   );
+}
+
+/**
+ * Bulk-approves all AI-evaluated (REVIEW2 + ai_evaluated_at set) students.
+ * Sets their status and score from ai_suggested_* fields.
+ * Excludes FAILED queue entries (those remain REVIEW2 for manual grading).
+ *
+ * Returns the number of students approved.
+ */
+export async function bulkApproveEvaluations(params: {
+  taskId:     string;
+  sectionId:  string;
+  approvedBy: string;
+  ipAddress:  string;
+}): Promise<{ approved: number }> {
+  // Fetch FAILED student IDs so we can exclude them
+  const failedEntries = await db.evaluationQueue.findMany({
+    where:  { task_id: params.taskId, status: "FAILED" },
+    select: { student_id: true },
+  });
+  const failedStudentIds = failedEntries.map((e) => e.student_id);
+
+  // Fetch REVIEW2 rows with AI suggestions (exclude queue-FAILED students)
+  const eligible = await db.studentTaskEvaluation.findMany({
+    where: {
+      task_id:         params.taskId,
+      section_id:      params.sectionId,
+      status:          "REVIEW2",
+      ai_evaluated_at: { not: null },
+      student_id:      failedStudentIds.length > 0
+        ? { notIn: failedStudentIds }
+        : undefined,
+    },
+    select: {
+      id:                  true,
+      student_id:          true,
+      ai_suggested_status: true,
+      ai_suggested_score:  true,
+      ai_feedback:         true,
+    },
+  });
+
+  if (eligible.length === 0) return { approved: 0 };
+
+  const now = new Date();
+
+  // Bulk update in a transaction
+  await db.$transaction(
+    eligible.map((ev) =>
+      db.studentTaskEvaluation.update({
+        where: { id: ev.id },
+        data: {
+          status:       (ev.ai_suggested_status ?? "INCOMPLETE") as TaskStatus,
+          score:        ev.ai_suggested_score,
+          feedback:     ev.ai_feedback,
+          evaluated_by: params.approvedBy,
+          evaluated_at: now,
+        },
+      }),
+    ),
+  );
+
+  // Audit log per student
+  await Promise.all(
+    eligible.map((ev) =>
+      writeAuditLog({
+        actorId:    params.approvedBy,
+        action:     "TASK_EVALUATED",
+        entityType: "student_task_evaluation",
+        entityId:   ev.id,
+        metadata: {
+          taskId:    params.taskId,
+          sectionId: params.sectionId,
+          studentId: ev.student_id,
+          status:    ev.ai_suggested_status,
+          bulkAI:    true,
+        },
+        ipAddress: params.ipAddress,
+      }),
+    ),
+  );
+
+  return { approved: eligible.length };
+}
+
+/**
+ * Returns queue progress counts for a task.
+ * Exported so the progress route can reuse this without duplicating groupBy logic.
+ */
+export async function getEvaluationProgress(taskId: string): Promise<EvaluationProgress> {
+  const rows = await db.evaluationQueue.groupBy({
+    by:    ["status"],
+    where: { task_id: taskId },
+    _count: { status: true },
+  });
+
+  const progress: EvaluationProgress = { total: 0, done: 0, processing: 0, failed: 0, pending: 0 };
+  for (const r of rows) {
+    const n = r._count.status;
+    progress.total += n;
+    if (r.status === "DONE")       progress.done       += n;
+    if (r.status === "PROCESSING") progress.processing += n;
+    if (r.status === "FAILED")     progress.failed     += n;
+    if (r.status === "PENDING")    progress.pending    += n;
+  }
+  return progress;
 }

@@ -52,18 +52,7 @@ export interface GradeStudentsParams {
   ipAddress:   string;
 }
 
-// ── Queries ───────────────────────────────────────────────────────────────────
 
-/**
- * Returns all evaluations for the given task+section combination.
- * Includes private feedback — Admin eyes only.
- *
- * Queries from the STUDENT side so that any active section member always
- * appears — even students added after the task was assigned. Missing
- * StudentTaskEvaluation rows are backfilled automatically with PENDING status.
- *
- * Throws a descriptive error if the task is not assigned to the section.
- */
 export async function getTaskSectionEvaluations(
   taskId:    string,
   sectionId: string,
@@ -112,9 +101,13 @@ export async function getTaskSectionEvaluations(
 
   const evalMap = new Map(evals.map((e) => [e.student_id, e]));
 
-  return students.map((s) => {
-    const ev = evalMap.get(s.id)!; // guaranteed present after createMany
-    return {
+  // Use flatMap so that any student whose eval row is missing (e.g., the
+  // createMany insert was skipped due to an FK violation from a mid-request
+  // deletion) is silently omitted rather than throwing at runtime.
+  return students.flatMap((s) => {
+    const ev = evalMap.get(s.id);
+    if (!ev) return [];
+    return [{
       id:          ev.id,
       status:      ev.status,
       score:       ev.score,
@@ -127,7 +120,7 @@ export async function getTaskSectionEvaluations(
         email:      s.email,
         rollNumber: s.roll_number,
       },
-    };
+    }];
   });
 }
 

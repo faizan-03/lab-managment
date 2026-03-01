@@ -53,7 +53,7 @@ export default function EvaluateSectionPage() {
         const raw = d.evaluations ?? [];
         // Apply natural sort by roll number (handles any format, nulls last)
         const sorted = [...raw].sort((a, b) =>
-          compareRollNumbers(a.rollNumber, b.rollNumber),
+          compareRollNumbers(a.student.rollNumber, b.student.rollNumber),
         );
         setEvaluations(sorted);
 

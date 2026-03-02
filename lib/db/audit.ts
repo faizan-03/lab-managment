@@ -19,6 +19,20 @@
 import type { AuditAction } from "@prisma/client";
 import { db } from "./prisma";
 
+/**
+ * Transaction client as produced by this project's extended PrismaClient.
+ *
+ * Prisma's interactive transaction passes an Omit of the extended client
+ * (strips $connect/$disconnect/$on/$transaction/$extends/$use), which is
+ * structurally different from the generic Prisma.TransactionClient that
+ * assumes DefaultArgs. We derive the type directly from the singleton so
+ * it always tracks the actual shape of `tx` inside `db.$transaction`.
+ */
+type DbTransactionClient = Omit<
+  typeof db,
+  "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends" | "$use"
+>;
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface AuditLogParams {
@@ -50,9 +64,17 @@ export interface AuditLogParams {
  * This is a fire-and-forget-safe async function — callers may await it to
  * ensure the log is persisted before responding, or omit the await when the
  * log is non-critical to the response path (e.g. token refresh).
+ *
+ * Pass the transaction client (`tx`) when writing the audit log inside a
+ * `db.$transaction` callback so the insert is part of the same transaction
+ * and is automatically rolled back if the transaction fails.
  */
-export async function writeAuditLog(params: AuditLogParams): Promise<void> {
-  await db.auditLog.create({
+export async function writeAuditLog(
+  params: AuditLogParams,
+  tx?: DbTransactionClient,
+): Promise<void> {
+  const client = tx ?? db;
+  await client.auditLog.create({
     data: {
       actor_id:    params.actorId,
       action:      params.action,

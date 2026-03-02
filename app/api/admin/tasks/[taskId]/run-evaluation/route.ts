@@ -111,7 +111,7 @@ export async function POST(
         skipDuplicates: true,
       });
 
-      // Audit log
+      // Audit log — runs on the same tx so it rolls back with the transaction
       await writeAuditLog({
         actorId:    session.userId,
         action:     "AI_EVALUATION_TRIGGERED",
@@ -119,7 +119,7 @@ export async function POST(
         entityId:   taskId,
         metadata:   { queued: review1Students.length, taskTitle: task.title },
         ipAddress:  ip,
-      });
+      }, tx);
 
       return { kind: "queued" as const, queued: review1Students.length };
     });

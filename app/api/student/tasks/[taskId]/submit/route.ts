@@ -193,13 +193,17 @@ export async function POST(
       });
     } catch (txError: unknown) {
       // Clean up temp upload — transaction failed or was rolled back
-      await deleteFile(BUCKETS.TASK_PDFS, tempPath).catch(() => {});
+        await deleteFile(BUCKETS.TASK_PDFS, tempPath).catch((err) => {
+       console.warn("[student/tasks/submit] Failed to cleanup temp file:", tempPath, err);
+      });
       throw txError;
     }
 
     // ── Delete old PDF after successful commit ────────────────────────────────
     if (oldPath) {
-      await deleteFile(BUCKETS.TASK_PDFS, oldPath).catch(() => {});
+       await deleteFile(BUCKETS.TASK_PDFS, oldPath).catch((err) => {
+       console.warn("[student/tasks/submit] Failed to delete old submission:", oldPath, err);
+      });
     }
 
     return NextResponse.json({ success: true, status: "REVIEW1" });

@@ -1,28 +1,8 @@
-/**
- * lib/ai/gemini.ts
- *
- * Gemini 2.5 Flash integration for PDF task evaluation.
- *
- * Responsibilities:
- *   - Upload a PDF buffer to the Gemini File API
- *   - Call gemini-2.5-flash with the file URI + evaluation prompt
- *   - Safely parse and Zod-validate the JSON response
- *   - Enforce a 55-second Promise.race timeout
- *
- * Error contract:
- *   All errors are thrown (not caught here). The caller (process-next route)
- *   is responsible for catching and marking the queue entry as FAILED.
- *
- * Server-only — never import from client code.
- */
-
 import { GoogleGenAI }  from "@google/genai";
 import { z }            from "zod";
 import { tmpdir }       from "os";
 import { join }         from "path";
 import { writeFile, unlink } from "fs/promises";
-
-// ── Response schema (Zod) ─────────────────────────────────────────────────────
 
 const GeminiResponseSchema = z.object({
   status:   z.enum(["COMPLETE", "INCOMPLETE"]),
@@ -33,13 +13,7 @@ const GeminiResponseSchema = z.object({
 
 export type GeminiEvalResult = z.infer<typeof GeminiResponseSchema>;
 
-// ── Prompt injection sanitization ─────────────────────────────────────────────
 
-/**
- * Sanitizes a user-controlled string before embedding it in the evaluation prompt.
- * Neutralizes known meta-instruction trigger phrases and escapes special characters
- * via JSON.stringify so they cannot break out of the prompt data block.
- */
 const INJECTION_PATTERNS = [
   /ignore\s+(all\s+)?(previous|above)\s+instructions?/gi,
   /disregard\s+(all\s+)?(previous|above)\s+instructions?/gi,
@@ -56,12 +30,8 @@ function sanitizeField(value: string): string {
     sanitized = sanitized.replace(pattern, "[removed]");
   }
   sanitized = sanitized.slice(0, 8000);
-  // JSON.stringify escapes backslashes, quotes, newlines and control chars;
-  // strip the surrounding double-quotes it adds.
   return JSON.stringify(sanitized).slice(1, -1);
 }
-
-// ── Evaluation prompt template ────────────────────────────────────────────────
 
 function buildPrompt(
   taskTitle: string,
@@ -150,14 +120,7 @@ The JSON structure must be exactly:
 }
 `;
 }
-// ── File API upload ───────────────────────────────────────────────────────────
 
-/**
- * Uploads a PDF buffer to the Gemini File API.
- * Returns the fileUri used in subsequent content generation calls.
- *
- * Google automatically deletes uploaded files after 48 hours.
- */
 export async function uploadPdfToGemini(
   buffer:  Buffer,
   apiKey:  string,
@@ -187,7 +150,6 @@ export async function uploadPdfToGemini(
   }
 }
 
-// ── Evaluation call ───────────────────────────────────────────────────────────
 
 export interface EvaluateParams {
   fileUri:     string;
@@ -199,15 +161,6 @@ export interface EvaluateParams {
 
 const TIMEOUT_MS = 55_000;
 
-/**
- * Calls Gemini 2.5 Flash with the uploaded file and evaluation prompt.
- * - Enforces a 55-second Promise.race timeout (SDK does not expose AbortSignal).
- * - Strips markdown code fences before JSON.parse (Gemini occasionally wraps).
- * - Validates the parsed object against GeminiResponseSchema (Zod).
- *
- * Throws on timeout, network error, JSON parse failure, or Zod validation error.
- * The caller must catch and mark the queue entry as FAILED.
- */
 export async function evaluateSubmission(
   params: EvaluateParams,
 ): Promise<GeminiEvalResult> {

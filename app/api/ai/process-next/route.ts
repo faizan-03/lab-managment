@@ -1,26 +1,3 @@
-/**
- * POST /api/ai/process-next
- *
- * Processes one student evaluation per call.
- * Called by the admin frontend every 12 seconds while evaluation is active.
- *
- * Protected by x-process-secret header (not a user session — this is an
- * internal server-to-server route triggered by the admin browser).
- *
- * Flow:
- *   1. Recover any stuck PROCESSING entries > 5 min old → PENDING
- *   2. Atomically pick one PENDING entry via FOR UPDATE SKIP LOCKED
- *   3. Idempotency check: if already ai_evaluated_at → mark DONE, skip
- *   4. Select API key (Redis INCR-then-check) → DailyLimitError if exhausted
- *   5. Download PDF buffer from Supabase
- *   6. Upload to Gemini File API → get fileUri
- *   7. Call evaluateSubmission() → Zod-validated result
- *   8. Save AI fields to StudentTaskEvaluation → mark queue DONE
- *   9. Return progress counts
- *
- * On any error in steps 5-8: mark queue entry FAILED with error_message.
- */
-
 import { NextResponse }                     from "next/server";
 import { db }                               from "@/lib/db/prisma";
 import { requireRole }                      from "@/lib/auth/session";

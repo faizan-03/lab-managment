@@ -93,7 +93,12 @@ function UploadWidget({
       setFile(null);
       onUploadSuccess();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Upload failed");
+      const msg = err instanceof Error ? err.message : "Upload failed";
+      toast.error(
+        msg === "Failed to fetch"
+          ? "Upload failed — check your internet connection and try again."
+          : msg,
+      );
     } finally {
       setUploading(false);
     }
@@ -103,7 +108,7 @@ function UploadWidget({
     <div className="flex items-center gap-2 p-3 rounded-lg border border-[--color-border] bg-[hsl(220_16%_9%)]">
       <input
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.pdf"
         id="detail-upload"
         className="hidden"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}

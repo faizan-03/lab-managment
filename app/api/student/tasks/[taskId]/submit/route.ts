@@ -55,10 +55,10 @@ export async function POST(
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
-    // ── Content-Type validation ───────────────────────────────────────────────
-    if (file.type !== "application/pdf") {
+    const ALLOWED_MIME_TYPES = ["", "application/pdf", "application/octet-stream"];
+    if (file.type && !ALLOWED_MIME_TYPES.includes(file.type)) {
       return NextResponse.json(
-        { error: "File must be a PDF (application/pdf)" },
+        { error: "File must be a PDF" },
         { status: 400 },
       );
     }

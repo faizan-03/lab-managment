@@ -224,7 +224,12 @@ function UploadWidget({
       if (fileInputRef.current) fileInputRef.current.value = "";
       onUploadSuccess();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Upload failed");
+      const msg = err instanceof Error ? err.message : "Upload failed";
+      toast.error(
+        msg === "Failed to fetch"
+          ? "Upload failed — check your internet connection and try again."
+          : msg,
+      );
     } finally {
       setUploading(false);
     }
@@ -235,7 +240,7 @@ function UploadWidget({
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.pdf"
         id={`upload-${taskId}`}
         className="hidden"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}

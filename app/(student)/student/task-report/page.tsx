@@ -193,7 +193,7 @@ export default function StudentTaskReportPage() {
           ) : (
             <ul>
               {filtered.map((t, idx) => {
-                const cfg     = STATUS_CFG[t.status];
+                const cfg     = STATUS_CFG[t.status] ?? STATUS_CFG.PENDING;
                 const urgency = t.status !== "COMPLETE" ? deadlineUrgency(t.deadline) : null;
                 const rowBg   = idx % 2 === 0 ? "" : "bg-[hsl(220_16%_12%/50%)]";
                 return (

@@ -7,7 +7,7 @@
  *   - Fetch all student evaluations for a task+section (Admin view)
  *     Includes AI suggestion fields and live queue status
  *   - Grade individual students (manual) or bulk-approve AI suggestions
- *   - Enforce valid transition: only REVIEW2 → COMPLETE | INCOMPLETE
+ *   - Persist admin grading decisions from any prior status
  *
  * RBAC: enforced at route layer (requireRole("ADMIN")).
  *
@@ -142,9 +142,9 @@ export async function getTaskSectionEvaluations(
 
 /**
  * Saves an admin's manual grade for a single student.
- * Valid source states: REVIEW1, REVIEW2 (not COMPLETE/INCOMPLETE — use re-open pattern if needed).
+ * Admin can finalize/re-finalize from any prior status.
  */
-export async function gradeStudents(params: GradeStudentsParams): Promise<void> {
+export async function gradeStudents(params: GradeStudentsParams): Promise<number> {
   const assignment = await db.taskAssignment.findUnique({
     where:  { task_id_section_id: { task_id: params.taskId, section_id: params.sectionId } },
     select: { id: true },
@@ -170,9 +170,6 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
           task_id:    params.taskId,
           student_id: entry.studentId,
           section_id: params.sectionId,
-          // Allow grading any non-finalized row (PENDING, REVIEW1, REVIEW2)
-          // but never overwrite already-finalized (COMPLETE / INCOMPLETE) rows
-          status:     { notIn: ["COMPLETE", "INCOMPLETE"] },
         },
         data: {
           status:       entry.status as TaskStatus,
@@ -205,6 +202,8 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
         }),
       ),
   );
+
+  return updateResults.reduce((sum, result) => sum + result.count, 0);
 }
 
 /**

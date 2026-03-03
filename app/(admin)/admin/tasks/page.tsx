@@ -530,9 +530,11 @@ function AdminTasksPageContent() {
       }
 
       const d = (await res.json()) as { graded?: number };
-      toast.success(
-        `Saved evaluations for ${d.graded ?? panelEvals.length} student(s)`,
-      );
+      if (!d.graded) {
+        toast.error("No evaluations were saved");
+        return;
+      }
+      toast.success(`Saved evaluations for ${d.graded} student(s)`);
 
       // Refresh task summary counts
       refetchActive();

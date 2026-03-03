@@ -81,7 +81,7 @@ export async function PATCH(
       return NextResponse.json({ success: true, graded: 0 });
     }
 
-    await gradeStudents({
+    const graded = await gradeStudents({
       taskId,
       sectionId,
       gradedBy:  session.userId,
@@ -89,7 +89,7 @@ export async function PATCH(
       ipAddress: ip,
     });
 
-    return NextResponse.json({ success: true, graded: filteredEntries.length });
+    return NextResponse.json({ success: true, graded });
   } catch (error) {
     if (error instanceof Error) {
       if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });

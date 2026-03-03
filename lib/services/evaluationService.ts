@@ -170,8 +170,9 @@ export async function gradeStudents(params: GradeStudentsParams): Promise<void> 
           task_id:    params.taskId,
           student_id: entry.studentId,
           section_id: params.sectionId,
-          // Only update REVIEW1/REVIEW2 rows — not already-finalized rows
-          status:     { in: ["REVIEW1", "REVIEW2"] },
+          // Allow grading any non-finalized row (PENDING, REVIEW1, REVIEW2)
+          // but never overwrite already-finalized (COMPLETE / INCOMPLETE) rows
+          status:     { notIn: ["COMPLETE", "INCOMPLETE"] },
         },
         data: {
           status:       entry.status as TaskStatus,

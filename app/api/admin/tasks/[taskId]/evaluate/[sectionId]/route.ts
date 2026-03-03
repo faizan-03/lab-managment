@@ -66,24 +66,30 @@ export async function PATCH(
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
+    const filteredEntries = data.evaluations
+      .filter((e): e is typeof e & { status: "COMPLETE" | "INCOMPLETE" } =>
+        e.status === "COMPLETE" || e.status === "INCOMPLETE",
+      )
+      .map((e) => ({
+        studentId: e.studentId,
+        status:    e.status,
+        score:     e.score,
+        feedback:  e.feedback,
+      }));
+
+    if (filteredEntries.length === 0) {
+      return NextResponse.json({ success: true, graded: 0 });
+    }
+
     await gradeStudents({
       taskId,
       sectionId,
       gradedBy:  session.userId,
-      entries:   data.evaluations
-        .filter((e): e is typeof e & { status: "COMPLETE" | "INCOMPLETE" } =>
-          e.status === "COMPLETE" || e.status === "INCOMPLETE",
-        )
-        .map((e) => ({
-          studentId: e.studentId,
-          status:    e.status,
-          score:     e.score,
-          feedback:  e.feedback,
-        })),
+      entries:   filteredEntries,
       ipAddress: ip,
     });
 
-    return NextResponse.json({ success: true, graded: data.evaluations.length });
+    return NextResponse.json({ success: true, graded: filteredEntries.length });
   } catch (error) {
     if (error instanceof Error) {
       if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });

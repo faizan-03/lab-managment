@@ -125,6 +125,12 @@ export default function EvaluateSectionPage() {
         toast.error(data.error ?? "Failed to save");
         return;
       }
+      if (!data.graded) {
+        toast.error(
+          "No evaluations saved — set at least one student to Complete or Incomplete before saving",
+        );
+        return;
+      }
       toast.success(`Saved evaluations for ${data.graded} student(s)`);
     } catch {
       toast.error("Network error");

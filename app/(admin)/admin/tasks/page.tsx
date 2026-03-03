@@ -572,11 +572,20 @@ function AdminTasksPageContent() {
         },
       );
 
+      const d = (await res.json().catch(() => ({ error: undefined }))) as {
+        error?: string;
+        graded?: number;
+      };
+
       if (!res.ok) {
-        const d = (await res.json().catch(() => ({ error: undefined }))) as {
-          error?: string;
-        };
         toast.error(d.error ?? "Failed to save");
+        return;
+      }
+
+      if (!d.graded) {
+        toast.error(
+          `Cannot save ${row.name} — status must be set to Complete or Incomplete`,
+        );
         return;
       }
 

@@ -89,14 +89,14 @@ export async function POST(
     // ── Task + assignment check ───────────────────────────────────────────────
     const task = await db.task.findUnique({
       where:  { id: taskId },
-      select: { id: true, deadline: true },
+      select: { id: true, deadline: true, allow_late_submission: true },
     });
     if (!task) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
     // ── Deadline check ────────────────────────────────────────────────────────
-    if (new Date() > task.deadline) {
+    if (new Date() > task.deadline && !task.allow_late_submission) {
       return NextResponse.json(
         { error: "Submission deadline has passed" },
         { status: 422 },
@@ -120,8 +120,11 @@ export async function POST(
       );
     }
 
-    // ── Status guard: only PENDING or REVIEW1 can submit ─────────────────────
-    if (evaluation.status !== "PENDING" && evaluation.status !== "REVIEW1") {
+    // ── Status guard: only PENDING or REVIEW1 can submit (unless late submission allowed) ──
+    const isLateResubmit = task.allow_late_submission &&
+      (evaluation.status === "REVIEW2" || evaluation.status === "COMPLETE" || evaluation.status === "INCOMPLETE");
+
+    if (evaluation.status !== "PENDING" && evaluation.status !== "REVIEW1" && !isLateResubmit) {
       return NextResponse.json(
         { error: "Submission is no longer accepted for this task" },
         { status: 422 },
@@ -168,7 +171,10 @@ export async function POST(
           throw Object.assign(new Error("Task not assigned to your section"), { httpStatus: 404 });
         }
 
-        if (evaluation.status !== "PENDING" && evaluation.status !== "REVIEW1") {
+        const txIsLateResubmit = task.allow_late_submission &&
+          (evaluation.status === "REVIEW2" || evaluation.status === "COMPLETE" || evaluation.status === "INCOMPLETE");
+
+        if (evaluation.status !== "PENDING" && evaluation.status !== "REVIEW1" && !txIsLateResubmit) {
           throw Object.assign(new Error("Submission is no longer accepted for this task"), { httpStatus: 422 });
         }
 
@@ -182,13 +188,35 @@ export async function POST(
 
         oldPath = evaluation.submission_storage_path;
 
+        // Build update data — clear stale evaluation fields on late resubmit
+        const updateData: Record<string, unknown> = {
+          status:                  "REVIEW1",
+          submission_storage_path: tempPath,
+          submitted_at:            new Date(),
+        };
+
+        if (txIsLateResubmit) {
+          Object.assign(updateData, {
+            score:               null,
+            feedback:            null,
+            evaluated_by:        null,
+            evaluated_at:        null,
+            ai_suggested_status: null,
+            ai_suggested_score:  null,
+            ai_feedback:         null,
+            ai_report:           null,
+            ai_evaluated_at:     null,
+          });
+
+          // Remove old queue entries so admin can trigger fresh AI evaluation
+          await tx.evaluationQueue.deleteMany({
+            where: { task_id: taskId, student_id: session.userId },
+          });
+        }
+
         await tx.studentTaskEvaluation.update({
           where: { task_id_student_id: { task_id: taskId, student_id: session.userId } },
-          data: {
-            status:                  "REVIEW1",
-            submission_storage_path: tempPath,
-            submitted_at:            new Date(),
-          },
+          data:  updateData,
         });
       });
     } catch (txError: unknown) {

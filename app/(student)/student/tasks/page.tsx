@@ -453,13 +453,20 @@ export default function StudentTasksPage() {
                         </Button>
                       </div>
 
-                      {/* Upload Widget for PENDING or REVIEW1 tasks */}
-                      {(t.status === "PENDING" || t.status === "REVIEW1") && (
+                      {/* Upload Widget for PENDING or REVIEW1 tasks, or late-submission-allowed tasks */}
+                      {((t.status === "PENDING" || t.status === "REVIEW1") ||
+                        (t.allow_late_submission && (t.status === "REVIEW2" || t.status === "COMPLETE" || t.status === "INCOMPLETE"))
+                      ) && (
                         <div className="mt-2 text-sm text-[--color-muted-foreground]">
                           {t.status === "REVIEW1" && (
                             <p className="mb-2 text-xs text-[hsl(38_92%_68%)]">
                               You can re-upload your submission while it is
                               still under AI review.
+                            </p>
+                          )}
+                          {t.allow_late_submission && (t.status === "REVIEW2" || t.status === "COMPLETE" || t.status === "INCOMPLETE") && (
+                            <p className="mb-2 text-xs text-[hsl(38_92%_68%)]">
+                              Late submission is allowed. You may upload a new submission.
                             </p>
                           )}
                           <UploadWidget

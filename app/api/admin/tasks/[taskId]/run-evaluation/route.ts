@@ -36,7 +36,7 @@ export async function POST(
     // ── Verify task exists ────────────────────────────────────────────────────
     const task = await db.task.findUnique({
       where:  { id: taskId },
-      select: { id: true, title: true, description: true, guidelines: true, deadline: true },
+      select: { id: true, title: true, description: true, guidelines: true, deadline: true, allow_late_submission: true },
     });
     if (!task) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -71,17 +71,20 @@ export async function POST(
       }
 
       // Auto-mark never-submitted (PENDING) students as INCOMPLETE
-      await tx.studentTaskEvaluation.updateMany({
-        where: {
-          task_id:                 taskId,
-          status:                  "PENDING",
-          submission_storage_path: null,
-        },
-        data: {
-          status: "INCOMPLETE",
-          score:  0,
-        },
-      });
+      // Skip if late submission is allowed — students may still submit
+      if (!task.allow_late_submission) {
+        await tx.studentTaskEvaluation.updateMany({
+          where: {
+            task_id:                 taskId,
+            status:                  "PENDING",
+            submission_storage_path: null,
+          },
+          data: {
+            status: "INCOMPLETE",
+            score:  0,
+          },
+        });
+      }
 
       // Cleanup: remove DONE/FAILED queue entries from previous run
       await tx.evaluationQueue.deleteMany({

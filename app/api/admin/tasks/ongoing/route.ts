@@ -26,10 +26,11 @@ export async function GET(_request: Request): Promise<Response> {
       where:   { assignments: { some: {} } },
       orderBy: { created_at: "desc" },
       select: {
-        id:         true,
-        title:      true,
-        deadline:   true,
-        created_at: true,
+        id:                    true,
+        title:                 true,
+        deadline:              true,
+        allow_late_submission: true,
+        created_at:            true,
         assignments: {
           select: {
             section: {
@@ -69,10 +70,11 @@ export async function GET(_request: Request): Promise<Response> {
     }
 
     const result = tasks.map((task) => ({
-      id:         task.id,
-      title:      task.title,
-      deadline:   task.deadline,
-      created_at: task.created_at,
+      id:                    task.id,
+      title:                 task.title,
+      deadline:              task.deadline,
+      allow_late_submission: task.allow_late_submission,
+      created_at:            task.created_at,
       sections:   task.assignments.map((a) => {
         const s = summaryMap.get(task.id)?.get(a.section.id) ?? {
           complete: 0, incomplete: 0, pending: 0, total: 0,
@@ -106,7 +108,7 @@ export async function POST(_request: Request): Promise<Response> {
     const { count } = await db.studentTaskEvaluation.updateMany({
       where: {
         status: "PENDING",
-        task:   { deadline: { lt: new Date() } },
+        task:   { deadline: { lt: new Date() }, allow_late_submission: false },
       },
       data: { status: "INCOMPLETE", score: 0 },
     });

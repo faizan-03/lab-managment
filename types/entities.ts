@@ -41,6 +41,7 @@ export type AdminTask = {
     description: string | null;
     deadline: string;
     guidelines: string | null;
+    allow_late_submission: boolean;
     created_at: string;
 };
 
@@ -132,6 +133,7 @@ export type StudentTask = {
     description: string | null;
     deadline: string | null;
     guidelines: string | null;
+    allow_late_submission: boolean;
     created_at: string;
     status: TaskStatus;
     score: number | null;

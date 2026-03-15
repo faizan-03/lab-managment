@@ -357,22 +357,34 @@ export default function StudentTaskDetailPage() {
       )}
       {task.status === "REVIEW2" && (
         <p className="text-xs text-[--color-muted-foreground] -mt-1">
-          🔒 Under Review — submission is now closed.
+          {task.allow_late_submission
+            ? "📋 Late submission is allowed. You may upload a new submission."
+            : "🔒 Under Review — submission is now closed."}
         </p>
       )}
 
-      {/* Upload widget for PENDING / REVIEW1 */}
-      {(task.status === "PENDING" || task.status === "REVIEW1") &&
+      {/* Upload widget for PENDING / REVIEW1, or late-submission-allowed tasks */}
+      {(((task.status === "PENDING" || task.status === "REVIEW1") &&
         task.deadline &&
-        new Date() < new Date(task.deadline) && (
+        new Date() < new Date(task.deadline)) ||
+        (task.allow_late_submission &&
+          (task.status === "PENDING" || task.status === "REVIEW1" || task.status === "REVIEW2" || task.status === "COMPLETE" || task.status === "INCOMPLETE"))
+      ) && (
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2">
                 <Upload size={15} />
-                {task.status === "PENDING" ? "Submit Your Work" : "Re-submit Your Work"}
+                {task.allow_late_submission && task.deadline && new Date() > new Date(task.deadline)
+                  ? "Late Submission"
+                  : task.status === "PENDING" ? "Submit Your Work" : "Re-submit Your Work"}
               </CardTitle>
             </CardHeader>
             <CardContent>
+              {task.allow_late_submission && (task.status === "REVIEW2" || task.status === "COMPLETE" || task.status === "INCOMPLETE") && (
+                <p className="mb-2 text-xs text-[hsl(38_92%_68%)]">
+                  Your previous evaluation will be cleared upon re-submission.
+                </p>
+              )}
               <UploadWidget
                 taskId={taskId}
                 onUploadSuccess={() => {

@@ -7,15 +7,16 @@
 import { db } from "@/lib/db/prisma";
 
 export type TaskRecord = {
-  id:               string;
-  title:            string;
-  description:      string;
-  pdf_storage_path: string | null;
-  deadline:         Date;
-  guidelines:       string | null;
-  created_by:       string;
-  created_at:       Date;
-  updated_at:       Date;
+  id:                    string;
+  title:                 string;
+  description:           string;
+  pdf_storage_path:      string | null;
+  deadline:              Date;
+  guidelines:            string | null;
+  allow_late_submission: boolean;
+  created_by:            string;
+  created_at:            Date;
+  updated_at:            Date;
 };
 
 export type TaskWithAssignments = TaskRecord & {

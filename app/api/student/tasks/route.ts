@@ -54,12 +54,13 @@ export async function GET(request: Request): Promise<Response> {
       include: {
         task: {
           select: {
-            id:          true,
-            title:       true,
-            description: true,
-            deadline:    true,
-            guidelines:  true,
-            created_at:  true,
+            id:                    true,
+            title:                 true,
+            description:           true,
+            deadline:              true,
+            guidelines:            true,
+            allow_late_submission: true,
+            created_at:            true,
           },
         },
       },

@@ -632,6 +632,29 @@ function AdminTasksPageContent() {
     }
   }
 
+  // ── Toggle late submission ─────────────────────────────────────────────────
+  async function handleToggleLateSubmission(taskId: string, currentValue: boolean) {
+    try {
+      const res = await fetch(`/api/admin/tasks/${taskId}`, {
+        method:  "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ allow_late_submission: !currentValue }),
+      });
+      if (res.ok) {
+        toast.success(!currentValue ? "Late submission enabled" : "Late submission disabled");
+        refetchActive();
+        refetchExpired();
+      } else {
+        const d = (await res.json().catch(() => ({ error: undefined }))) as {
+          error?: string;
+        };
+        toast.error(d.error ?? "Failed to update");
+      }
+    } catch {
+      toast.error("Network error");
+    }
+  }
+
   // ── Create task ────────────────────────────────────────────────────────────
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -746,6 +769,15 @@ function AdminTasksPageContent() {
               <Badge variant={isPast ? "warning" : "info"}>
                 {isPast ? "Expired" : "Active"}
               </Badge>
+              <Button
+                size="xs"
+                variant={task.allow_late_submission ? "default" : "secondary"}
+                onClick={() => handleToggleLateSubmission(task.id, task.allow_late_submission)}
+                title={task.allow_late_submission ? "Late submission is ON — click to disable" : "Allow late submission"}
+              >
+                <History size={12} />
+                {task.allow_late_submission ? "Late ON" : "Late OFF"}
+              </Button>
               <Button
                 size="xs"
                 variant="destructive"

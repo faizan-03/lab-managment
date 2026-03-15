@@ -166,8 +166,9 @@ model Task {
   // Generate signed URLs server-side (1h expiry) with section membership check
   pdf_storage_path String?
   deadline         DateTime
-  guidelines       String?
-  created_by       String
+  guidelines            String?
+  allow_late_submission Boolean  @default(false)
+  created_by            String
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 

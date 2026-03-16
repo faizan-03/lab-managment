@@ -178,7 +178,7 @@ export default function ClassReportPage() {
         grade: s.grade.letter,
       }));
 
-      generateClassReport({
+      await generateClassReport({
         section: report.section,
         tasks: report.tasks,
         students,

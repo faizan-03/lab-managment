@@ -15,10 +15,12 @@ import {
   Loader2,
   Search,
   GraduationCap,
+  Download,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import type { Section } from "@/hooks/useAdminData";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -158,6 +160,29 @@ export default function ClassReportPage() {
     );
   }, [report, studentSearch]);
 
+  async function handleDownloadClassReport() {
+    if (!report) return;
+    const { generateClassReport } = await import("@/lib/pdf/reports");
+
+    const students = report.students.map((s) => ({
+      name: s.name,
+      rollNumber: s.rollNumber,
+      taskScores: s.taskDetails,
+      attendance: s.attendance,
+      taskPct: s.grade.taskPct,
+      attendancePct: s.grade.attendancePct,
+      overallPct: s.grade.overallPct,
+      grade: s.grade.letter,
+    }));
+
+    generateClassReport({
+      section: report.section,
+      tasks: report.tasks,
+      students,
+      generatedAt: new Date(),
+    });
+  }
+
   return (
     <div className="max-w-7xl pb-10 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -171,8 +196,8 @@ export default function ClassReportPage() {
           </p>
         </div>
 
-        {/* Section selector */}
-        <div className="relative">
+        {/* Section selector + Download */}
+        <div className="flex items-end gap-3">
           {sectionsLoading ? (
             <div className="h-9 w-44 animate-pulse rounded-md bg-[hsl(220_16%_18%)]" />
           ) : sections.length === 0 ? (
@@ -194,6 +219,15 @@ export default function ClassReportPage() {
               <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]" />
             </div>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadClassReport}
+            disabled={!report || reportLoading}
+            className="gap-1"
+          >
+            <Download size={14} /> Download PDF
+          </Button>
         </div>
       </div>
 

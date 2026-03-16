@@ -21,6 +21,7 @@ import {
   ExternalLink,
   AlertTriangle,
   CheckCheck,
+  Download,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -655,6 +656,35 @@ function AdminTasksPageContent() {
     }
   }
 
+  // ── Download task report PDF ──────────────────────────────────────────────
+  async function handleDownloadTaskReport() {
+    if (!openKey || panelEvals.length === 0) return;
+    const [taskId, sectionId] = openKey.split(":");
+    const task = [...activeTasks, ...expiredTasks].find((t) => t.id === taskId);
+    const section = sections.find((s) => s.id === sectionId);
+    if (!task || !section) return;
+
+    const { generateTaskReport } = await import("@/lib/pdf/reports");
+    const { compareRollNumbers } = await import("@/lib/utils");
+
+    const students = [...panelEvals]
+      .sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber))
+      .map((row) => ({
+        name: row.name,
+        rollNumber: row.rollNumber,
+        obtainedMarks: row.score ? parseFloat(row.score) : null,
+        status: row.status,
+      }));
+
+    generateTaskReport({
+      taskTitle: task.title,
+      sectionName: section.name,
+      batch: section.batch,
+      generatedAt: new Date(),
+      students,
+    });
+  }
+
   // ── Create task ────────────────────────────────────────────────────────────
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -958,6 +988,15 @@ function AdminTasksPageContent() {
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={handleDownloadTaskReport}
+                        disabled={panelEvals.length === 0}
+                        title="Download task report as PDF"
+                      >
+                        <Download size={12} /> PDF
+                      </Button>
                       {EVAL_STATUSES.map(({ value, label }) => (
                         <Button
                           key={value}

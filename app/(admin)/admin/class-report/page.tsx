@@ -115,6 +115,7 @@ export default function ClassReportPage() {
   const [report,           setReport]           = useState<Report | null>(null);
   const [reportLoading,    setReportLoading]    = useState(false);
   const [studentSearch,    setStudentSearch]    = useState("");
+  const [isDownloading,    setIsDownloading]    = useState(false);
 
   // Load available sections
   useEffect(() => {
@@ -162,25 +163,32 @@ export default function ClassReportPage() {
 
   async function handleDownloadClassReport() {
     if (!report) return;
-    const { generateClassReport } = await import("@/lib/pdf/reports");
+    setIsDownloading(true);
+    try {
+      const { generateClassReport } = await import("@/lib/pdf/reports");
 
-    const students = report.students.map((s) => ({
-      name: s.name,
-      rollNumber: s.rollNumber,
-      taskScores: s.taskDetails,
-      attendance: s.attendance,
-      taskPct: s.grade.taskPct,
-      attendancePct: s.grade.attendancePct,
-      overallPct: s.grade.overallPct,
-      grade: s.grade.letter,
-    }));
+      const students = report.students.map((s) => ({
+        name: s.name,
+        rollNumber: s.rollNumber,
+        taskScores: s.taskDetails,
+        attendance: s.attendance,
+        taskPct: s.grade.taskPct,
+        attendancePct: s.grade.attendancePct,
+        overallPct: s.grade.overallPct,
+        grade: s.grade.letter,
+      }));
 
-    generateClassReport({
-      section: report.section,
-      tasks: report.tasks,
-      students,
-      generatedAt: new Date(),
-    });
+      generateClassReport({
+        section: report.section,
+        tasks: report.tasks,
+        students,
+        generatedAt: new Date(),
+      });
+    } catch {
+      toast.error("Failed to generate PDF");
+    } finally {
+      setIsDownloading(false);
+    }
   }
 
   return (
@@ -223,7 +231,7 @@ export default function ClassReportPage() {
             variant="outline"
             size="sm"
             onClick={handleDownloadClassReport}
-            disabled={!report || reportLoading}
+            disabled={!report || reportLoading || isDownloading}
             className="gap-1"
           >
             <Download size={14} /> Download PDF

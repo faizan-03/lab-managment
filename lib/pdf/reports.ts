@@ -19,44 +19,6 @@ function formatDate(date: Date): string {
   });
 }
 
-function addHeader(
-  doc: jsPDF,
-  title: string,
-  meta: Record<string, string>,
-): number {
-  const pageWidth = doc.internal.pageSize.getWidth();
-
-  doc.setFontSize(16);
-  doc.setFont("helvetica", "bold");
-  doc.text(title, 14, 18);
-
-  doc.setFontSize(9);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(100);
-
-  let y = 26;
-  for (const [key, value] of Object.entries(meta)) {
-    doc.text(`${key}: ${value}`, 14, y);
-    // Right-align second column if it fits
-    if (Object.keys(meta).indexOf(key) === 1) {
-      doc.text(`${key}: ${value}`, pageWidth - 14, y, { align: "right" });
-      // Skip the left-aligned one
-      continue;
-    }
-    y += 5;
-  }
-
-  doc.setTextColor(0);
-
-  // Draw separator line
-  y += 2;
-  doc.setDrawColor(200);
-  doc.setLineWidth(0.3);
-  doc.line(14, y, pageWidth - 14, y);
-
-  return y + 4;
-}
-
 // ── Report 1: Task Report (single task, single section) ────────────────────────
 
 export interface TaskReportStudent {

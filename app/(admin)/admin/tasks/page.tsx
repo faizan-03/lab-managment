@@ -657,6 +657,8 @@ function AdminTasksPageContent() {
   }
 
   // ── Download task report PDF ──────────────────────────────────────────────
+  const [pdfDownloading, setPdfDownloading] = useState(false);
+
   async function handleDownloadTaskReport() {
     if (!openKey || panelEvals.length === 0) return;
     const [taskId, sectionId] = openKey.split(":");
@@ -664,25 +666,32 @@ function AdminTasksPageContent() {
     const section = sections.find((s) => s.id === sectionId);
     if (!task || !section) return;
 
-    const { generateTaskReport } = await import("@/lib/pdf/reports");
-    const { compareRollNumbers } = await import("@/lib/utils");
+    setPdfDownloading(true);
+    try {
+      const { generateTaskReport } = await import("@/lib/pdf/reports");
+      const { compareRollNumbers } = await import("@/lib/utils");
 
-    const students = [...panelEvals]
-      .sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber))
-      .map((row) => ({
-        name: row.name,
-        rollNumber: row.rollNumber,
-        obtainedMarks: row.score ? parseFloat(row.score) : null,
-        status: row.status,
-      }));
+      const students = [...panelEvals]
+        .sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber))
+        .map((row) => ({
+          name: row.name,
+          rollNumber: row.rollNumber,
+          obtainedMarks: row.score ? parseFloat(row.score) : null,
+          status: row.status,
+        }));
 
-    generateTaskReport({
-      taskTitle: task.title,
-      sectionName: section.name,
-      batch: section.batch,
-      generatedAt: new Date(),
-      students,
-    });
+      generateTaskReport({
+        taskTitle: task.title,
+        sectionName: section.name,
+        batch: section.batch,
+        generatedAt: new Date(),
+        students,
+      });
+    } catch {
+      toast.error("Failed to generate PDF");
+    } finally {
+      setPdfDownloading(false);
+    }
   }
 
   // ── Create task ────────────────────────────────────────────────────────────
@@ -992,7 +1001,7 @@ function AdminTasksPageContent() {
                         size="xs"
                         variant="outline"
                         onClick={handleDownloadTaskReport}
-                        disabled={panelEvals.length === 0}
+                        disabled={panelEvals.length === 0 || pdfDownloading}
                         title="Download task report as PDF"
                       >
                         <Download size={12} /> PDF

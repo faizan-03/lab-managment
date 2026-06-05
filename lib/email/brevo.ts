@@ -82,7 +82,46 @@ export async function sendPasswordResetOtpEmail({ to, otp }: SendPasswordResetOt
   });
 }
 
-//  Shared header / footer 
+export interface SendChatNotificationParams {
+  to: string;
+  /** Who will RECEIVE this email — controls the wording. */
+  recipientKind: "admin" | "student";
+  /** Display name of the message sender. */
+  senderName: string;
+  /** Roll number of the sender (shown to admins for student messages). */
+  rollNumber?: string | null;
+  /** Short plain-text preview of the message body. */
+  preview: string;
+}
+
+/**
+ * Notifies an offline recipient that they have a new chat message.
+ * Student → admin emails include the sender's name + roll number.
+ */
+export async function sendChatNotificationEmail({
+  to,
+  recipientKind,
+  senderName,
+  rollNumber,
+  preview,
+}: SendChatNotificationParams): Promise<void> {
+  const fromEmail = process.env.EMAIL_USER!;
+  const fromName  = process.env.EMAIL_NAME ?? fromEmail;
+
+  const subject =
+    recipientKind === "admin"
+      ? `New message from ${senderName}${rollNumber ? ` (${rollNumber})` : ""}  LabTrack`
+      : "New reply from the LabTrack admin";
+
+  await createTransporter().sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to,
+    subject,
+    html: buildChatEmailHtml({ recipientKind, senderName, rollNumber, preview }),
+  });
+}
+
+//  Shared header / footer
 
 function emailHeader(subtitle: string): string {
   return `
@@ -303,6 +342,85 @@ function buildPasswordResetEmailHtml(otp: string): string {
                              letter-spacing: 0.3px;">
                   Never share this code with anyone.
                 </span>
+              </p>
+            </td>
+          </tr>
+          ${emailFooter()}
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`.trim();
+}
+
+//  Chat notification email
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildChatEmailHtml({
+  recipientKind,
+  senderName,
+  rollNumber,
+  preview,
+}: {
+  recipientKind: "admin" | "student";
+  senderName: string;
+  rollNumber?: string | null;
+  preview: string;
+}): string {
+  const heading =
+    recipientKind === "admin"
+      ? "You have a new message"
+      : "New reply from the admin";
+
+  const senderLine =
+    recipientKind === "admin"
+      ? `<strong>${escapeHtml(senderName)}</strong>${rollNumber ? ` &middot; <span style="color:#6b7280;">${escapeHtml(rollNumber)}</span>` : ""}`
+      : `<strong>LabTrack Admin</strong>`;
+
+  const ctaLabel = recipientKind === "admin" ? "Open admin chat" : "Open your chat";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Message</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td align="center">
+        <table width="500" cellpadding="0" cellspacing="0"
+               style="background: #ffffff; border-radius: 12px;
+                      box-shadow: 0 4px 20px rgba(0,0,0,0.10); max-width: 500px; overflow: hidden;">
+          ${emailHeader("New Message")}
+          <tr>
+            <td style="padding: 32px 36px 8px;">
+              <p style="margin: 0 0 14px; color: #111827; font-size: 16px; font-weight: 700;">
+                ${heading}
+              </p>
+              <p style="margin: 0 0 14px; color: #374151; font-size: 14px; line-height: 1.7;">
+                From: ${senderLine}
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0"
+                     style="background: #f9fafb; border-left: 3px solid #7c3aed;
+                            border-radius: 6px; padding: 14px 18px; margin-bottom: 24px;">
+                <tr>
+                  <td style="color: #374151; font-size: 14px; line-height: 1.6;">
+                    ${escapeHtml(preview)}
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 0 0 28px; color: #6b7280; font-size: 13px; line-height: 1.6;">
+                Log in to LabTrack to read and reply. <strong>${ctaLabel}</strong> from your dashboard.
               </p>
             </td>
           </tr>

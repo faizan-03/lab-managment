@@ -63,6 +63,8 @@ const API_ROLE_MAP: Array<{ prefix: string; roles: Role[] }> = [
   { prefix: "/api/admin",      roles: ["ADMIN"] },
   { prefix: "/api/classadmin", roles: ["CLASSADMIN", "ADMIN"] },
   { prefix: "/api/student",    roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
+  // Chat presence heartbeat — any authenticated, verified user
+  { prefix: "/api/chat",       roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

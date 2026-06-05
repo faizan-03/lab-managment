@@ -80,6 +80,7 @@ enum AuditAction {
   SECTION_DELETED
   AI_EVALUATION_TRIGGERED
   AI_EVALUATION_COMPLETE
+  CHAT_MESSAGE_SENT
 }
 
 // ============================================================
@@ -121,6 +122,8 @@ model User {
   submitted_student_requests StudentRequest[]          @relation("StudentRequestSubmitter")
   reviewed_student_requests  StudentRequest[]          @relation("StudentRequestReviewer")
   notifications              Notification[]
+  conversation               Conversation?             @relation("UserConversation")
+  sent_chat_messages         ChatMessage[]             @relation("SentChatMessages")
 
   @@index([section_id])
   @@index([is_active])
@@ -425,4 +428,45 @@ model Notification {
   @@index([read])
   @@index([timestamp])
   @@map("notifications")
+}
+
+// ── Live Chat ────────────────────────────────────────────────────────
+// One conversation per STUDENT/CLASSADMIN user, talking to the ADMIN pool.
+// Direction is inferred from ChatMessage.sender_role (admins are a shared
+// pool — no per-admin recipient is stored).
+model Conversation {
+  id                   String   @id @default(cuid())
+  // Owning student/classadmin — one thread per user
+  student_id           String   @unique
+  last_message_at      DateTime @default(now())
+  last_message_preview String?
+  // Unread counters reset when the respective side opens the thread
+  student_unread       Int      @default(0)
+  admin_unread         Int      @default(0)
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  student  User          @relation("UserConversation", fields: [student_id], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([last_message_at])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id              String    @id @default(cuid())
+  conversation_id String
+  sender_id       String
+  // STUDENT/CLASSADMIN → to admin pool · ADMIN → to the conversation owner
+  sender_role     Role
+  body            String
+  read_at         DateTime?
+  created_at      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  sender       User         @relation("SentChatMessages", fields: [sender_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id, created_at])
+  @@index([sender_id])
+  @@map("chat_messages")
 }

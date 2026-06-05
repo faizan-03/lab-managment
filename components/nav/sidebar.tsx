@@ -21,6 +21,7 @@ import {
   Cpu,
   GraduationCap,
   Info,
+  MessageSquare,
   Menu,
   X as XIcon,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const studentNav: NavItem[] = [
     label: "Task Report",
     icon: <FileText size={16} />,
   },
+  { href: "/student/chat", label: "Messages", icon: <MessageSquare size={16} /> },
   { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
 
@@ -112,6 +114,11 @@ const classadminNavGroups: NavGroup[] = [
         icon: <FileText size={16} />,
       },
       {
+        href: "/classadmin/student-view/chat",
+        label: "Messages",
+        icon: <MessageSquare size={16} />,
+      },
+      {
         href: "/classadmin/student-view/profile",
         label: "Profile",
         icon: <User size={16} />,
@@ -133,6 +140,11 @@ const adminNav: NavItem[] = [
     href: "/admin/requests",
     label: "Requests",
     icon: <ClipboardList size={16} />,
+  },
+  {
+    href: "/admin/chat",
+    label: "Messages",
+    icon: <MessageSquare size={16} />,
   },
   {
     href: "/admin/audit-logs",

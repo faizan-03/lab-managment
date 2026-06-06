@@ -2,8 +2,9 @@
  * lib/services/feedbackService.ts
  *
  * One locked feedback per user (anonymous or named). ADMIN-ONLY reading.
- * Anonymous rows keep author_id (to enforce the one-per-user rule) but their
- * identity is NEVER returned by any API — anonymity holds even against the admin.
+ * "Anonymous" hides the author from OTHER students, but the admin can reveal it
+ * (the admin view returns the author on anonymous rows too, flagged isAnonymous).
+ * Anonymity still holds against everyone except the admin.
  */
 
 import { db } from "@/lib/db/prisma";
@@ -70,7 +71,9 @@ export interface AdminFeedbackItem {
   rating: number;
   comment: string;
   created_at: Date;
-  // Present only for NAMED feedback. Null for anonymous (identity withheld).
+  // True when the student chose "anonymous" — hidden from peers, revealed to admin.
+  isAnonymous: boolean;
+  // Always present in the admin view (identity is revealed to the admin).
   author: { name: string; roll_number: string | null; section: string | null } | null;
 }
 
@@ -109,21 +112,19 @@ export async function listFeedbackForAdmin(): Promise<AdminFeedbackResult> {
     ratingSum += r.rating;
     if (r.rating >= 1 && r.rating <= 5) distribution[r.rating as 1 | 2 | 3 | 4 | 5] += 1;
 
-    if (r.is_anonymous) {
-      anonymous.push({ id: r.id, rating: r.rating, comment: r.comment, created_at: r.created_at, author: null });
-    } else {
-      named.push({
-        id: r.id,
-        rating: r.rating,
-        comment: r.comment,
-        created_at: r.created_at,
-        author: {
-          name: r.author.name,
-          roll_number: r.author.roll_number,
-          section: r.author.section?.name ?? null,
-        },
-      });
-    }
+    const item: AdminFeedbackItem = {
+      id: r.id,
+      rating: r.rating,
+      comment: r.comment,
+      created_at: r.created_at,
+      isAnonymous: r.is_anonymous,
+      author: {
+        name: r.author.name,
+        roll_number: r.author.roll_number,
+        section: r.author.section?.name ?? null,
+      },
+    };
+    (r.is_anonymous ? anonymous : named).push(item);
   }
 
   return {

@@ -300,6 +300,55 @@ export async function getQuizResultsForAdmin(): Promise<AdminQuizRow[]> {
   });
 }
 
+export interface QuizRankStats {
+  bestScore: number;
+  total: number;
+  attemptsUsed: number;
+  violations: number;     // summed across attempts
+  bestAttemptMs: number;  // duration of the best-scoring attempt (Infinity if unknown)
+}
+
+/**
+ * Per-student quiz stats for Hall-of-Fame ranking & tie-breaks. Only students
+ * with a SUBMITTED attempt appear (drives "quiz-attempters only" on the board).
+ */
+export async function getQuizRankStatsFor(userIds: string[]): Promise<Map<string, QuizRankStats>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db.quizResponse.findMany({
+    where: { author_id: { in: userIds }, status: "SUBMITTED" },
+    select: { author_id: true, score: true, total: true, violations: true, started_at: true, submitted_at: true },
+  });
+
+  type Row = (typeof rows)[number];
+  const acc = new Map<string, { best: Row; attempts: number; violations: number }>();
+  for (const r of rows) {
+    const cur = acc.get(r.author_id);
+    if (!cur) {
+      acc.set(r.author_id, { best: r, attempts: 1, violations: r.violations });
+    } else {
+      cur.attempts += 1;
+      cur.violations += r.violations;
+      if ((r.score ?? 0) > (cur.best.score ?? 0)) cur.best = r;
+    }
+  }
+
+  const map = new Map<string, QuizRankStats>();
+  for (const [id, a] of acc) {
+    const ms =
+      a.best.submitted_at && a.best.started_at
+        ? a.best.submitted_at.getTime() - a.best.started_at.getTime()
+        : Number.POSITIVE_INFINITY;
+    map.set(id, {
+      bestScore: a.best.score ?? 0,
+      total: a.best.total,
+      attemptsUsed: a.attempts,
+      violations: a.violations,
+      bestAttemptMs: ms,
+    });
+  }
+  return map;
+}
+
 /**
  * Batch map of BEST submitted score by author id, shaped for calcGrade
  * (`{ correct, total }`). Students with no submitted attempt are absent → the

@@ -12,6 +12,7 @@ import {
   Loader2, Lock, Unlock, User as UserIcon, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { HallOfFameList, type HofStudent } from "@/components/wrapup/HallOfFameList";
@@ -114,26 +115,25 @@ function SettingsTab() {
 
 // ── Feedback ───────────────────────────────────────────────────────────────────
 
-type FbItem = { id: string; rating: number; comment: string; created_at: string; author: { name: string; roll_number: string | null; section: string | null } | null };
+type FbItem = { id: string; rating: number; comment: string; created_at: string; isAnonymous: boolean; author: { name: string; roll_number: string | null; section: string | null } | null };
 type FbResult = { named: FbItem[]; anonymous: FbItem[]; stats: { total: number; averageRating: number; distribution: Record<string, number> } };
 
 function FeedbackCard({ item }: { item: FbItem }) {
+  const meta = item.author ? [item.author.roll_number, item.author.section].filter(Boolean).join(" · ") : "";
   return (
     <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          {item.author ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {item.isAnonymous && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+              <EyeOff size={11} /> Anonymous
+            </span>
+          )}
+          {item.author && (
             <>
               <UserIcon size={14} className="text-[--color-muted-foreground]" />
               <span className="text-sm font-semibold text-[--color-foreground]">{item.author.name}</span>
-              <span className="text-[11px] text-[--color-muted-foreground]">
-                {[item.author.roll_number, item.author.section].filter(Boolean).join(" · ")}
-              </span>
-            </>
-          ) : (
-            <>
-              <EyeOff size={14} className="text-[--color-muted-foreground]" />
-              <span className="text-sm font-medium italic text-[--color-muted-foreground]">Anonymous</span>
+              {meta && <span className="text-[11px] text-[--color-muted-foreground]">{meta}</span>}
             </>
           )}
         </div>
@@ -197,19 +197,27 @@ function FeedbackTab() {
 
 // ── Survey ─────────────────────────────────────────────────────────────────────
 
+type LowRater = { name: string; rollNumber: string | null; section: string | null; rating: number };
+type SurveyRespondent = { name: string; rollNumber: string | null; section: string | null; improve: string | null; enjoyed: string | null };
 type SurveySummary =
-  | { id: string; label: string; type: "rating"; count: number; average: number; distribution: Record<string, number> }
+  | { id: string; label: string; type: "rating"; count: number; average: number; distribution: Record<string, number>; lowRaters: LowRater[] }
   | { id: string; label: string; type: "choice"; counts: Record<string, number> }
   | { id: string; label: string; type: "text"; responses: string[] };
 
 function SurveyTab() {
-  const [data, setData] = useState<{ total: number; questions: SurveySummary[] } | null>(null);
+  const [data, setData] = useState<{ total: number; questions: SurveySummary[]; respondents: SurveyRespondent[] } | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/survey").then((r) => r.json()).then(setData).catch(() => toast.error("Failed to load survey"));
   }, []);
 
   if (!data) return <Loading />;
+
+  const q = query.trim().toLowerCase();
+  const respondents = q
+    ? data.respondents.filter((r) => [r.name, r.rollNumber, r.section].some((f) => (f ?? "").toLowerCase().includes(q)))
+    : data.respondents;
 
   return (
     <div className="space-y-4">
@@ -219,7 +227,17 @@ function SurveyTab() {
           <p className="mb-3 text-sm font-medium text-[--color-foreground]">{q.label}</p>
           {q.type === "rating" && (
             <div className="space-y-1">
-              <p className="mb-2 text-xs text-[--color-muted-foreground]">Average: {q.average} / 5</p>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs text-[--color-muted-foreground]">Average: {q.average} / 5</p>
+                {q.lowRaters.length > 0 && (
+                  <span
+                    title={q.lowRaters.map((r) => `${r.rating}★ — ${r.name}${r.rollNumber ? ` (${r.rollNumber})` : ""}${r.section ? ` · ${r.section}` : ""}`).join("\n")}
+                    className="inline-flex cursor-help items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300"
+                  >
+                    <AlertTriangle size={11} /> {q.lowRaters.length} low (1–2★) — hover
+                  </span>
+                )}
+              </div>
               {[5, 4, 3, 2, 1].map((n) => <Bar key={n} label={`${n} ★`} count={q.distribution[String(n)] ?? 0} max={q.count} />)}
             </div>
           )}
@@ -239,6 +257,33 @@ function SurveyTab() {
           )}
         </div>
       ))}
+
+      {/* Per-respondent answers (admin-only): identity + the two free-text questions */}
+      <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-[--color-foreground]">Responses by student</p>
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name / roll / section…"
+            className="h-8 w-full max-w-xs text-sm"
+          />
+        </div>
+        {respondents.length === 0 ? (
+          <p className="text-xs text-[--color-muted-foreground]">{data.respondents.length === 0 ? "No responses yet." : "No matches."}</p>
+        ) : (
+          <div className="space-y-2">
+            {respondents.map((r, i) => (
+              <div key={i} className="rounded-lg border border-[--color-border] bg-[hsl(220_16%_13%)] p-3">
+                <p className="text-sm font-semibold text-[--color-foreground]">{r.name}</p>
+                <p className="mb-2 text-[11px] text-[--color-muted-foreground]">{[r.rollNumber, r.section].filter(Boolean).join(" · ") || "—"}</p>
+                <p className="text-xs text-[--color-foreground]"><span className="text-[--color-muted-foreground]">Improve:</span> {r.improve?.trim() || "—"}</p>
+                <p className="mt-1 text-xs text-[--color-foreground]"><span className="text-[--color-muted-foreground]">Enjoyed:</span> {r.enjoyed?.trim() || "—"}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -360,6 +405,7 @@ function ExemptionRequests() {
 
 function QuizResultsTab() {
   const [students, setStudents] = useState<QuizRow[] | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/quiz").then((r) => r.json())
@@ -373,6 +419,23 @@ function QuizResultsTab() {
     ? Math.round((submitted.reduce((a, s) => a + (s.bestScore ?? 0), 0) / submitted.length) * 10) / 10
     : 0;
   const flagged = students.filter((s) => s.violations > 0).length;
+
+  // Per-section "submitted / total" breakdown.
+  const bySection = new Map<string, { submitted: number; total: number }>();
+  for (const s of students) {
+    const key = s.section ?? "—";
+    const cur = bySection.get(key) ?? { submitted: 0, total: 0 };
+    cur.total += 1;
+    if (s.status === "SUBMITTED") cur.submitted += 1;
+    bySection.set(key, cur);
+  }
+
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? students.filter((s) =>
+        [s.name, s.rollNumber, s.section].some((f) => (f ?? "").toLowerCase().includes(q)),
+      )
+    : students;
 
   return (
     <div className="space-y-3">
@@ -391,9 +454,27 @@ function QuizResultsTab() {
         </div>
       </div>
 
-      {students.length === 0 ? (
-        <p className="rounded-xl border border-[--color-border] bg-[--color-card] p-6 text-center text-sm text-[--color-muted-foreground]">No students yet.</p>
-      ) : students.map((s) => (
+      {/* Per-section submitted/total breakdown */}
+      <div className="flex flex-wrap gap-2">
+        {[...bySection.entries()].map(([section, c]) => (
+          <span key={section} className="rounded-full border border-[--color-border] bg-[--color-card] px-2.5 py-1 text-[11px] text-[--color-muted-foreground]">
+            {section} — <b className="text-[--color-foreground]">{c.submitted}</b>/{c.total} submitted
+          </span>
+        ))}
+      </div>
+
+      {/* Search */}
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search by name, roll number, or section…"
+      />
+
+      {filtered.length === 0 ? (
+        <p className="rounded-xl border border-[--color-border] bg-[--color-card] p-6 text-center text-sm text-[--color-muted-foreground]">
+          {students.length === 0 ? "No students yet." : "No matches."}
+        </p>
+      ) : filtered.map((s) => (
         <div key={s.studentId} className="flex items-center gap-3 rounded-xl border border-[--color-border] bg-[--color-card] p-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-[--color-foreground]">{s.name}</p>

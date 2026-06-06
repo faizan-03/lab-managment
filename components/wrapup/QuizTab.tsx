@@ -18,11 +18,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ShieldAlert, Clock, AlertTriangle, CheckCircle2, ArrowRight,
-  Loader2, Send, Maximize2, RotateCcw, Trophy, FileCheck2, Hourglass, ChevronLeft,
+  Loader2, Send, Maximize2, RotateCcw, Trophy, FileCheck2, Hourglass, ChevronLeft, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS } from "@/lib/quiz/config";
+import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS, LABTRACK_GRADE_NOTE } from "@/lib/quiz/config";
 
 type Phase = "loading" | "choice" | "intro" | "running" | "result" | "skip_pending" | "skip_approved";
 type ExemptionStatus = "none" | "pending" | "approved" | "rejected";
@@ -47,15 +47,22 @@ interface Overview {
   quizDeadline: string;
 }
 
-/** Coarse remaining-time label for the quiz deadline (days/hours/minutes). */
-function deadlineLabel(iso: string): { text: string; closed: boolean } {
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return { text: "The quiz period has ended", closed: true };
-  const d = Math.floor(ms / 86_400_000);
-  const h = Math.floor((ms % 86_400_000) / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  const left = d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
-  return { text: `Quiz closes in ${left}`, closed: false };
+/** Live ticking countdown to the quiz deadline (updates every second). */
+function DeadlineCountdown({ iso }: { iso: string }) {
+  const [left, setLeft] = useState(() => new Date(iso).getTime() - Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setLeft(new Date(iso).getTime() - Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [iso]);
+
+  if (left <= 0) return <span>The quiz period has ended</span>;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const d = Math.floor(left / 86_400_000);
+  const h = Math.floor((left % 86_400_000) / 3_600_000);
+  const m = Math.floor((left % 3_600_000) / 60_000);
+  const s = Math.floor((left % 60_000) / 1000);
+  const clock = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return <>Quiz closes in <span className="font-semibold tabular-nums text-[--color-foreground]">{clock}</span></>;
 }
 
 interface ResultData {
@@ -305,7 +312,6 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
   // ── Render: choice (quiz vs. skip) ─────────────────────────────────────────
   if (phase === "choice") {
     const quizOpen = overview?.quizOpen ?? true;
-    const dl = overview ? deadlineLabel(overview.quizDeadline) : null;
     return (
       <div className="mx-auto max-w-2xl space-y-4 animate-in fade-in duration-300">
         <div>
@@ -316,10 +322,13 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
           </p>
         </div>
 
-        {dl && (
+        {overview && (
           <div className={cn("flex items-center gap-2 rounded-lg border px-4 py-2 text-xs",
-            dl.closed ? "border-rose-500/40 bg-rose-500/10 text-rose-200" : "border-[--color-border] bg-[--color-card] text-[--color-muted-foreground]")}>
-            <Clock size={14} /> {dl.closed ? "The quiz period has ended — only the skip option is available." : `${dl.text} (8 Jun, 11:59 PM PKT).`}
+            !quizOpen ? "border-rose-500/40 bg-rose-500/10 text-rose-200" : "border-[--color-border] bg-[--color-card] text-[--color-muted-foreground]")}>
+            <Clock size={14} />
+            {!quizOpen
+              ? "The quiz period has ended — only the skip option is available."
+              : <span><DeadlineCountdown iso={overview.quizDeadline} /> <span className="opacity-70">· 8 Jun, 11:59 PM PKT</span></span>}
           </div>
         )}
 
@@ -422,7 +431,6 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
     const exhausted = !(overview?.canStart ?? true);
     const nextAttempt = used + 1;
     const minutes = Math.round(QUIZ_DURATION_MS / 60000);
-    const dl = overview ? deadlineLabel(overview.quizDeadline) : null;
 
     return (
       <div className="mx-auto max-w-xl space-y-5 animate-in fade-in duration-300">
@@ -432,9 +440,9 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
             <ChevronLeft size={14} /> Choose a different option
           </button>
         )}
-        {dl && !dl.closed && (
+        {overview?.quizOpen && (
           <div className="flex items-center gap-2 rounded-lg border border-[--color-border] bg-[--color-card] px-4 py-2 text-xs text-[--color-muted-foreground]">
-            <Clock size={14} /> {dl.text} — quiz closes 8 Jun, 11:59 PM PKT.
+            <Clock size={14} /> <DeadlineCountdown iso={overview.quizDeadline} /> <span className="opacity-70">· 8 Jun, 11:59 PM PKT</span>
           </div>
         )}
         <div className="rounded-2xl border border-[hsl(var(--primary)/0.35)] bg-gradient-to-br from-[hsl(var(--primary)/0.12)] to-transparent p-6">
@@ -476,6 +484,9 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
               </li>
             ))}
           </ul>
+          <p className="mt-4 flex items-start gap-1.5 rounded-lg border border-[--color-border] bg-[--color-card] px-3 py-2 text-[11px] text-[--color-muted-foreground]">
+            <Info size={13} className="mt-0.5 shrink-0" /> {LABTRACK_GRADE_NOTE}
+          </p>
         </div>
 
         {exhausted ? (

@@ -247,15 +247,21 @@ function SurveyTab() {
 
 function HofTab() {
   const [students, setStudents] = useState<HofStudent[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/student/hall-of-fame").then((r) => r.json())
-      .then((d: { students: HofStudent[] }) => setStudents(d.students)).catch(() => toast.error("Failed to load"));
+  const load = useCallback(() => {
+    return fetch("/api/student/hall-of-fame").then((r) => r.json())
+      .then((d: { students: HofStudent[] }) => setStudents(d.students))
+      .catch(() => toast.error("Failed to load"));
   }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const refresh = () => { setRefreshing(true); void load().finally(() => setRefreshing(false)); };
 
   if (!students) return <Loading />;
 
-  return <HallOfFameList students={students} />;
+  return <HallOfFameList students={students} onRefresh={refresh} refreshing={refreshing} />;
 }
 
 // ── Quiz results (admin oversight) ──────────────────────────────────────────────────

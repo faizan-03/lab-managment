@@ -36,5 +36,13 @@ export function isQuizOpen(now: Date = new Date()): boolean {
   return now.getTime() < new Date(QUIZ_DEADLINE_ISO).getTime();
 }
 
-/** When the final Hall of Fame is locked (informational, after all quizzes close). */
-export const LEADERBOARD_FINAL_LABEL = "Tuesday, 9 June";
+/** When the final Hall of Fame is locked (after all quizzes close). */
+export const LEADERBOARD_FINAL_ISO = "2026-06-09T07:00:00.000Z"; // Tue 9 Jun 2026, 12:00 PM PKT
+export const LEADERBOARD_FINAL_LABEL = "Tuesday, 9 June · 12:00 PM PKT";
+
+/**
+ * Disclaimer shown wherever the LabTrack grade / leaderboard appears: this is a
+ * lab-only performance measure for the certificate — it does NOT affect CGPA.
+ */
+export const LABTRACK_GRADE_NOTE =
+  "This is your LabTrack grade — a lab-only performance measure for your certificate. It does not affect your university CGPA.";

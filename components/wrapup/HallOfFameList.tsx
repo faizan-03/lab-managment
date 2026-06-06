@@ -13,10 +13,10 @@
  * (top 30 students with grade C and above, ranked globally by overall %).
  */
 
-import { Fragment } from "react";
-import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, Clock, type LucideIcon } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, Clock, RefreshCw, Info, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { LEADERBOARD_FINAL_LABEL } from "@/lib/quiz/config";
+import { LEADERBOARD_FINAL_ISO, LEADERBOARD_FINAL_LABEL, LABTRACK_GRADE_NOTE } from "@/lib/quiz/config";
 
 export type HofStudent = {
   rank: number;
@@ -100,6 +100,28 @@ function badgeMeta(label: string): { Icon: LucideIcon; text: string } {
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
+/** Live ticking countdown to when the final leaderboard locks. */
+function FinalLockCountdown() {
+  const [left, setLeft] = useState(() => new Date(LEADERBOARD_FINAL_ISO).getTime() - Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setLeft(new Date(LEADERBOARD_FINAL_ISO).getTime() - Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  if (left <= 0) {
+    return <span className="font-semibold text-emerald-300">Final standings are locked</span>;
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const d = Math.floor(left / 86_400_000);
+  const h = Math.floor((left % 86_400_000) / 3_600_000);
+  const m = Math.floor((left % 3_600_000) / 60_000);
+  const s = Math.floor((left % 60_000) / 1000);
+  const clock = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return (
+    <>Final leaderboard locks in <span className="font-semibold tabular-nums text-[--color-foreground]">{clock}</span></>
+  );
 }
 
 /** Prestige tiers for ranks beyond the podium — each gets its own card treatment. */
@@ -300,12 +322,35 @@ function TierDivider({ label, color }: { label: string; color: string }) {
   );
 }
 
-export function HallOfFameList({ students }: { students: HofStudent[] }) {
+export function HallOfFameList({ students, onRefresh, refreshing }: { students: HofStudent[]; onRefresh?: () => void; refreshing?: boolean }) {
+  // Status bar: live countdown + refresh, shown above whatever content follows.
+  const statusBar = (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[--color-border] bg-[--color-card] px-3 py-2">
+        <span className="flex items-center gap-1.5 text-[11px] text-[--color-muted-foreground]">
+          <Clock size={12} /> <FinalLockCountdown /> <span className="opacity-70">· {LEADERBOARD_FINAL_LABEL}</span>
+        </span>
+        {onRefresh && (
+          <button onClick={onRefresh} disabled={refreshing}
+            className="flex items-center gap-1.5 rounded-md border border-[--color-border] px-2.5 py-1 text-[11px] font-medium text-[--color-foreground] transition-colors hover:bg-[hsl(220_16%_16%)] disabled:opacity-50">
+            <RefreshCw size={12} className={cn(refreshing && "animate-spin")} /> Refresh
+          </button>
+        )}
+      </div>
+      <p className="flex items-start gap-1.5 px-1 text-[11px] text-[--color-muted-foreground]">
+        <Info size={12} className="mt-0.5 shrink-0" /> {LABTRACK_GRADE_NOTE}
+      </p>
+    </div>
+  );
+
   if (students.length === 0) {
     return (
-      <div className="grid place-items-center rounded-xl border border-dashed border-[--color-border] bg-[--color-card] p-10 text-center">
-        <Award className="mb-2 h-8 w-8 text-[--color-muted-foreground]" />
-        <p className="text-sm text-[--color-muted-foreground]">No entries to celebrate yet.</p>
+      <div className="space-y-3">
+        {statusBar}
+        <div className="grid place-items-center rounded-xl border border-dashed border-[--color-border] bg-[--color-card] p-10 text-center">
+          <Award className="mb-2 h-8 w-8 text-[--color-muted-foreground]" />
+          <p className="text-sm text-[--color-muted-foreground]">No entries to celebrate yet.</p>
+        </div>
       </div>
     );
   }
@@ -315,9 +360,7 @@ export function HallOfFameList({ students }: { students: HofStudent[] }) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex items-center justify-center gap-1.5 text-[11px] text-[--color-muted-foreground]">
-        <Clock size={12} /> Live standings — the final leaderboard locks {LEADERBOARD_FINAL_LABEL}, once all quizzes close.
-      </div>
+      {statusBar}
       <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3 sm:items-end">
         {top.map((s) => <PodiumCard key={s.studentId} s={s} />)}
       </div>

@@ -15,9 +15,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
-  PartyPopper, Trophy, Star, ClipboardList, ShieldAlert,
+  PartyPopper, Trophy, Star, ClipboardList, ShieldAlert, Info,
   Loader2, Lock, Send, Download, Sparkles, CheckCircle2, Circle, ListChecks,
 } from "lucide-react";
+import { LABTRACK_GRADE_NOTE } from "@/lib/quiz/config";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -337,6 +338,10 @@ function WrappedTab() {
           {data.badges.map((b) => <Badge key={b} variant="outline" className="text-sm">{b}</Badge>)}
         </div>
       )}
+
+      <p className="flex items-start gap-1.5 text-[11px] text-[--color-muted-foreground]">
+        <Info size={12} className="mt-0.5 shrink-0" /> {LABTRACK_GRADE_NOTE}
+      </p>
     </div>
   );
 }
@@ -346,13 +351,18 @@ function WrappedTab() {
 function HallOfFameTab() {
   const [students, setStudents] = useState<HofStudent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/student/hall-of-fame").then((r) => r.json())
+  const load = useCallback(() => {
+    return fetch("/api/student/hall-of-fame").then((r) => r.json())
       .then((d: { students: HofStudent[] }) => setStudents(d.students))
       .catch(() => toast.error("Failed to load Hall of Fame"))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const refresh = () => { setRefreshing(true); void load().finally(() => setRefreshing(false)); };
 
   if (loading) return <TabLoading />;
 
@@ -362,7 +372,7 @@ function HallOfFameTab() {
         <Trophy size={18} className="text-amber-400" />
         <h2 className="text-lg font-bold text-[--color-foreground]">Hall of Fame</h2>
       </div>
-      <HallOfFameList students={students} />
+      <HallOfFameList students={students} onRefresh={refresh} refreshing={refreshing} />
     </div>
   );
 }

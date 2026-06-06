@@ -1,15 +1,5 @@
 "use client";
 
-/**
- * Student/class-admin "Farewell" hub — a guided, sequential see-off.
- *
- * Flow: the Exit Survey must be completed FIRST; that unlocks Feedback,
- * Lab Wrapped and Hall of Fame. An Overview checklist tracks what's left; when
- * every required step is done, a see-off celebration plays and the Certificate
- * of Completion unlocks for download.
- *
- * Everything a student submits here is admin-only and locked after one submit.
- */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -134,17 +124,14 @@ function OverviewTab({ status, goTo }: { status: Status; goTo: (t: Tab) => void 
   const done = REQUIRED.filter((r) => status[r.key]).length;
   const total = REQUIRED.length;
 
-  // Decide once when completion is reached: celebrate (first time) or unlock.
+  // On completion: fetch the candidate's name/grade FIRST, then start the
+  // celebration — so "You did it, <name>!" always shows the real name.
   useEffect(() => {
     if (!status.allDone || fired.current) return;
     fired.current = true;
     const already = typeof window !== "undefined" && localStorage.getItem(CELEB_KEY) === "1";
-    setPhase(already || prefersReducedMotion() || !webglAvailable() ? "done" : "celebrating");
-  }, [status.allDone]);
+    const willCelebrate = !(already || prefersReducedMotion() || !webglAvailable());
 
-  // Name + grade for the headline / certificate, fetched once we reach the end state.
-  useEffect(() => {
-    if (phase === "idle") return;
     let active = true;
     fetch("/api/student/wrapped")
       .then((r) => r.json())
@@ -153,11 +140,10 @@ function OverviewTab({ status, goTo }: { status: Status; goTo: (t: Tab) => void 
           setCeleb({ name: d.wrapped.student.name, grade: d.wrapped.grade?.letter ?? null });
         }
       })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [phase]);
+      .catch(() => undefined)
+      .finally(() => { if (active) setPhase(willCelebrate ? "celebrating" : "done"); });
+    return () => { active = false; };
+  }, [status.allDone]);
 
   function finishCelebration() {
     if (typeof window !== "undefined") localStorage.setItem(CELEB_KEY, "1");

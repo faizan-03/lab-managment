@@ -32,6 +32,8 @@ type Message = {
   sender_role: "STUDENT" | "CLASSADMIN" | "ADMIN";
   body: string;
   created_at: string;
+  /** Local-only flag while an optimistic message is in flight. */
+  pending?: boolean;
 };
 
 type AdminThread = {
@@ -125,10 +127,27 @@ export default function AdminChatPage() {
     e.preventDefault();
     const body = draft.trim();
     if (!body || sending || !activeId) return;
+    const id = activeId;
 
+    // Optimistic: render the reply instantly, then reconcile with the server.
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: Message = {
+      id: tempId,
+      conversation_id: id,
+      sender_id: "me",
+      sender_role: "ADMIN",
+      body,
+      created_at: new Date().toISOString(),
+      pending: true,
+    };
+    setThread((prev) =>
+      prev && prev.conversationId === id ? { ...prev, messages: [...prev.messages, optimistic] } : prev,
+    );
+    setDraft("");
     setSending(true);
+
     try {
-      const res = await fetch(`/api/admin/chat/${activeId}`, {
+      const res = await fetch(`/api/admin/chat/${id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body }),
@@ -136,17 +155,32 @@ export default function AdminChatPage() {
       const data = (await res.json()) as { message?: Message; error?: string };
       if (!res.ok || !data.message) {
         toast.error(data.error ?? "Failed to send");
+        setThread((prev) =>
+          prev && prev.conversationId === id
+            ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) }
+            : prev,
+        );
+        setDraft(body);
         return;
       }
-      setThread((prev) =>
-        prev && !prev.messages.some((m) => m.id === data.message!.id)
-          ? { ...prev, messages: [...prev.messages, data.message!] }
-          : prev,
-      );
-      setDraft("");
+      // Replace the temp message with the real one (dedupe vs the realtime echo).
+      setThread((prev) => {
+        if (!prev || prev.conversationId !== id) return prev;
+        const withoutTemp = prev.messages.filter((m) => m.id !== tempId);
+        const messages = withoutTemp.some((m) => m.id === data.message!.id)
+          ? withoutTemp
+          : [...withoutTemp, data.message!];
+        return { ...prev, messages };
+      });
       void loadList();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Network error");
+      setThread((prev) =>
+        prev && prev.conversationId === id
+          ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) }
+          : prev,
+      );
+      setDraft(body);
     } finally {
       setSending(false);
     }
@@ -260,15 +294,16 @@ export default function AdminChatPage() {
                       <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                         <div
                           className={cn(
-                            "max-w-[80%] rounded-2xl px-4 py-2 text-sm",
+                            "max-w-[80%] rounded-2xl px-4 py-2 text-sm transition-opacity",
                             mine
                               ? "bg-[hsl(var(--primary)/0.85)] text-white"
                               : "border border-[--color-border] bg-[hsl(220_16%_16%)] text-[--color-foreground]",
+                            m.pending && "opacity-60",
                           )}
                         >
                           <p className="whitespace-pre-wrap break-words">{m.body}</p>
                           <p className={cn("mt-1 text-[10px]", mine ? "text-white/70" : "text-[--color-muted-foreground]")}>
-                            {mine ? "You" : "Student"} · {formatTime(m.created_at)}
+                            {mine ? "You" : "Student"} · {m.pending ? "Sending…" : formatTime(m.created_at)}
                           </p>
                         </div>
                       </div>
@@ -287,7 +322,7 @@ export default function AdminChatPage() {
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Type a reply…"
                 maxLength={2000}
-                disabled={sending || threadLoading}
+                disabled={threadLoading}
               />
               <Button type="submit" size="icon" disabled={sending || threadLoading || !draft.trim()}>
                 {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}

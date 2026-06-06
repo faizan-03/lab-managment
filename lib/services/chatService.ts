@@ -12,6 +12,7 @@
  * no per-admin recipient is stored.
  */
 
+import { after } from "next/server";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
@@ -246,34 +247,46 @@ export async function sendMessage(params: SendMessageParams): Promise<ChatMessag
     return created;
   });
 
-  // 3. Realtime fan-out (best-effort — never fails the request).
-  await broadcastNewMessage(conversationId, {
+  // Steps 3–5 run AFTER the response is flushed (next/server `after`), so the
+  // sender never waits on realtime fan-out, SMTP email, or the audit write. The
+  // message is already persisted, so these are pure best-effort side-effects.
+  const convId = conversationId;
+  const dto = {
     id: message.id,
     conversation_id: message.conversation_id,
     sender_id: message.sender_id,
     sender_role: message.sender_role as "STUDENT" | "CLASSADMIN" | "ADMIN",
     body: message.body,
     created_at: message.created_at.toISOString(),
-  });
-  if (!isFromAdmin) {
-    await signalAdminInbox(conversationId);
-  }
+  };
 
-  // 4. Offline email fallback (debounced).
-  try {
-    await sendOfflineEmailIfNeeded({ conversationId, recipientScope, senderId, body });
-  } catch (err) {
-    console.warn("[chat] offline email error — ignoring:", err);
-  }
-
-  // 5. Audit.
-  await writeAuditLog({
-    actorId: senderId,
-    action: "CHAT_MESSAGE_SENT",
-    entityType: "conversation",
-    entityId: conversationId,
-    metadata: { senderRole, recipientScope },
-    ipAddress,
+  after(async () => {
+    // 3. Realtime fan-out.
+    try {
+      await broadcastNewMessage(convId, dto);
+      if (!isFromAdmin) await signalAdminInbox(convId);
+    } catch (err) {
+      console.warn("[chat] realtime fan-out error — ignoring:", err);
+    }
+    // 4. Offline email fallback (debounced; SMTP — the slow part).
+    try {
+      await sendOfflineEmailIfNeeded({ conversationId: convId, recipientScope, senderId, body });
+    } catch (err) {
+      console.warn("[chat] offline email error — ignoring:", err);
+    }
+    // 5. Audit.
+    try {
+      await writeAuditLog({
+        actorId: senderId,
+        action: "CHAT_MESSAGE_SENT",
+        entityType: "conversation",
+        entityId: convId,
+        metadata: { senderRole, recipientScope },
+        ipAddress,
+      });
+    } catch (err) {
+      console.warn("[chat] audit error — ignoring:", err);
+    }
   });
 
   return message;
@@ -303,10 +316,16 @@ async function sendOfflineEmailIfNeeded(args: {
       select: { name: true, roll_number: true },
     });
 
+    // Admin chat alerts go to ADMIN_NOTIFY_EMAIL (a dedicated inbox) when set,
+    // otherwise to each ADMIN account's own email. Online-check still uses the
+    // real admin accounts above.
+    const override = process.env.ADMIN_NOTIFY_EMAIL?.trim();
+    const recipients = override ? [override] : admins.map((a) => a.email);
+
     await Promise.all(
-      admins.map((admin) =>
+      recipients.map((to) =>
         sendChatNotificationEmail({
-          to: admin.email,
+          to,
           recipientKind: "admin",
           senderName: sender?.name ?? "A student",
           rollNumber: sender?.roll_number ?? null,

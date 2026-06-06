@@ -22,6 +22,8 @@ type Message = {
   sender_role: "STUDENT" | "CLASSADMIN" | "ADMIN";
   body: string;
   created_at: string;
+  /** Local-only flag while an optimistic message is in flight. */
+  pending?: boolean;
 };
 
 type ThreadResponse = { conversationId: string; messages: Message[] };
@@ -88,7 +90,21 @@ export function StudentChatPanel() {
     const body = draft.trim();
     if (!body || sending) return;
 
+    // Optimistic: render the message instantly, then reconcile with the server.
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: Message = {
+      id: tempId,
+      conversation_id: conversationId ?? "",
+      sender_id: "me",
+      sender_role: "STUDENT",
+      body,
+      created_at: new Date().toISOString(),
+      pending: true,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setDraft("");
     setSending(true);
+
     try {
       const res = await fetch("/api/student/chat", {
         method: "POST",
@@ -98,14 +114,21 @@ export function StudentChatPanel() {
       const data = (await res.json()) as { message?: Message; error?: string };
       if (!res.ok || !data.message) {
         toast.error(data.error ?? "Failed to send");
+        setMessages((prev) => prev.filter((m) => m.id !== tempId)); // roll back
+        setDraft(body); // restore the text so it isn't lost
         return;
       }
-      setMessages((prev) =>
-        prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!],
-      );
-      setDraft("");
+      // Replace the temp message with the real one (dedupe vs the realtime echo).
+      setMessages((prev) => {
+        const withoutTemp = prev.filter((m) => m.id !== tempId);
+        return withoutTemp.some((m) => m.id === data.message!.id)
+          ? withoutTemp
+          : [...withoutTemp, data.message!];
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Network error");
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setDraft(body);
     } finally {
       setSending(false);
     }
@@ -145,15 +168,16 @@ export function StudentChatPanel() {
                 <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                   <div
                     className={cn(
-                      "max-w-[80%] rounded-2xl px-4 py-2 text-sm",
+                      "max-w-[80%] rounded-2xl px-4 py-2 text-sm transition-opacity",
                       mine
                         ? "bg-[hsl(var(--primary)/0.85)] text-white"
                         : "border border-[--color-border] bg-[hsl(220_16%_16%)] text-[--color-foreground]",
+                      m.pending && "opacity-60",
                     )}
                   >
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
                     <p className={cn("mt-1 text-[10px]", mine ? "text-white/70" : "text-[--color-muted-foreground]")}>
-                      {m.sender_role === "ADMIN" ? "Admin" : "You"} · {formatTime(m.created_at)}
+                      {m.sender_role === "ADMIN" ? "Admin" : "You"} · {m.pending ? "Sending…" : formatTime(m.created_at)}
                     </p>
                   </div>
                 </div>
@@ -170,7 +194,7 @@ export function StudentChatPanel() {
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Type a message…"
           maxLength={2000}
-          disabled={sending || loading}
+          disabled={loading}
         />
         <Button type="submit" size="icon" disabled={sending || loading || !draft.trim()}>
           {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}

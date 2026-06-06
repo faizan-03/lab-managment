@@ -12,6 +12,7 @@ import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
 import { db }              from "@/lib/db/prisma";
 import { calcGrade }       from "@/lib/grading";
+import { getQuizStatusFor } from "@/lib/services/quizService";
 
 export async function GET(
   _req: Request,
@@ -141,13 +142,17 @@ export async function GET(
     for (const m of members) attStatusMap[m.id] = [];
     for (const row of attendanceRows) attStatusMap[row.student_id]?.push(row.status);
 
-    // ── 8. Assemble response ───────────────────────────────────────────────
+    // ── 8. Quiz results (fold into each student's grade once taken) ─────────
+    const quizByStudent = await getQuizStatusFor(memberIds);
+
+    // ── 9. Assemble response ───────────────────────────────────────────────
     const students = members.map((m) => {
       const grade = calcGrade(
         scoreMap[m.id] ?? [],
         attStatusMap[m.id] ?? [],
         totalSessions,
         gradeSettings.attendance_max_pts,
+        quizByStudent.get(m.id) ?? null,
       );
       return {
         id:          m.id,

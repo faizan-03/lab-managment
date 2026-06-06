@@ -9,13 +9,14 @@
 import { calcGrade, type GradeResult } from "@/lib/grading";
 import { db } from "@/lib/db/prisma";
 import { getStudentStanding, type StudentStanding } from "@/lib/services/leaderboardService";
+import { getQuizStatusFor } from "@/lib/services/quizService";
 
 export interface WrappedData {
   student: { name: string; rollNumber: string | null; section: string | null };
   attendance: { present: number; late: number; absent: number; total: number; pct: number };
   tasks: { complete: number; incomplete: number; pending: number; total: number; scored: number; bestScore: number | null };
   // Present only when grades are visible.
-  grade: { overallPct: number; taskPct: number; attendancePct: number; letter: string } | null;
+  grade: { overallPct: number; taskPct: number; attendancePct: number; quizPct: number; quizTaken: boolean; letter: string } | null;
   standing: StudentStanding | null;
   badges: string[];
 }
@@ -34,12 +35,14 @@ export async function getStudentWrapped(userId: string): Promise<WrappedData | n
   });
 
   const sectionId = user.section_id;
-  const [sessions, taskAssignments, attRows, evalRows] = await Promise.all([
+  const [sessions, taskAssignments, attRows, evalRows, quizMap] = await Promise.all([
     sectionId ? db.labSession.count({ where: { section_id: sectionId } }) : Promise.resolve(0),
     sectionId ? db.taskAssignment.count({ where: { section_id: sectionId } }) : Promise.resolve(0),
     db.attendance.findMany({ where: { student_id: userId }, select: { status: true } }),
     db.studentTaskEvaluation.findMany({ where: { student_id: userId }, select: { status: true, score: true } }),
+    getQuizStatusFor([userId]),
   ]);
+  const quiz = quizMap.get(userId) ?? null;
 
   const totalSessions = sessions;
   const totalTasks = taskAssignments;
@@ -70,7 +73,7 @@ export async function getStudentWrapped(userId: string): Promise<WrappedData | n
   if (evals.length < totalTasks) {
     evals = [...evals, ...Array(totalTasks - evals.length).fill({ score: null })];
   }
-  const g: GradeResult = calcGrade(evals, attRows.map((r) => r.status), totalSessions, settings.attendance_max_pts);
+  const g: GradeResult = calcGrade(evals, attRows.map((r) => r.status), totalSessions, settings.attendance_max_pts, quiz);
 
   const gradesVisible = settings.is_visible;
   const standing = await getStudentStanding(userId);
@@ -92,7 +95,7 @@ export async function getStudentWrapped(userId: string): Promise<WrappedData | n
     },
     tasks: { complete, incomplete, pending, total: totalTasks, scored, bestScore },
     grade: gradesVisible
-      ? { overallPct: g.overallPct, taskPct: g.taskPct, attendancePct: g.attendancePct, letter: g.letter }
+      ? { overallPct: g.overallPct, taskPct: g.taskPct, attendancePct: g.attendancePct, quizPct: g.quizPct, quizTaken: g.quizTaken, letter: g.letter }
       : null,
     standing,
     badges,

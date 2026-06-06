@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  Settings2, Star, ClipboardList, Trophy,
+  Settings2, Star, ClipboardList, Trophy, ShieldAlert, AlertTriangle,
   Loader2, Lock, Unlock, User as UserIcon, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,12 +16,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { HallOfFameList, type HofStudent } from "@/components/wrapup/HallOfFameList";
 
-type Tab = "settings" | "feedback" | "survey" | "hof";
+type Tab = "settings" | "feedback" | "survey" | "quiz" | "hof";
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "settings", label: "Settings", icon: <Settings2 size={15} /> },
   { id: "feedback", label: "Feedback", icon: <Star size={15} /> },
   { id: "survey", label: "Exit Survey", icon: <ClipboardList size={15} /> },
+  { id: "quiz", label: "Quiz", icon: <ShieldAlert size={15} /> },
   { id: "hof", label: "Hall of Fame", icon: <Trophy size={15} /> },
 ];
 
@@ -256,6 +257,85 @@ function HofTab() {
   return <HallOfFameList students={students} />;
 }
 
+// ── Quiz results (admin oversight) ──────────────────────────────────────────────────
+
+type QuizRow = {
+  studentId: string;
+  name: string;
+  rollNumber: string | null;
+  section: string | null;
+  status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
+  bestScore: number | null;
+  total: number;
+  attemptsUsed: number;
+  violations: number;
+  lastSubmittedAt: string | null;
+};
+
+function QuizResultsTab() {
+  const [students, setStudents] = useState<QuizRow[] | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/quiz").then((r) => r.json())
+      .then((d: { students: QuizRow[] }) => setStudents(d.students)).catch(() => toast.error("Failed to load"));
+  }, []);
+
+  if (!students) return <Loading />;
+
+  const submitted = students.filter((s) => s.status === "SUBMITTED");
+  const avg = submitted.length
+    ? Math.round((submitted.reduce((a, s) => a + (s.bestScore ?? 0), 0) / submitted.length) * 10) / 10
+    : 0;
+  const flagged = students.filter((s) => s.violations > 0).length;
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-3 text-center">
+          <p className="text-2xl font-bold tabular-nums text-[--color-foreground]">{submitted.length}</p>
+          <p className="text-[11px] text-[--color-muted-foreground]">Submitted</p>
+        </div>
+        <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-3 text-center">
+          <p className="text-2xl font-bold tabular-nums text-[--color-foreground]">{avg}<span className="text-sm text-[--color-muted-foreground]">/{students[0]?.total ?? 20}</span></p>
+          <p className="text-[11px] text-[--color-muted-foreground]">Average score</p>
+        </div>
+        <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-3 text-center">
+          <p className={cn("text-2xl font-bold tabular-nums", flagged > 0 ? "text-amber-400" : "text-[--color-foreground]")}>{flagged}</p>
+          <p className="text-[11px] text-[--color-muted-foreground]">Flagged (violations)</p>
+        </div>
+      </div>
+
+      {students.length === 0 ? (
+        <p className="rounded-xl border border-[--color-border] bg-[--color-card] p-6 text-center text-sm text-[--color-muted-foreground]">No students yet.</p>
+      ) : students.map((s) => (
+        <div key={s.studentId} className="flex items-center gap-3 rounded-xl border border-[--color-border] bg-[--color-card] p-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-[--color-foreground]">{s.name}</p>
+            <p className="truncate text-[11px] text-[--color-muted-foreground]">{[s.rollNumber, s.section].filter(Boolean).join(" · ") || "—"}</p>
+          </div>
+          {s.attemptsUsed > 0 && (
+            <span className="shrink-0 text-[11px] text-[--color-muted-foreground]" title="Attempts used">
+              {s.attemptsUsed}/3 tries
+            </span>
+          )}
+          {s.violations > 0 && (
+            <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300" title={`${s.violations} anti-cheat violation(s)`}>
+              <AlertTriangle size={12} /> {s.violations}
+            </span>
+          )}
+          {s.status === "SUBMITTED" ? (
+            <span className="shrink-0 text-sm font-bold tabular-nums text-[--color-foreground]" title="Best score">{s.bestScore}<span className="text-xs text-[--color-muted-foreground]">/{s.total}</span></span>
+          ) : (
+            <span className="shrink-0 rounded-full border border-[--color-border] px-2 py-0.5 text-[11px] text-[--color-muted-foreground]">
+              {s.status === "IN_PROGRESS" ? "In progress" : "Not started"}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────────
 
 export default function AdminWrapUpPage() {
@@ -285,6 +365,7 @@ export default function AdminWrapUpPage() {
       {tab === "settings" && <SettingsTab />}
       {tab === "feedback" && <FeedbackTab />}
       {tab === "survey" && <SurveyTab />}
+      {tab === "quiz" && <QuizResultsTab />}
       {tab === "hof" && <HofTab />}
     </div>
   );

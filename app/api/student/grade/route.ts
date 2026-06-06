@@ -15,6 +15,7 @@ import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
 import { db }              from "@/lib/db/prisma";
 import { calcGrade }       from "@/lib/grading";
+import { getQuizStatusFor } from "@/lib/services/quizService";
 
 export async function GET(_req: Request): Promise<Response> {
   try {
@@ -100,12 +101,16 @@ export async function GET(_req: Request): Promise<Response> {
       where: { section_id: sectionId },
     });
 
-    // ── 7. Compute grade ──────────────────────────────────────────────────────
+    // ── 7. Quiz result (folds into the grade once taken) ──────────────────────
+    const quiz = (await getQuizStatusFor([session.userId])).get(session.userId) ?? null;
+
+    // ── 8. Compute grade ──────────────────────────────────────────────────────
     const grade = calcGrade(
       evaluations,
       attendanceRows.map((r) => r.status),
       totalSessions,
       settings.attendance_max_pts,
+      quiz,
     );
 
     return NextResponse.json({

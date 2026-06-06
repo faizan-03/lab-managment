@@ -83,13 +83,8 @@ enum AuditAction {
   CHAT_MESSAGE_SENT
   FEEDBACK_SUBMITTED
   SURVEY_SUBMITTED
-  FAREWELL_SUBMITTED
+  QUIZ_SUBMITTED
   WRAPUP_SETTINGS_UPDATED
-}
-
-enum FarewellKind {
-  YEARBOOK
-  KUDOS
 }
 
 // ============================================================
@@ -135,7 +130,7 @@ model User {
   sent_chat_messages         ChatMessage[]             @relation("SentChatMessages")
   feedback                   Feedback?                 @relation("UserFeedback")
   survey_response            SurveyResponse?           @relation("UserSurvey")
-  farewell_notes             FarewellNote[]            @relation("UserFarewell")
+  quiz_responses             QuizResponse[]            @relation("UserQuiz")
 
   @@index([section_id])
   @@index([is_active])
@@ -512,19 +507,28 @@ model SurveyResponse {
   @@map("survey_responses")
 }
 
-// Yearbook + Kudos unified — both are "student writes a note, admin reads".
-model FarewellNote {
-  id         String       @id @default(cuid())
-  author_id  String
-  kind       FarewellKind // YEARBOOK | KUDOS
-  message    String
-  created_at DateTime     @default(now())
+// Secure OOP final-quiz attempts (up to MAX_ATTEMPTS per student; BEST score
+// counts). Gates the certificate and is heavily weighted in the grade. Each
+// attempt rotates to a different question pool. See lib/services/quizService.ts.
+model QuizResponse {
+  id             String    @id @default(cuid())
+  author_id      String
+  attempt_number Int // 1-based; rotates the question pool
+  pool           Int // pool index used for this attempt
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS | SUBMITTED
+  order          Json // per-attempt question + option permutation (server-generated)
+  answers        Json? // qid -> chosen optionId (set on submit)
+  score          Int? // correct count
+  total          Int       @default(20)
+  violations     Int       @default(0)
+  started_at     DateTime  @default(now())
+  submitted_at   DateTime?
 
-  author User @relation("UserFarewell", fields: [author_id], references: [id], onDelete: Cascade)
+  author User @relation("UserQuiz", fields: [author_id], references: [id], onDelete: Cascade)
 
-  @@unique([author_id, kind]) // one yearbook + one kudos per person
-  @@index([kind])
-  @@map("farewell_notes")
+  @@unique([author_id, attempt_number]) // one row per attempt
+  @@index([author_id])
+  @@map("quiz_responses")
 }
 
 // Singleton gate for the whole module (mirrors GradeSettings).

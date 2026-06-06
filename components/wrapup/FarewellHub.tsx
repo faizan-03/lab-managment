@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
-  PartyPopper, Trophy, Star, ClipboardList,
+  PartyPopper, Trophy, Star, ClipboardList, ShieldAlert,
   Loader2, Lock, Send, Download, Sparkles, CheckCircle2, Circle, ListChecks,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,13 +26,15 @@ import { useCountUp } from "@/hooks/useCountUp";
 import { SURVEY_QUESTIONS, type SurveyQuestion } from "@/lib/survey/questions";
 import { CompletionCelebration } from "./CompletionCelebration";
 import { HallOfFameList, type HofStudent } from "./HallOfFameList";
+import { QuizTab } from "./QuizTab";
 
-type Tab = "overview" | "survey" | "feedback" | "wrapped" | "hof";
+type Tab = "overview" | "survey" | "feedback" | "quiz" | "wrapped" | "hof";
 
 type Status = {
   open: boolean;
   survey: boolean;
   feedback: boolean;
+  quiz: boolean;
   allDone: boolean;
 };
 
@@ -97,6 +99,7 @@ const textareaClass =
 const REQUIRED: { key: keyof Status; label: string; tab: Tab; icon: React.ReactNode }[] = [
   { key: "survey", label: "Exit Survey", tab: "survey", icon: <ClipboardList size={16} /> },
   { key: "feedback", label: "Feedback", tab: "feedback", icon: <Star size={16} /> },
+  { key: "quiz", label: "OOP Final Quiz", tab: "quiz", icon: <ShieldAlert size={16} /> },
 ];
 
 const CELEB_KEY = "uog-wrapup-celebrated:v1";
@@ -560,13 +563,14 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; gated?: boolean }[]
   { id: "overview", label: "Overview", icon: <ListChecks size={15} /> },
   { id: "survey", label: "Exit Survey", icon: <ClipboardList size={15} /> },
   { id: "feedback", label: "Feedback", icon: <Star size={15} />, gated: true },
+  { id: "quiz", label: "OOP Quiz", icon: <ShieldAlert size={15} />, gated: true },
   { id: "wrapped", label: "Lab Wrapped", icon: <Sparkles size={15} />, gated: true },
   { id: "hof", label: "Hall of Fame", icon: <Trophy size={15} />, gated: true },
 ];
 
 // MOCK (remove later): everything marked complete so the see-off + certificate
 // can be previewed via ?mock=1 without filling any forms.
-const MOCK_STATUS: Status = { open: true, survey: true, feedback: true, allDone: true };
+const MOCK_STATUS: Status = { open: true, survey: true, feedback: true, quiz: true, allDone: true };
 
 export function FarewellHub() {
   const [tab, setTab] = useState<Tab>("overview");
@@ -647,6 +651,7 @@ export function FarewellHub() {
           {tab === "overview" && <OverviewTab status={status} goTo={handleTab} mock={mock} />}
           {tab === "survey" && <SurveyTab onDone={refresh} />}
           {tab === "feedback" && (isLocked("feedback") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <FeedbackTab onDone={refresh} />)}
+          {tab === "quiz" && (isLocked("quiz") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <QuizTab mock={mock} onDone={() => { void refresh(); setTab("overview"); }} />)}
           {tab === "wrapped" && (isLocked("wrapped") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <WrappedTab />)}
           {tab === "hof" && (isLocked("hof") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <HallOfFameTab />)}
         </>

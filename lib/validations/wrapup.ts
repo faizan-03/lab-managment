@@ -16,12 +16,6 @@ export const feedbackSchema = z.object({
 });
 export type FeedbackInput = z.infer<typeof feedbackSchema>;
 
-export const farewellSchema = z.object({
-  kind: z.enum(["YEARBOOK", "KUDOS"]),
-  message: z.string().trim().min(1, "Message cannot be empty").max(2000),
-});
-export type FarewellInput = z.infer<typeof farewellSchema>;
-
 export const surveySchema = z.object({
   answers: buildSurveyAnswerSchema(),
 });

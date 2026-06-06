@@ -48,23 +48,28 @@ export interface StudentWrapUpStatus {
   open: boolean;
   survey: boolean;
   feedback: boolean;
-  /** All required steps done (survey + feedback). */
+  quiz: boolean;
+  /** All required steps done (survey + feedback + quiz). */
   allDone: boolean;
 }
 
 /** Per-student completion of each wrap-up step — drives sequential unlock + checklist. */
 export async function getStudentWrapUpStatus(userId: string): Promise<StudentWrapUpStatus> {
-  const [open, feedback, survey] = await Promise.all([
+  const [open, feedback, survey, quiz] = await Promise.all([
     isWrapUpOpen(),
     db.feedback.findUnique({ where: { author_id: userId }, select: { id: true } }),
     db.surveyResponse.findUnique({ where: { author_id: userId }, select: { id: true } }),
+    db.quizResponse.findFirst({ where: { author_id: userId, status: "SUBMITTED" }, select: { id: true } }),
   ]);
+
+  const quizDone = Boolean(quiz);
 
   return {
     open,
     survey: Boolean(survey),
     feedback: Boolean(feedback),
-    allDone: Boolean(survey) && Boolean(feedback),
+    quiz: quizDone,
+    allDone: Boolean(survey) && Boolean(feedback) && quizDone,
   };
 }
 

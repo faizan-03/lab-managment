@@ -9,6 +9,7 @@
 
 import { calcGrade, type LetterGrade } from "@/lib/grading";
 import { db } from "@/lib/db/prisma";
+import { getQuizStatusFor } from "@/lib/services/quizService";
 
 export interface RankedStudent {
   rank: number;
@@ -50,11 +51,12 @@ export async function computeRankings(): Promise<RankedStudent[]> {
   const memberIds = members.map((m) => m.id);
 
   // Per-section totals.
-  const [sessionGroups, taskGroups, attRows, evalRows] = await Promise.all([
+  const [sessionGroups, taskGroups, attRows, evalRows, quizByStudent] = await Promise.all([
     db.labSession.groupBy({ by: ["section_id"], where: { section_id: { in: sectionIds } }, _count: { _all: true } }),
     db.taskAssignment.groupBy({ by: ["section_id"], where: { section_id: { in: sectionIds } }, _count: { _all: true } }),
     db.attendance.findMany({ where: { student_id: { in: memberIds } }, select: { student_id: true, status: true } }),
     db.studentTaskEvaluation.findMany({ where: { student_id: { in: memberIds } }, select: { student_id: true, score: true } }),
+    getQuizStatusFor(memberIds),
   ]);
 
   const sessionsBySection: Record<string, number> = {};
@@ -77,7 +79,7 @@ export async function computeRankings(): Promise<RankedStudent[]> {
       evals = [...evals, ...Array(totalTasks - evals.length).fill({ score: null })];
     }
 
-    const grade = calcGrade(evals, attByStudent[m.id] ?? [], totalSessions, maxPts);
+    const grade = calcGrade(evals, attByStudent[m.id] ?? [], totalSessions, maxPts, quizByStudent.get(m.id) ?? null);
 
     const badges: string[] = [];
     if (grade.letter === "A") badges.push("⭐ A Grade");

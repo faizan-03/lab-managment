@@ -1,0 +1,291 @@
+"use client";
+
+/**
+ * Admin Wrap-Up hub — settings toggle + admin-only views of everything students
+ * submit (feedback named/anonymous, exit-survey aggregates) and the Hall of Fame.
+ */
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import {
+  Settings2, Star, ClipboardList, Trophy,
+  Loader2, Lock, Unlock, User as UserIcon, EyeOff,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { HallOfFameList, type HofStudent } from "@/components/wrapup/HallOfFameList";
+
+type Tab = "settings" | "feedback" | "survey" | "hof";
+
+const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "settings", label: "Settings", icon: <Settings2 size={15} /> },
+  { id: "feedback", label: "Feedback", icon: <Star size={15} /> },
+  { id: "survey", label: "Exit Survey", icon: <ClipboardList size={15} /> },
+  { id: "hof", label: "Hall of Fame", icon: <Trophy size={15} /> },
+];
+
+function Loading() {
+  return <div className="space-y-3"><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div>;
+}
+
+function StarsRow({ value }: { value: number }) {
+  return (
+    <div className="flex gap-0.5">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star key={n} size={14} className={n <= value ? "fill-amber-400 text-amber-400" : "text-[--color-muted-foreground]"} />
+      ))}
+    </div>
+  );
+}
+
+function Bar({ label, count, max }: { label: string; count: number; max: number }) {
+  const pct = max > 0 ? Math.round((count / max) * 100) : 0;
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-24 shrink-0 truncate text-[--color-muted-foreground]">{label}</span>
+      <div className="h-3 flex-1 overflow-hidden rounded bg-[hsl(220_16%_18%)]">
+        <div className="h-full rounded bg-[hsl(var(--primary))]" style={{ width: `${pct}%` }} />
+      </div>
+      <span className="w-8 shrink-0 text-right tabular-nums text-[--color-foreground]">{count}</span>
+    </div>
+  );
+}
+
+// ── Settings ───────────────────────────────────────────────────────────────────
+
+function SettingsTab() {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/wrap-up-settings")
+      .then((r) => r.json())
+      .then((d: { settings: { is_open: boolean } }) => setOpen(d.settings.is_open))
+      .catch(() => toast.error("Failed to load settings"));
+  }, []);
+
+  async function toggle() {
+    if (open === null) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/wrap-up-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_open: !open }),
+      });
+      const d = (await res.json()) as { settings?: { is_open: boolean }; error?: string };
+      if (!res.ok || !d.settings) return toast.error(d.error ?? "Failed");
+      setOpen(d.settings.is_open);
+      toast.success(d.settings.is_open ? "Wrap-up opened for students" : "Wrap-up closed");
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (open === null) return <Loading />;
+
+  return (
+    <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-5">
+      <div className="flex items-center gap-3">
+        {open ? <Unlock size={20} className="text-emerald-400" /> : <Lock size={20} className="text-[--color-muted-foreground]" />}
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-[--color-foreground]">
+            Wrap-up window is {open ? "OPEN" : "CLOSED"}
+          </p>
+          <p className="text-xs text-[--color-muted-foreground]">
+            {open
+              ? "Students can submit feedback & survey, and see Lab Wrapped + Hall of Fame."
+              : "The see-off is hidden from students until you open it."}
+          </p>
+        </div>
+        <Button onClick={toggle} disabled={saving} variant={open ? "destructive" : "default"} className="gap-2">
+          {saving ? <Loader2 size={16} className="animate-spin" /> : open ? <Lock size={16} /> : <Unlock size={16} />}
+          {open ? "Close" : "Open"} wrap-up
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Feedback ───────────────────────────────────────────────────────────────────
+
+type FbItem = { id: string; rating: number; comment: string; created_at: string; author: { name: string; roll_number: string | null; section: string | null } | null };
+type FbResult = { named: FbItem[]; anonymous: FbItem[]; stats: { total: number; averageRating: number; distribution: Record<string, number> } };
+
+function FeedbackCard({ item }: { item: FbItem }) {
+  return (
+    <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {item.author ? (
+            <>
+              <UserIcon size={14} className="text-[--color-muted-foreground]" />
+              <span className="text-sm font-semibold text-[--color-foreground]">{item.author.name}</span>
+              <span className="text-[11px] text-[--color-muted-foreground]">
+                {[item.author.roll_number, item.author.section].filter(Boolean).join(" · ")}
+              </span>
+            </>
+          ) : (
+            <>
+              <EyeOff size={14} className="text-[--color-muted-foreground]" />
+              <span className="text-sm font-medium italic text-[--color-muted-foreground]">Anonymous</span>
+            </>
+          )}
+        </div>
+        <StarsRow value={item.rating} />
+      </div>
+      <p className="whitespace-pre-wrap text-sm text-[--color-foreground]">{item.comment}</p>
+    </div>
+  );
+}
+
+function FeedbackTab() {
+  const [data, setData] = useState<FbResult | null>(null);
+  const [view, setView] = useState<"named" | "anonymous">("named");
+
+  useEffect(() => {
+    fetch("/api/admin/feedback").then((r) => r.json()).then(setData).catch(() => toast.error("Failed to load feedback"));
+  }, []);
+
+  if (!data) return <Loading />;
+  const list = view === "named" ? data.named : data.anonymous;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-3 text-center">
+          <p className="text-2xl font-bold text-[--color-foreground]">{data.stats.total}</p>
+          <p className="text-xs text-[--color-muted-foreground]">Total responses</p>
+        </div>
+        <div className="rounded-xl border border-[--color-border] bg-[--color-card] p-3 text-center">
+          <p className="text-2xl font-bold text-[--color-foreground]">{data.stats.averageRating} / 5</p>
+          <p className="text-xs text-[--color-muted-foreground]">Average rating</p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-[--color-border] bg-[--color-card] p-3 sm:col-span-1">
+          <div className="space-y-1">
+            {[5, 4, 3, 2, 1].map((n) => (
+              <Bar key={n} label={`${n} ★`} count={data.stats.distribution[String(n)] ?? 0} max={data.stats.total} />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-2">
+        {(["named", "anonymous"] as const).map((v) => (
+          <button key={v} onClick={() => setView(v)}
+            className={cn("rounded-lg border px-3 py-1.5 text-sm capitalize transition-colors",
+              view === v ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.15)] text-[--color-foreground]"
+                : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[hsl(220_16%_16%)]")}>
+            {v} ({v === "named" ? data.named.length : data.anonymous.length})
+          </button>
+        ))}
+      </div>
+
+      {list.length === 0 ? (
+        <p className="rounded-xl border border-[--color-border] bg-[--color-card] p-6 text-center text-sm text-[--color-muted-foreground]">No {view} feedback yet.</p>
+      ) : (
+        <div className="space-y-2">{list.map((f) => <FeedbackCard key={f.id} item={f} />)}</div>
+      )}
+    </div>
+  );
+}
+
+// ── Survey ─────────────────────────────────────────────────────────────────────
+
+type SurveySummary =
+  | { id: string; label: string; type: "rating"; count: number; average: number; distribution: Record<string, number> }
+  | { id: string; label: string; type: "choice"; counts: Record<string, number> }
+  | { id: string; label: string; type: "text"; responses: string[] };
+
+function SurveyTab() {
+  const [data, setData] = useState<{ total: number; questions: SurveySummary[] } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/survey").then((r) => r.json()).then(setData).catch(() => toast.error("Failed to load survey"));
+  }, []);
+
+  if (!data) return <Loading />;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-[--color-muted-foreground]">{data.total} response{data.total === 1 ? "" : "s"}</p>
+      {data.questions.map((q) => (
+        <div key={q.id} className="rounded-xl border border-[--color-border] bg-[--color-card] p-4">
+          <p className="mb-3 text-sm font-medium text-[--color-foreground]">{q.label}</p>
+          {q.type === "rating" && (
+            <div className="space-y-1">
+              <p className="mb-2 text-xs text-[--color-muted-foreground]">Average: {q.average} / 5</p>
+              {[5, 4, 3, 2, 1].map((n) => <Bar key={n} label={`${n} ★`} count={q.distribution[String(n)] ?? 0} max={q.count} />)}
+            </div>
+          )}
+          {q.type === "choice" && (
+            <div className="space-y-1">
+              {Object.entries(q.counts).map(([opt, c]) => (
+                <Bar key={opt} label={opt} count={c} max={Math.max(1, ...Object.values(q.counts))} />
+              ))}
+            </div>
+          )}
+          {q.type === "text" && (
+            q.responses.length === 0
+              ? <p className="text-xs text-[--color-muted-foreground]">No responses.</p>
+              : <ul className="space-y-2">{q.responses.map((r, i) => (
+                  <li key={i} className="rounded-lg bg-[hsl(220_16%_16%)] px-3 py-2 text-sm text-[--color-foreground]">{r}</li>
+                ))}</ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Hall of Fame ──────────────────────────────────────────────────────────────────
+
+function HofTab() {
+  const [students, setStudents] = useState<HofStudent[] | null>(null);
+
+  useEffect(() => {
+    fetch("/api/student/hall-of-fame").then((r) => r.json())
+      .then((d: { students: HofStudent[] }) => setStudents(d.students)).catch(() => toast.error("Failed to load"));
+  }, []);
+
+  if (!students) return <Loading />;
+
+  return <HallOfFameList students={students} />;
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────────
+
+export default function AdminWrapUpPage() {
+  const [tab, setTab] = useState<Tab>("settings");
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-5 flex items-center gap-3">
+        <Trophy size={22} className="text-[hsl(var(--primary))]" />
+        <div>
+          <h1 className="text-xl font-bold text-[--color-foreground]">Wrap-Up</h1>
+          <p className="text-xs text-[--color-muted-foreground]">Open the see-off and review everything students share.</p>
+        </div>
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        {TABS.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
+              tab === t.id ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.15)] text-[--color-foreground]"
+                : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[hsl(220_16%_16%)]")}>
+            {t.icon}{t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "settings" && <SettingsTab />}
+      {tab === "feedback" && <FeedbackTab />}
+      {tab === "survey" && <SurveyTab />}
+      {tab === "hof" && <HofTab />}
+    </div>
+  );
+}

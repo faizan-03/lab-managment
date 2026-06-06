@@ -50,19 +50,30 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
   }
 
-  // ── Find user (silently succeed if not found — anti-enumeration) ────────────
-  const user = await db.user.findUnique({
-    where:  { email },
-    select: { id: true, email: true },
-  });
+  // ── Find user + create OTP (silently succeed if not found — anti-enumeration) ─
+  let user: { id: string; email: string } | null;
+  let plainOtp: string;
+  try {
+    user = await db.user.findUnique({
+      where:  { email },
+      select: { id: true, email: true },
+    });
 
-  if (!user) {
-    // Return success to prevent email enumeration
-    return NextResponse.json({ success: true });
+    if (!user) {
+      // Return success to prevent email enumeration
+      return NextResponse.json({ success: true });
+    }
+
+    plainOtp = await createOtpRecord(user.email);
+  } catch (dbErr) {
+    console.error("[forgot-password/send-otp] DB error:", dbErr);
+    return NextResponse.json(
+      { error: "Something went wrong. Please try again." },
+      { status: 503 },
+    );
   }
 
-  // ── Create OTP + send email (email sent first; OTP only persisted on success) ─
-  const plainOtp = await createOtpRecord(user.email);
+  // ── Send email (OTP already persisted; clean it up on send failure) ─────────
   try {
     await sendPasswordResetOtpEmail({ to: user.email, otp: plainOtp });
   } catch (emailErr) {

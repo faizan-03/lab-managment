@@ -38,41 +38,55 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 
-  // ── Find user ───────────────────────────────────────────────────────────────
-  const user = await db.user.findUnique({
-    where:  { email },
-    select: { id: true },
-  });
-  if (!user) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  let user: { id: string } | null;
+  let result: Awaited<ReturnType<typeof verifyOtpCode>>;
+  try {
+    // ── Find user ─────────────────────────────────────────────────────────────
+    user = await db.user.findUnique({
+      where:  { email },
+      select: { id: true },
+    });
+    if (!user) {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
+
+    // ── Consume OTP (this deletes it on success) ──────────────────────────────
+    result = await verifyOtpCode(email, code);
+    if (!result.success) {
+      const messages: Record<typeof result.reason, string> = {
+        not_found:         "Reset code not found or already used.",
+        expired:           "Reset code has expired. Please start over.",
+        too_many_attempts: "Too many failed attempts. Please start over.",
+        invalid:           "Incorrect code.",
+      };
+      return NextResponse.json({ error: messages[result.reason] }, { status: 400 });
+    }
+
+    // ── Hash and update password ──────────────────────────────────────────────
+    const hashed = await hashPassword(newPassword);
+    await db.user.update({
+      where: { id: user.id },
+      data:  { password_hash: hashed, must_change_password: false },
+    });
+  } catch (dbErr) {
+    console.error("[forgot-password/reset] DB error:", dbErr);
+    return NextResponse.json(
+      { error: "Something went wrong. Please try again." },
+      { status: 503 },
+    );
   }
 
-  // ── Consume OTP (this deletes it on success) ────────────────────────────────
-  const result = await verifyOtpCode(email, code);
-  if (!result.success) {
-    const messages: Record<typeof result.reason, string> = {
-      not_found:         "Reset code not found or already used.",
-      expired:           "Reset code has expired. Please start over.",
-      too_many_attempts: "Too many failed attempts. Please start over.",
-      invalid:           "Incorrect code.",
-    };
-    return NextResponse.json({ error: messages[result.reason] }, { status: 400 });
+  // ── Audit log (best-effort — never block a successful reset) ─────────────────
+  try {
+    await writeAuditLog({
+      actorId:   user.id,
+      action:    "PASSWORD_CHANGED",
+      metadata:  { method: "forgot_password" },
+      ipAddress: ip,
+    });
+  } catch (auditErr) {
+    console.error("[forgot-password/reset] Audit log failed:", auditErr);
   }
-
-  // ── Hash and update password ────────────────────────────────────────────────
-  const hashed = await hashPassword(newPassword);
-  await db.user.update({
-    where: { id: user.id },
-    data:  { password_hash: hashed, must_change_password: false },
-  });
-
-  // ── Audit log ───────────────────────────────────────────────────────────────
-  await writeAuditLog({
-    actorId:   user.id,
-    action:    "PASSWORD_CHANGED",
-    metadata:  { method: "forgot_password" },
-    ipAddress: ip,
-  });
 
   return NextResponse.json({ success: true });
 }

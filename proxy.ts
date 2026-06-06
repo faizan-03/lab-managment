@@ -34,6 +34,10 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/otp/send",
   "/api/auth/otp/verify",
+  // Forgot-password flow — reachable while logged OUT (no token yet)
+  "/api/auth/forgot-password/send-otp",
+  "/api/auth/forgot-password/verify-otp",
+  "/api/auth/forgot-password/reset",
   "/api/about/visit",
 ]);
 

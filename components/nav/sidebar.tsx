@@ -22,6 +22,7 @@ import {
   GraduationCap,
   Info,
   MessageSquare,
+  PartyPopper,
   Menu,
   X as XIcon,
 } from "lucide-react";
@@ -56,6 +57,7 @@ const studentNav: NavItem[] = [
     icon: <FileText size={16} />,
   },
   { href: "/student/chat", label: "Messages", icon: <MessageSquare size={16} /> },
+  { href: "/student/farewell", label: "Farewell", icon: <PartyPopper size={16} /> },
   { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
 
@@ -119,6 +121,11 @@ const classadminNavGroups: NavGroup[] = [
         icon: <MessageSquare size={16} />,
       },
       {
+        href: "/classadmin/student-view/farewell",
+        label: "Farewell",
+        icon: <PartyPopper size={16} />,
+      },
+      {
         href: "/classadmin/student-view/profile",
         label: "Profile",
         icon: <User size={16} />,
@@ -145,6 +152,11 @@ const adminNav: NavItem[] = [
     href: "/admin/chat",
     label: "Messages",
     icon: <MessageSquare size={16} />,
+  },
+  {
+    href: "/admin/wrap-up",
+    label: "Wrap-Up",
+    icon: <PartyPopper size={16} />,
   },
   {
     href: "/admin/audit-logs",

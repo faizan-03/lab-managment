@@ -24,7 +24,16 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const result = await checkOtpCode(email, code);
+  let result: Awaited<ReturnType<typeof checkOtpCode>>;
+  try {
+    result = await checkOtpCode(email, code);
+  } catch (dbErr) {
+    console.error("[forgot-password/verify-otp] DB error:", dbErr);
+    return NextResponse.json(
+      { error: "Something went wrong. Please try again." },
+      { status: 503 },
+    );
+  }
 
   if (!result.success) {
     const messages: Record<typeof result.reason, string> = {

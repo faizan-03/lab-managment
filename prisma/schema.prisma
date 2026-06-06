@@ -81,6 +81,15 @@ enum AuditAction {
   AI_EVALUATION_TRIGGERED
   AI_EVALUATION_COMPLETE
   CHAT_MESSAGE_SENT
+  FEEDBACK_SUBMITTED
+  SURVEY_SUBMITTED
+  FAREWELL_SUBMITTED
+  WRAPUP_SETTINGS_UPDATED
+}
+
+enum FarewellKind {
+  YEARBOOK
+  KUDOS
 }
 
 // ============================================================
@@ -124,6 +133,9 @@ model User {
   notifications              Notification[]
   conversation               Conversation?             @relation("UserConversation")
   sent_chat_messages         ChatMessage[]             @relation("SentChatMessages")
+  feedback                   Feedback?                 @relation("UserFeedback")
+  survey_response            SurveyResponse?           @relation("UserSurvey")
+  farewell_notes             FarewellNote[]            @relation("UserFarewell")
 
   @@index([section_id])
   @@index([is_active])
@@ -469,4 +481,58 @@ model ChatMessage {
   @@index([conversation_id, created_at])
   @@index([sender_id])
   @@map("chat_messages")
+}
+
+// ── Semester Wrap-Up / See-Off ───────────────────────────────────────
+// Everything students submit here is ADMIN-ONLY. Anonymous feedback keeps
+// author_id (to enforce one-per-user) but it is never returned by any API.
+
+model Feedback {
+  id           String   @id @default(cuid())
+  author_id    String   @unique // enforces ONE feedback per user at the DB level
+  is_anonymous Boolean  @default(false)
+  rating       Int // 1..5
+  comment      String
+  created_at   DateTime @default(now())
+
+  author User @relation("UserFeedback", fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@map("feedback")
+}
+
+model SurveyResponse {
+  id         String   @id @default(cuid())
+  author_id  String   @unique
+  // Answers keyed by question id — questions are defined in lib/survey/questions.ts
+  answers    Json
+  created_at DateTime @default(now())
+
+  author User @relation("UserSurvey", fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@map("survey_responses")
+}
+
+// Yearbook + Kudos unified — both are "student writes a note, admin reads".
+model FarewellNote {
+  id         String       @id @default(cuid())
+  author_id  String
+  kind       FarewellKind // YEARBOOK | KUDOS
+  message    String
+  created_at DateTime     @default(now())
+
+  author User @relation("UserFarewell", fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@unique([author_id, kind]) // one yearbook + one kudos per person
+  @@index([kind])
+  @@map("farewell_notes")
+}
+
+// Singleton gate for the whole module (mirrors GradeSettings).
+model WrapUpSettings {
+  id         String    @id @default("singleton")
+  is_open    Boolean   @default(false) // admin flips on at semester end
+  opened_at  DateTime?
+  updated_at DateTime  @updatedAt
+
+  @@map("wrapup_settings")
 }

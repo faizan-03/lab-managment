@@ -12,7 +12,8 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
 import { assertWrapUpOpen } from "@/lib/services/wrapUpService";
-import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS } from "@/lib/quiz/config";
+import { getExemptionStatus, hasActiveExemption, type ExemptionStatus } from "@/lib/services/quizExemptionService";
+import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS, QUIZ_DEADLINE_ISO, isQuizOpen } from "@/lib/quiz/config";
 import {
   generateQuizOrder,
   projectForClient,
@@ -99,6 +100,12 @@ async function finalize(
 export async function startQuiz(userId: string): Promise<StartQuizResult> {
   await assertWrapUpOpen();
 
+  if (await hasActiveExemption(userId)) {
+    const e = new Error("You chose to skip the quiz, so it's locked.") as Error & { httpStatus?: number };
+    e.httpStatus = 409;
+    throw e;
+  }
+
   const attempts = await loadAttempts(userId);
   const inProgress = attempts.find((a) => a.status === "IN_PROGRESS");
   const submittedCount = attempts.filter((a) => a.status === "SUBMITTED").length;
@@ -128,6 +135,13 @@ export async function startQuiz(userId: string): Promise<StartQuizResult> {
   // No attempts left.
   if (submittedCount >= MAX_ATTEMPTS) {
     return { state: "exhausted", ...summarize(attempts) };
+  }
+
+  // Quiz window closed → no new attempts (skip path only).
+  if (!isQuizOpen()) {
+    const e = new Error("The quiz period has ended. You can request to unlock your certificate on your present grade.") as Error & { httpStatus?: number };
+    e.httpStatus = 409;
+    throw e;
   }
 
   // Fresh attempt on the next pool.
@@ -204,17 +218,32 @@ export async function recordViolation(userId: string): Promise<{ violations: num
 export interface QuizOverview extends QuizSummary {
   hasInProgress: boolean;
   canStart: boolean;
+  quizStarted: boolean;
+  exemptionStatus: ExemptionStatus;
+  canRequestSkip: boolean;
+  quizOpen: boolean;
+  quizDeadline: string;
 }
 
-/** Drives the intro screen: attempts used, best score, and whether a start/resume is allowed. */
+/** Drives the intro/choice screen: attempts, best score, deadline, and quiz-vs-skip availability. */
 export async function getQuizOverview(userId: string): Promise<QuizOverview> {
   const attempts = await loadAttempts(userId);
   const summary = summarize(attempts);
   const hasInProgress = attempts.some((a) => a.status === "IN_PROGRESS");
+  const quizStarted = attempts.length > 0;
+  const exemptionStatus = await getExemptionStatus(userId);
+  const activeExemption = exemptionStatus === "pending" || exemptionStatus === "approved";
+  const quizOpen = isQuizOpen();
   return {
     ...summary,
     hasInProgress,
-    canStart: hasInProgress || summary.attemptsUsed < MAX_ATTEMPTS,
+    // New attempts need the window open; an in-progress attempt may always resume.
+    canStart: !activeExemption && (hasInProgress || (summary.attemptsUsed < MAX_ATTEMPTS && quizOpen)),
+    quizStarted,
+    exemptionStatus,
+    canRequestSkip: !quizStarted && !activeExemption,
+    quizOpen,
+    quizDeadline: QUIZ_DEADLINE_ISO,
   };
 }
 

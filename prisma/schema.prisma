@@ -84,6 +84,9 @@ enum AuditAction {
   FEEDBACK_SUBMITTED
   SURVEY_SUBMITTED
   QUIZ_SUBMITTED
+  QUIZ_EXEMPTION_REQUESTED
+  QUIZ_EXEMPTION_APPROVED
+  QUIZ_EXEMPTION_REJECTED
   WRAPUP_SETTINGS_UPDATED
 }
 
@@ -131,6 +134,8 @@ model User {
   feedback                   Feedback?                 @relation("UserFeedback")
   survey_response            SurveyResponse?           @relation("UserSurvey")
   quiz_responses             QuizResponse[]            @relation("UserQuiz")
+  quiz_exemption             QuizExemption?            @relation("UserQuizExemption")
+  reviewed_quiz_exemptions   QuizExemption[]           @relation("QuizExemptionReviewer")
 
   @@index([section_id])
   @@index([is_active])
@@ -529,6 +534,26 @@ model QuizResponse {
   @@unique([author_id, attempt_number]) // one row per attempt
   @@index([author_id])
   @@map("quiz_responses")
+}
+
+// A student's request to SKIP the quiz and unlock the certificate on their
+// present grade (tasks + attendance). Choosing this path excludes them from the
+// Hall of Fame while PENDING or APPROVED. Mutually exclusive with taking the
+// quiz. See lib/services/quizExemptionService.ts.
+model QuizExemption {
+  id           String        @id @default(cuid())
+  author_id    String        @unique
+  status       RequestStatus @default(PENDING) // PENDING | APPROVED | REJECTED
+  reason       String? // optional student note
+  requested_at DateTime      @default(now())
+  reviewed_by  String?
+  reviewed_at  DateTime?
+
+  author   User  @relation("UserQuizExemption", fields: [author_id], references: [id], onDelete: Cascade)
+  reviewer User? @relation("QuizExemptionReviewer", fields: [reviewed_by], references: [id])
+
+  @@index([status])
+  @@map("quiz_exemptions")
 }
 
 // Singleton gate for the whole module (mirrors GradeSettings).

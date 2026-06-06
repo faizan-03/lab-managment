@@ -18,13 +18,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ShieldAlert, Clock, AlertTriangle, CheckCircle2, ArrowRight,
-  Loader2, Send, Maximize2, RotateCcw,
+  Loader2, Send, Maximize2, RotateCcw, Trophy, FileCheck2, Hourglass, ChevronLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS } from "@/lib/quiz/config";
 
-type Phase = "loading" | "intro" | "running" | "result";
+type Phase = "loading" | "choice" | "intro" | "running" | "result" | "skip_pending" | "skip_approved";
+type ExemptionStatus = "none" | "pending" | "approved" | "rejected";
 
 interface ClientQuestion {
   id: string;
@@ -39,6 +40,22 @@ interface Overview {
   total: number;
   canStart: boolean;
   hasInProgress: boolean;
+  quizStarted: boolean;
+  exemptionStatus: ExemptionStatus;
+  canRequestSkip: boolean;
+  quizOpen: boolean;
+  quizDeadline: string;
+}
+
+/** Coarse remaining-time label for the quiz deadline (days/hours/minutes). */
+function deadlineLabel(iso: string): { text: string; closed: boolean } {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return { text: "The quiz period has ended", closed: true };
+  const d = Math.floor(ms / 86_400_000);
+  const h = Math.floor((ms % 86_400_000) / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const left = d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return { text: `Quiz closes in ${left}`, closed: false };
 }
 
 interface ResultData {
@@ -80,19 +97,28 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [warning, setWarning] = useState(false);
   const [result, setResult] = useState<ResultData | null>(null);
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const [requestingSkip, setRequestingSkip] = useState(false);
 
   const deadlineRef = useRef<number>(0);
   const answersRef = useRef<Record<string, string>>({});
   const endedRef = useRef(false);
   answersRef.current = answers;
 
-  // ── Load overview (attempts used / best) for the intro ─────────────────────
+  // ── Load overview and route to the right starting phase ────────────────────
   useEffect(() => {
     let active = true;
     fetch("/api/student/quiz")
       .then((r) => r.json())
-      .then((d: Overview) => { if (active) { setOverview(d); setPhase("intro"); } })
-      .catch(() => { if (active) { toast.error("Failed to load the quiz"); setPhase("intro"); } });
+      .then((d: Overview) => {
+        if (!active) return;
+        setOverview(d);
+        if (d.exemptionStatus === "approved") setPhase("skip_approved");
+        else if (d.exemptionStatus === "pending") setPhase("skip_pending");
+        else if (d.quizStarted) setPhase("intro"); // already committed to the quiz path
+        else setPhase("choice"); // undecided (or previously rejected) → offer both options
+      })
+      .catch(() => { if (active) { toast.error("Failed to load the quiz"); setPhase("choice"); } });
     return () => { active = false; };
   }, []);
 
@@ -213,6 +239,27 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
     setAgreed(false);
   }
 
+  async function requestSkip() {
+    setRequestingSkip(true);
+    try {
+      const res = await fetch("/api/student/quiz/exemption", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) { toast.error(data.error ?? "Could not send the request"); return; }
+      toast.success("Skip request sent for admin approval.");
+      setOverview((o) => (o ? { ...o, exemptionStatus: "pending", canRequestSkip: false, canStart: false } : o));
+      setPhase("skip_pending");
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setRequestingSkip(false);
+      setConfirmSkip(false);
+    }
+  }
+
   // ── Countdown + anti-cheat listeners (active only while running) ────────────
   useEffect(() => {
     if (phase !== "running") return;
@@ -255,6 +302,119 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
     return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-[--color-muted-foreground]" /></div>;
   }
 
+  // ── Render: choice (quiz vs. skip) ─────────────────────────────────────────
+  if (phase === "choice") {
+    const quizOpen = overview?.quizOpen ?? true;
+    const dl = overview ? deadlineLabel(overview.quizDeadline) : null;
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 animate-in fade-in duration-300">
+        <div>
+          <h2 className="text-lg font-bold text-[--color-foreground]">One last step — choose how to unlock your certificate</h2>
+          <p className="mt-1 text-sm text-[--color-muted-foreground]">
+            You can take the OOP quiz, or skip it and unlock your certificate on your current grade.
+            You can pick <span className="font-semibold text-[--color-foreground]">only one</span>.
+          </p>
+        </div>
+
+        {dl && (
+          <div className={cn("flex items-center gap-2 rounded-lg border px-4 py-2 text-xs",
+            dl.closed ? "border-rose-500/40 bg-rose-500/10 text-rose-200" : "border-[--color-border] bg-[--color-card] text-[--color-muted-foreground]")}>
+            <Clock size={14} /> {dl.closed ? "The quiz period has ended — only the skip option is available." : `${dl.text} (8 Jun, 11:59 PM PKT).`}
+          </div>
+        )}
+
+        {overview?.exemptionStatus === "rejected" && (
+          <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+            <AlertTriangle size={14} /> Your previous skip request was rejected — {quizOpen ? "take the quiz, or request a skip again." : "request a skip again."}
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {/* Take the quiz */}
+          {quizOpen ? (
+            <div className="flex flex-col rounded-2xl border border-[hsl(var(--primary)/0.35)] bg-gradient-to-br from-[hsl(var(--primary)/0.12)] to-transparent p-5">
+              <Trophy className="mb-2 text-[hsl(var(--primary))]" size={22} />
+              <h3 className="text-base font-bold text-[--color-foreground]">Take the quiz</h3>
+              <ul className="mt-2 mb-4 flex-1 space-y-1.5 text-xs text-[--color-muted-foreground]">
+                <li>• {QUIZ_TOTAL} questions · counts toward your final grade</li>
+                <li>• Stay eligible for the Hall of Fame</li>
+                <li>• Up to {MAX_ATTEMPTS} attempts — best score counts</li>
+              </ul>
+              <Button onClick={() => { setAgreed(false); setPhase("intro"); }} className="w-full">Choose the quiz</Button>
+            </div>
+          ) : (
+            <div className="flex flex-col rounded-2xl border border-[--color-border] bg-[--color-card] p-5 opacity-70">
+              <Clock className="mb-2 text-[--color-muted-foreground]" size={22} />
+              <h3 className="text-base font-bold text-[--color-foreground]">Quiz closed</h3>
+              <p className="mt-2 flex-1 text-xs text-[--color-muted-foreground]">
+                The deadline (8 Jun, 11:59 PM PKT) has passed, so the quiz is no longer available.
+                Request a skip to unlock your certificate on your present grade.
+              </p>
+            </div>
+          )}
+
+          {/* Skip the quiz */}
+          <div className="flex flex-col rounded-2xl border border-[--color-border] bg-[--color-card] p-5">
+            <FileCheck2 className="mb-2 text-[--color-muted-foreground]" size={22} />
+            <h3 className="text-base font-bold text-[--color-foreground]">Skip & unlock on current grade</h3>
+            <ul className="mt-2 mb-4 flex-1 space-y-1.5 text-xs text-[--color-muted-foreground]">
+              <li>• Request the admin to unlock your certificate</li>
+              <li>• Certificate uses your present grade (no quiz)</li>
+              <li className="text-amber-300/90">• You&apos;ll be removed from the Hall of Fame</li>
+            </ul>
+            {confirmSkip ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-amber-200">This is final — you won&apos;t be able to take the quiz afterward.</p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setConfirmSkip(false)} className="flex-1" disabled={requestingSkip}>Cancel</Button>
+                  <Button onClick={requestSkip} disabled={requestingSkip} className="flex-1 gap-2">
+                    {requestingSkip ? <Loader2 size={15} className="animate-spin" /> : null} Confirm
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="outline" onClick={() => setConfirmSkip(true)} className="w-full">Request to skip</Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Render: skip pending ───────────────────────────────────────────────────
+  if (phase === "skip_pending") {
+    return (
+      <div className="mx-auto max-w-xl space-y-5 text-center animate-in fade-in duration-300">
+        <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/12 to-transparent p-8">
+          <Hourglass size={36} className="mx-auto mb-3 text-amber-400" />
+          <h2 className="text-lg font-bold text-[--color-foreground]">Skip request pending</h2>
+          <p className="mt-1 text-sm text-[--color-muted-foreground]">
+            Waiting for an admin to approve. Once approved, your certificate unlocks on your present
+            grade. You&apos;ve been removed from the Hall of Fame for choosing this option.
+          </p>
+        </div>
+        <Button onClick={onDone} className="w-full">Back to see-off</Button>
+      </div>
+    );
+  }
+
+  // ── Render: skip approved ──────────────────────────────────────────────────
+  if (phase === "skip_approved") {
+    return (
+      <div className="mx-auto max-w-xl space-y-5 text-center animate-in fade-in duration-300">
+        <div className="rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-500/12 to-transparent p-8">
+          <CheckCircle2 size={36} className="mx-auto mb-3 text-emerald-400" />
+          <h2 className="text-lg font-bold text-[--color-foreground]">Quiz skipped — certificate unlocked</h2>
+          <p className="mt-1 text-sm text-[--color-muted-foreground]">
+            Your certificate is unlocked on your present grade. You opted out of the Hall of Fame
+            by skipping the quiz.
+          </p>
+        </div>
+        <Button onClick={onDone} className="w-full">Back to see-off</Button>
+      </div>
+    );
+  }
+
   // ── Render: intro ──────────────────────────────────────────────────────────
   if (phase === "intro") {
     const used = overview?.attemptsUsed ?? 0;
@@ -262,9 +422,21 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
     const exhausted = !(overview?.canStart ?? true);
     const nextAttempt = used + 1;
     const minutes = Math.round(QUIZ_DURATION_MS / 60000);
+    const dl = overview ? deadlineLabel(overview.quizDeadline) : null;
 
     return (
       <div className="mx-auto max-w-xl space-y-5 animate-in fade-in duration-300">
+        {overview?.canRequestSkip && (
+          <button onClick={() => setPhase("choice")}
+            className="flex items-center gap-1 text-xs text-[--color-muted-foreground] transition-colors hover:text-[--color-foreground]">
+            <ChevronLeft size={14} /> Choose a different option
+          </button>
+        )}
+        {dl && !dl.closed && (
+          <div className="flex items-center gap-2 rounded-lg border border-[--color-border] bg-[--color-card] px-4 py-2 text-xs text-[--color-muted-foreground]">
+            <Clock size={14} /> {dl.text} — quiz closes 8 Jun, 11:59 PM PKT.
+          </div>
+        )}
         <div className="rounded-2xl border border-[hsl(var(--primary)/0.35)] bg-gradient-to-br from-[hsl(var(--primary)/0.12)] to-transparent p-6">
           <div className="mb-3 flex items-center gap-2">
             <ShieldAlert className="text-[hsl(var(--primary))]" size={22} />
@@ -287,7 +459,7 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
           <p className="mb-4 text-sm text-[--color-muted-foreground]">
             {QUIZ_TOTAL} multiple-choice questions covering the whole OOP course. Completing
             this quiz is <span className="font-semibold text-[--color-foreground]">compulsory to unlock your certificate</span>,
-            and it has a heavy impact on your final grade — read the rules before you begin.
+            and it has a heavy impact on your final LabTrack grade — read the rules before you begin.
           </p>
           <ul className="space-y-2 text-sm text-[--color-foreground]">
             {[

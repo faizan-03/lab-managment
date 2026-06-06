@@ -5,10 +5,10 @@
  * submit (feedback named/anonymous, exit-survey aggregates) and the Hall of Fame.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  Settings2, Star, ClipboardList, Trophy, ShieldAlert, AlertTriangle,
+  Settings2, Star, ClipboardList, Trophy, ShieldAlert, AlertTriangle, FileCheck2,
   Loader2, Lock, Unlock, User as UserIcon, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { HallOfFameList, type HofStudent } from "@/components/wrapup/HallOfFameList";
 
-type Tab = "settings" | "feedback" | "survey" | "quiz" | "hof";
+type Tab = "settings" | "feedback" | "survey" | "quiz" | "requests" | "hof";
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "settings", label: "Settings", icon: <Settings2 size={15} /> },
   { id: "feedback", label: "Feedback", icon: <Star size={15} /> },
   { id: "survey", label: "Exit Survey", icon: <ClipboardList size={15} /> },
   { id: "quiz", label: "Quiz", icon: <ShieldAlert size={15} /> },
+  { id: "requests", label: "Requests", icon: <FileCheck2 size={15} /> },
   { id: "hof", label: "Hall of Fame", icon: <Trophy size={15} /> },
 ];
 
@@ -272,6 +273,85 @@ type QuizRow = {
   lastSubmittedAt: string | null;
 };
 
+type ExemptionReq = {
+  id: string;
+  studentId: string;
+  name: string;
+  rollNumber: string | null;
+  section: string | null;
+  presentPct: number | null;
+  presentLetter: string | null;
+  reason: string | null;
+  requestedAt: string;
+};
+
+function ExemptionRequests() {
+  const [reqs, setReqs] = useState<ExemptionReq[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      fetch("/api/admin/quiz/exemptions")
+        .then((r) => r.json())
+        .then((d: { requests: ExemptionReq[] }) => setReqs(d.requests))
+        .catch(() => toast.error("Failed to load skip requests")),
+    [],
+  );
+  useEffect(() => { void load(); }, [load]);
+
+  async function review(id: string, action: "approve" | "reject") {
+    setBusy(id);
+    try {
+      const res = await fetch("/api/admin/quiz/exemptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      const d = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) { toast.error(d.error ?? "Action failed"); return; }
+      toast.success(action === "approve" ? "Certificate unlocked on present grade." : "Request rejected.");
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!reqs) return <Loading />;
+
+  if (reqs.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-[--color-border] bg-[--color-card] p-10 text-center">
+        <FileCheck2 className="mx-auto mb-2 h-7 w-7 text-[--color-muted-foreground]" />
+        <p className="text-sm text-[--color-muted-foreground]">No pending quiz-skip requests.</p>
+        <p className="mt-1 text-xs text-[--color-muted-foreground]">When a student requests to skip the quiz, it appears here for approval.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+        <ShieldAlert size={13} /> Quiz-skip requests — {reqs.length} pending
+      </p>
+      {reqs.map((r) => (
+        <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[--color-border] bg-[--color-card] p-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-[--color-foreground]">{r.name}</p>
+            <p className="truncate text-[11px] text-[--color-muted-foreground]">{[r.rollNumber, r.section].filter(Boolean).join(" · ") || "—"}</p>
+          </div>
+          <span className="text-xs text-[--color-muted-foreground]">
+            Present grade: <b className="text-[--color-foreground]">{r.presentPct ?? "—"}%{r.presentLetter ? ` (${r.presentLetter})` : ""}</b>
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => review(r.id, "reject")}>Reject</Button>
+            <Button size="sm" disabled={busy === r.id} onClick={() => review(r.id, "approve")}>Approve</Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function QuizResultsTab() {
   const [students, setStudents] = useState<QuizRow[] | null>(null);
 
@@ -366,6 +446,7 @@ export default function AdminWrapUpPage() {
       {tab === "feedback" && <FeedbackTab />}
       {tab === "survey" && <SurveyTab />}
       {tab === "quiz" && <QuizResultsTab />}
+      {tab === "requests" && <ExemptionRequests />}
       {tab === "hof" && <HofTab />}
     </div>
   );

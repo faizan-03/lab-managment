@@ -55,14 +55,16 @@ export interface StudentWrapUpStatus {
 
 /** Per-student completion of each wrap-up step — drives sequential unlock + checklist. */
 export async function getStudentWrapUpStatus(userId: string): Promise<StudentWrapUpStatus> {
-  const [open, feedback, survey, quiz] = await Promise.all([
+  const [open, feedback, survey, quiz, exemption] = await Promise.all([
     isWrapUpOpen(),
     db.feedback.findUnique({ where: { author_id: userId }, select: { id: true } }),
     db.surveyResponse.findUnique({ where: { author_id: userId }, select: { id: true } }),
     db.quizResponse.findFirst({ where: { author_id: userId, status: "SUBMITTED" }, select: { id: true } }),
+    db.quizExemption.findUnique({ where: { author_id: userId }, select: { status: true } }),
   ]);
 
-  const quizDone = Boolean(quiz);
+  // The quiz step is satisfied by submitting the quiz OR an approved skip request.
+  const quizDone = Boolean(quiz) || exemption?.status === "APPROVED";
 
   return {
     open,

@@ -14,8 +14,9 @@
  */
 
 import { Fragment } from "react";
-import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, type LucideIcon } from "lucide-react";
+import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, Clock, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LEADERBOARD_FINAL_LABEL } from "@/lib/quiz/config";
 
 export type HofStudent = {
   rank: number;
@@ -314,7 +315,10 @@ export function HallOfFameList({ students }: { students: HofStudent[] }) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="grid grid-cols-1 gap-3 pt-6 sm:grid-cols-3 sm:items-end">
+      <div className="flex items-center justify-center gap-1.5 text-[11px] text-[--color-muted-foreground]">
+        <Clock size={12} /> Live standings — the final leaderboard locks {LEADERBOARD_FINAL_LABEL}, once all quizzes close.
+      </div>
+      <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3 sm:items-end">
         {top.map((s) => <PodiumCard key={s.studentId} s={s} />)}
       </div>
 

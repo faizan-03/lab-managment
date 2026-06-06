@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { QUIZ_DURATION_MS, QUIZ_TOTAL, MAX_VIOLATIONS, MAX_ATTEMPTS, LABTRACK_GRADE_NOTE } from "@/lib/quiz/config";
+import { CountdownTimer } from "./CountdownTimer";
 
 type Phase = "loading" | "choice" | "intro" | "running" | "result" | "skip_pending" | "skip_approved";
 type ExemptionStatus = "none" | "pending" | "approved" | "rejected";
@@ -47,22 +48,17 @@ interface Overview {
   quizDeadline: string;
 }
 
-/** Live ticking countdown to the quiz deadline (updates every second). */
-function DeadlineCountdown({ iso }: { iso: string }) {
-  const [left, setLeft] = useState(() => new Date(iso).getTime() - Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setLeft(new Date(iso).getTime() - Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [iso]);
-
-  if (left <= 0) return <span>The quiz period has ended</span>;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const d = Math.floor(left / 86_400_000);
-  const h = Math.floor((left % 86_400_000) / 3_600_000);
-  const m = Math.floor((left % 3_600_000) / 60_000);
-  const s = Math.floor((left % 60_000) / 1000);
-  const clock = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
-  return <>Quiz closes in <span className="font-semibold tabular-nums text-[--color-foreground]">{clock}</span></>;
+/** Prominent quiz-deadline countdown card (reuses the shared CountdownTimer). */
+function DeadlineCard({ iso }: { iso: string }) {
+  return (
+    <div className="rounded-2xl border border-[hsl(var(--primary)/0.3)] bg-gradient-to-br from-[hsl(var(--primary)/0.08)] via-[--color-card] to-[--color-card] p-4 text-center">
+      <p className="mb-3 flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[hsl(var(--primary))]">
+        <Clock size={13} /> Quiz closes in
+      </p>
+      <CountdownTimer targetIso={iso} doneLabel="The quiz period has ended" accent="primary" />
+      <p className="mt-3 text-[11px] text-[--color-muted-foreground]">8 Jun, 11:59 PM PKT</p>
+    </div>
+  );
 }
 
 interface ResultData {
@@ -322,15 +318,13 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
           </p>
         </div>
 
-        {overview && (
-          <div className={cn("flex items-center gap-2 rounded-lg border px-4 py-2 text-xs",
-            !quizOpen ? "border-rose-500/40 bg-rose-500/10 text-rose-200" : "border-[--color-border] bg-[--color-card] text-[--color-muted-foreground]")}>
-            <Clock size={14} />
-            {!quizOpen
-              ? "The quiz period has ended — only the skip option is available."
-              : <span><DeadlineCountdown iso={overview.quizDeadline} /> <span className="opacity-70">· 8 Jun, 11:59 PM PKT</span></span>}
+        {overview && (!quizOpen ? (
+          <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
+            <Clock size={14} /> The quiz period has ended — only the skip option is available.
           </div>
-        )}
+        ) : (
+          <DeadlineCard iso={overview.quizDeadline} />
+        ))}
 
         {overview?.exemptionStatus === "rejected" && (
           <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
@@ -440,11 +434,7 @@ export function QuizTab({ onDone }: { onDone: () => void }) {
             <ChevronLeft size={14} /> Choose a different option
           </button>
         )}
-        {overview?.quizOpen && (
-          <div className="flex items-center gap-2 rounded-lg border border-[--color-border] bg-[--color-card] px-4 py-2 text-xs text-[--color-muted-foreground]">
-            <Clock size={14} /> <DeadlineCountdown iso={overview.quizDeadline} /> <span className="opacity-70">· 8 Jun, 11:59 PM PKT</span>
-          </div>
-        )}
+        {overview?.quizOpen && <DeadlineCard iso={overview.quizDeadline} />}
         <div className="rounded-2xl border border-[hsl(var(--primary)/0.35)] bg-gradient-to-br from-[hsl(var(--primary)/0.12)] to-transparent p-6">
           <div className="mb-3 flex items-center gap-2">
             <ShieldAlert className="text-[hsl(var(--primary))]" size={22} />

@@ -13,10 +13,11 @@
  * (top 30 students with grade C and above, ranked globally by overall %).
  */
 
-import { Fragment, useEffect, useState } from "react";
-import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, Clock, RefreshCw, Info, type LucideIcon } from "lucide-react";
+import { Fragment } from "react";
+import { Crown, Medal, Award, Star, CalendarCheck, Target, BadgeCheck, Trophy, RefreshCw, Info, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEADERBOARD_FINAL_ISO, LEADERBOARD_FINAL_LABEL, LABTRACK_GRADE_NOTE } from "@/lib/quiz/config";
+import { CountdownTimer } from "./CountdownTimer";
 
 export type HofStudent = {
   rank: number;
@@ -102,27 +103,6 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-/** Live ticking countdown to when the final leaderboard locks. */
-function FinalLockCountdown() {
-  const [left, setLeft] = useState(() => new Date(LEADERBOARD_FINAL_ISO).getTime() - Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setLeft(new Date(LEADERBOARD_FINAL_ISO).getTime() - Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  if (left <= 0) {
-    return <span className="font-semibold text-emerald-300">Final standings are locked</span>;
-  }
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const d = Math.floor(left / 86_400_000);
-  const h = Math.floor((left % 86_400_000) / 3_600_000);
-  const m = Math.floor((left % 3_600_000) / 60_000);
-  const s = Math.floor((left % 60_000) / 1000);
-  const clock = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
-  return (
-    <>Final leaderboard locks in <span className="font-semibold tabular-nums text-[--color-foreground]">{clock}</span></>
-  );
-}
 
 /** Prestige tiers for ranks beyond the podium — each gets its own card treatment. */
 type TierKey = "top5" | "top10" | "top20" | "top30";
@@ -323,19 +303,21 @@ function TierDivider({ label, color }: { label: string; color: string }) {
 }
 
 export function HallOfFameList({ students, onRefresh, refreshing }: { students: HofStudent[]; onRefresh?: () => void; refreshing?: boolean }) {
-  // Status bar: live countdown + refresh, shown above whatever content follows.
+  // Status bar: a prominent live countdown to the final lock + refresh, above the content.
   const statusBar = (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[--color-border] bg-[--color-card] px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[11px] text-[--color-muted-foreground]">
-          <Clock size={12} /> <FinalLockCountdown /> <span className="opacity-70">· {LEADERBOARD_FINAL_LABEL}</span>
-        </span>
+      <div className="relative overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-500/[0.1] via-[--color-card] to-[--color-card] p-5 text-center">
         {onRefresh && (
           <button onClick={onRefresh} disabled={refreshing}
-            className="flex items-center gap-1.5 rounded-md border border-[--color-border] px-2.5 py-1 text-[11px] font-medium text-[--color-foreground] transition-colors hover:bg-[hsl(220_16%_16%)] disabled:opacity-50">
+            className="absolute right-3 top-3 flex items-center gap-1.5 rounded-md border border-[--color-border] bg-[--color-card]/70 px-2.5 py-1 text-[11px] font-medium text-[--color-foreground] backdrop-blur transition-colors hover:bg-[hsl(220_16%_16%)] disabled:opacity-50">
             <RefreshCw size={12} className={cn(refreshing && "animate-spin")} /> Refresh
           </button>
         )}
+        <p className="mb-3 flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300/90">
+          <Trophy size={13} /> Final leaderboard locks in
+        </p>
+        <CountdownTimer targetIso={LEADERBOARD_FINAL_ISO} doneLabel="🏆 Final standings are locked" accent="gold" />
+        <p className="mt-3 text-[11px] text-[--color-muted-foreground]">{LEADERBOARD_FINAL_LABEL}</p>
       </div>
       <p className="flex items-start gap-1.5 px-1 text-[11px] text-[--color-muted-foreground]">
         <Info size={12} className="mt-0.5 shrink-0" /> {LABTRACK_GRADE_NOTE}

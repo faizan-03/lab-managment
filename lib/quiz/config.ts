@@ -14,8 +14,8 @@ export const MAX_ATTEMPTS = 3;
 /** Number of distinct question pools — each attempt rotates to the next pool. */
 export const QUIZ_POOL_COUNT = 3;
 
-/** Single shared countdown for the whole quiz (7 minutes). */
-export const QUIZ_DURATION_MS = 7 * 60 * 1000;
+/** Single shared countdown for the whole quiz (6 minutes). */
+export const QUIZ_DURATION_MS = 6 * 60 * 1000;
 
 /**
  * Anti-cheat: number of tab-switch / fullscreen-exit / blur violations tolerated

@@ -243,7 +243,7 @@ function buildTemplate(logoDataUrl: string | null): string {
         <span class="sub">of Completion</span>
       </div>
       <div class="lead">This certificate is proudly presented to</div>
-      <div class="name" id="certName">Ayesha Khan</div>
+      <div class="name" id="certName">Student Name</div>
       <svg class="flourish" width="252" height="22" viewBox="0 0 260 24">${FLOURISH_SVG}</svg>
       <div class="lead2">for outstanding achievement in</div>
       <div class="course" id="certCourse">Object-Oriented Programming Lab</div>

@@ -50,19 +50,6 @@ interface ResultData {
   canRetake: boolean;
 }
 
-// MOCK (remove later): client-side sample so ?mock=1 can preview the UI.
-const MOCK_QUESTIONS: ClientQuestion[] = [
-  { id: "m1", question: "Which is NOT a core pillar of OOP?", options: [
-    { id: "a", text: "Encapsulation" }, { id: "b", text: "Inheritance" },
-    { id: "c", text: "Compilation" }, { id: "d", text: "Polymorphism" }] },
-  { id: "m2", question: "A blueprint from which objects are created is a:", options: [
-    { id: "a", text: "Class" }, { id: "b", text: "Method" },
-    { id: "c", text: "Package" }, { id: "d", text: "Variable" }] },
-  { id: "m3", question: "Which design pattern guarantees a single instance?", options: [
-    { id: "a", text: "Factory" }, { id: "b", text: "Observer" },
-    { id: "c", text: "Singleton" }, { id: "d", text: "Adapter" }] },
-];
-
 function fmt(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -79,7 +66,7 @@ async function exitFullscreen() {
   } catch { /* ignore */ }
 }
 
-export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }) {
+export function QuizTab({ onDone }: { onDone: () => void }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [agreed, setAgreed] = useState(false);
@@ -101,20 +88,13 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
 
   // ── Load overview (attempts used / best) for the intro ─────────────────────
   useEffect(() => {
-    if (mock) {
-      void Promise.resolve().then(() => {
-        setOverview({ attemptsUsed: 0, maxAttempts: MAX_ATTEMPTS, bestScore: null, total: QUIZ_TOTAL, canStart: true, hasInProgress: false });
-        setPhase("intro");
-      });
-      return;
-    }
     let active = true;
     fetch("/api/student/quiz")
       .then((r) => r.json())
       .then((d: Overview) => { if (active) { setOverview(d); setPhase("intro"); } })
       .catch(() => { if (active) { toast.error("Failed to load the quiz"); setPhase("intro"); } });
     return () => { active = false; };
-  }, [mock]);
+  }, []);
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   const doSubmit = useCallback(
@@ -122,15 +102,6 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
       if (endedRef.current) return;
       endedRef.current = true;
       setSubmitting(true);
-
-      if (mock) {
-        await exitFullscreen();
-        const score = Math.min(Object.keys(answersRef.current).length + 15, QUIZ_TOTAL);
-        setResult({ score, total: QUIZ_TOTAL, bestScore: score, attemptsUsed: attemptNumber, maxAttempts: MAX_ATTEMPTS, canRetake: attemptNumber < MAX_ATTEMPTS });
-        setPhase("result");
-        setSubmitting(false);
-        return;
-      }
 
       try {
         const res = await fetch("/api/student/quiz/submit", {
@@ -163,17 +134,12 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
         setSubmitting(false);
       }
     },
-    [mock, attemptNumber],
+    [attemptNumber],
   );
 
   // ── Anti-cheat violation (warn once → auto-submit on the 2nd) ──────────────
   const handleViolation = useCallback(() => {
     if (endedRef.current || phase !== "running") return;
-    if (mock) {
-      setWarning(true);
-      toast.warning("Leaving the quiz again will auto-submit it.");
-      return;
-    }
     void fetch("/api/student/quiz/violation", { method: "POST" })
       .then((r) => r.json())
       .then((d: { violations?: number; forceSubmit?: boolean }) => {
@@ -186,7 +152,7 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
         }
       })
       .catch(() => undefined);
-  }, [phase, mock, doSubmit]);
+  }, [phase, doSubmit]);
 
   // ── Start / resume / retake ────────────────────────────────────────────────
   async function start() {
@@ -196,16 +162,6 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
     setWarning(false);
     endedRef.current = false;
     await enterFullscreen();
-
-    if (mock) {
-      setQuestions(MOCK_QUESTIONS);
-      setAttemptNumber((overview?.attemptsUsed ?? 0) + 1);
-      deadlineRef.current = Date.now() + QUIZ_DURATION_MS;
-      setRemaining(QUIZ_DURATION_MS);
-      setPhase("running");
-      setStarting(false);
-      return;
-    }
 
     try {
       const res = await fetch("/api/student/quiz/start", { method: "POST" });
@@ -329,9 +285,9 @@ export function QuizTab({ onDone, mock }: { onDone: () => void; mock?: boolean }
           )}
 
           <p className="mb-4 text-sm text-[--color-muted-foreground]">
-            {QUIZ_TOTAL} multiple-choice questions covering the whole OOP course. This is a
-            graded assessment with a heavy impact on your final grade — read the rules before
-            you begin.
+            {QUIZ_TOTAL} multiple-choice questions covering the whole OOP course. Completing
+            this quiz is <span className="font-semibold text-[--color-foreground]">compulsory to unlock your certificate</span>,
+            and it has a heavy impact on your final grade — read the rules before you begin.
           </p>
           <ul className="space-y-2 text-sm text-[--color-foreground]">
             {[

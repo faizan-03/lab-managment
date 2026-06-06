@@ -124,7 +124,7 @@ function webglAvailable(): boolean {
   }
 }
 
-function OverviewTab({ status, goTo, mock }: { status: Status; goTo: (t: Tab) => void; mock?: boolean }) {
+function OverviewTab({ status, goTo }: { status: Status; goTo: (t: Tab) => void }) {
   const [downloading, setDownloading] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [celeb, setCeleb] = useState<{ name?: string; grade?: string | null }>({});
@@ -137,18 +137,13 @@ function OverviewTab({ status, goTo, mock }: { status: Status; goTo: (t: Tab) =>
   useEffect(() => {
     if (!status.allDone || fired.current) return;
     fired.current = true;
-    const already =
-      !mock && typeof window !== "undefined" && localStorage.getItem(CELEB_KEY) === "1";
+    const already = typeof window !== "undefined" && localStorage.getItem(CELEB_KEY) === "1";
     setPhase(already || prefersReducedMotion() || !webglAvailable() ? "done" : "celebrating");
-  }, [status.allDone, mock]);
+  }, [status.allDone]);
 
   // Name + grade for the headline / certificate, fetched once we reach the end state.
   useEffect(() => {
     if (phase === "idle") return;
-    if (mock) {
-      setCeleb({ name: "Ayesha Khan", grade: "A" });
-      return;
-    }
     let active = true;
     fetch("/api/student/wrapped")
       .then((r) => r.json())
@@ -161,23 +156,14 @@ function OverviewTab({ status, goTo, mock }: { status: Status; goTo: (t: Tab) =>
     return () => {
       active = false;
     };
-  }, [phase, mock]);
+  }, [phase]);
 
   function finishCelebration() {
-    if (!mock && typeof window !== "undefined") localStorage.setItem(CELEB_KEY, "1");
+    if (typeof window !== "undefined") localStorage.setItem(CELEB_KEY, "1");
     setPhase("done");
   }
 
   async function downloadCertificate() {
-    // MOCK (remove later): sample certificate, no API needed.
-    if (mock) {
-      const { generateCertificate } = await import("@/lib/pdf/certificate");
-      await generateCertificate({
-        name: "Ayesha Khan", rollNumber: "21-CS-101", section: "BSCS-6A",
-        grade: "A", issuedAt: new Date(),
-      });
-      return;
-    }
     setDownloading(true);
     try {
       const res = await fetch("/api/student/wrapped");
@@ -568,16 +554,10 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; gated?: boolean }[]
   { id: "hof", label: "Hall of Fame", icon: <Trophy size={15} />, gated: true },
 ];
 
-// MOCK (remove later): everything marked complete so the see-off + certificate
-// can be previewed via ?mock=1 without filling any forms.
-const MOCK_STATUS: Status = { open: true, survey: true, feedback: true, quiz: true, allDone: true };
-
 export function FarewellHub() {
   const [tab, setTab] = useState<Tab>("overview");
   const [status, setStatus] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
-  // MOCK (remove later): ?mock=1 previews the see-off without filling anything.
-  const [mock] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("mock"));
 
   const refresh = useCallback(() => {
     return fetch("/api/student/wrap-up-status")
@@ -588,13 +568,8 @@ export function FarewellHub() {
   }, []);
 
   useEffect(() => {
-    if (mock) {
-      // MOCK (remove later): defer the state set so it isn't a sync setState-in-effect.
-      void Promise.resolve().then(() => { setStatus(MOCK_STATUS); setLoading(false); });
-      return;
-    }
     void refresh();
-  }, [mock, refresh]);
+  }, [refresh]);
 
   const surveyDone = Boolean(status?.survey);
   const isLocked = (t: Tab) => Boolean(TABS.find((x) => x.id === t)?.gated) && !surveyDone;
@@ -641,17 +616,10 @@ export function FarewellHub() {
             })}
           </div>
 
-          {/* MOCK (remove later) */}
-          {mock && (
-            <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
-              🧪 Mock preview mode — all steps shown as complete. Remove <code>?mock=1</code> to use the real flow.
-            </div>
-          )}
-
-          {tab === "overview" && <OverviewTab status={status} goTo={handleTab} mock={mock} />}
+          {tab === "overview" && <OverviewTab status={status} goTo={handleTab} />}
           {tab === "survey" && <SurveyTab onDone={refresh} />}
           {tab === "feedback" && (isLocked("feedback") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <FeedbackTab onDone={refresh} />)}
-          {tab === "quiz" && (isLocked("quiz") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <QuizTab mock={mock} onDone={() => { void refresh(); setTab("overview"); }} />)}
+          {tab === "quiz" && (isLocked("quiz") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <QuizTab onDone={() => { void refresh(); setTab("overview"); }} />)}
           {tab === "wrapped" && (isLocked("wrapped") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <WrappedTab />)}
           {tab === "hof" && (isLocked("hof") ? <LockedNotice onGoToSurvey={() => setTab("survey")} /> : <HallOfFameTab />)}
         </>

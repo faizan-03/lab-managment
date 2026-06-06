@@ -32,7 +32,13 @@ type NavItem = {
   label: string;
   icon: React.ReactNode;
   locked?: boolean;
+  /** A small pulsing tag (e.g. "New") shown until the user first visits the page. */
+  badge?: string;
 };
+
+// Bump the version to re-surface the badge after a future update.
+const NAV_BADGE_VERSION = "wrapup-v1";
+const seenKey = (href: string) => `labtrack:nav-seen:${href}:${NAV_BADGE_VERSION}`;
 
 interface SidebarProps {
   role: "STUDENT" | "CLASSADMIN" | "ADMIN";
@@ -57,7 +63,7 @@ const studentNav: NavItem[] = [
     icon: <FileText size={16} />,
   },
   { href: "/student/chat", label: "Messages", icon: <MessageSquare size={16} /> },
-  { href: "/student/farewell", label: "Farewell", icon: <PartyPopper size={16} /> },
+  { href: "/student/farewell", label: "Farewell", icon: <PartyPopper size={16} />, badge: "New" },
   { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
 
@@ -124,6 +130,7 @@ const classadminNavGroups: NavGroup[] = [
         href: "/classadmin/student-view/farewell",
         label: "Farewell",
         icon: <PartyPopper size={16} />,
+        badge: "New",
       },
       {
         href: "/classadmin/student-view/profile",
@@ -157,6 +164,7 @@ const adminNav: NavItem[] = [
     href: "/admin/wrap-up",
     label: "Wrap-Up",
     icon: <PartyPopper size={16} />,
+    badge: "New",
   },
   {
     href: "/admin/audit-logs",
@@ -217,10 +225,31 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
   const [me, setMe] = useState<MeData | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Close sidebar on route change (mobile)
+  // "New" badges already seen (persisted), initialized once from localStorage.
+  const [dismissed, setDismissed] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    const s = new Set<string>();
+    for (const it of items) {
+      if (it.badge && localStorage.getItem(seenKey(it.href)) === "1") s.add(it.href);
+    }
+    return s;
+  });
+
+  // Close sidebar on route change (mobile) — deferred so it isn't a sync setState-in-effect.
   useEffect(() => {
-    setMobileOpen(false);
+    const id = requestAnimationFrame(() => setMobileOpen(false));
+    return () => cancelAnimationFrame(id);
   }, [pathname]);
+
+  // Once the user opens a badged page, dismiss its "New" tag for good.
+  useEffect(() => {
+    const onPage = items.find(
+      (it) => it.badge && (pathname === it.href || pathname.startsWith(it.href + "/")),
+    );
+    if (!onPage || dismissed.has(onPage.href)) return;
+    if (typeof window !== "undefined") localStorage.setItem(seenKey(onPage.href), "1");
+    void Promise.resolve().then(() => setDismissed((prev) => new Set(prev).add(onPage.href)));
+  }, [pathname, items, dismissed]);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -380,6 +409,11 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
                         {item.icon}
                       </span>
                       <span className="flex-1">{item.label}</span>
+                      {item.badge && !dismissed.has(item.href) && !isActive && (
+                        <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
+                          {item.badge}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -442,6 +476,11 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
                     {item.icon}
                   </span>
                   <span className="flex-1">{item.label}</span>
+                  {item.badge && !dismissed.has(item.href) && !isActive && (
+                    <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
+                      {item.badge}
+                    </span>
+                  )}
                   {isLocked && <span className="text-[10px]">🔒</span>}
                 </Link>
               );

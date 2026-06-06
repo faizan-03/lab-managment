@@ -200,7 +200,7 @@ function buildTemplate(logoDataUrl: string | null): string {
   .uog-cert-root .top-rule::after{ content:""; position:absolute; left:50%; top:-3px; width:6px; height:6px; transform:translateX(-50%) rotate(45deg); background:var(--gold); }
   .uog-cert-root .mid-block{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; }
   .uog-cert-root .title{ font-family:'Cormorant Garamond',serif; font-weight:600; font-size:67px; line-height:.96; color:var(--navy); letter-spacing:1.5px; }
-  .uog-cert-root .subrow{ display:flex; align-items:center; gap:16px; margin-top:9px; }
+  .uog-cert-root .subrow{ display:flex; align-items:center; gap:16px; margin-top:18px; }
   .uog-cert-root .sub{ font-family:'Cinzel',serif; font-weight:600; font-size:13.5px; letter-spacing:7px; color:var(--navy); text-transform:uppercase; }
   .uog-cert-root .flank{ width:58px; height:18px; }
   .uog-cert-root .lead{ font-style:italic; font-size:16.5px; color:var(--muted); margin-top:24px; }

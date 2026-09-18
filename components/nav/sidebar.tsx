@@ -25,6 +25,8 @@ import {
   PartyPopper,
   Menu,
   X as XIcon,
+  School,
+  UserCog,
 } from "lucide-react";
 
 type NavItem = {
@@ -150,6 +152,8 @@ const adminNav: NavItem[] = [
   { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
   { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
   { href: "/admin/courses", label: "Courses", icon: <GraduationCap size={16} /> },
+  { href: "/admin/classes", label: "Classes", icon: <School size={16} /> },
+  { href: "/admin/attendants", label: "Lab Attendants", icon: <UserCog size={16} /> },
   { href: "/admin/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
   {
     href: "/admin/requests",

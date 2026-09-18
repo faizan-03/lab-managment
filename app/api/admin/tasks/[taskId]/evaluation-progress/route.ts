@@ -9,6 +9,7 @@
 
 import { NextResponse } from "next/server";
 import { requireRole }  from "@/lib/auth/session";
+import { requireScopedStaff, assertTaskAccess } from "@/lib/auth/scope";
 import { db }           from "@/lib/db/prisma";
 
 export async function GET(
@@ -16,8 +17,10 @@ export async function GET(
   { params }: { params: Promise<{ taskId: string }> },
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const { taskId } = await params;
+    // Ownership: the task must belong to a class the caller teaches.
+    await assertTaskAccess(session, taskId);
 
     const rows = await db.evaluationQueue.groupBy({
       by:    ["status"],

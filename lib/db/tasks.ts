@@ -5,6 +5,7 @@
  */
 
 import { db } from "@/lib/db/prisma";
+import { offeringWhere, type OfferingScope } from "@/lib/auth/scope";
 
 export type TaskRecord = {
   id:                    string;
@@ -27,8 +28,27 @@ export type TaskWithAssignments = TaskRecord & {
   }>;
 };
 
-export async function getAllTasks(): Promise<TaskRecord[]> {
+/**
+ * Tasks the caller may see — those assigned to a class they teach.
+ *
+ * An unassigned task belongs to nobody yet, so it stays visible only to its
+ * creator; otherwise a draft would vanish from its author's list the moment it
+ * was saved.
+ */
+export async function getAllTasks(
+  scope: OfferingScope,
+  creatorId?: string,
+): Promise<TaskRecord[]> {
+  if (scope.kind === "all") {
+    return db.task.findMany({ orderBy: { created_at: "desc" } });
+  }
   return db.task.findMany({
+    where: {
+      OR: [
+        { assignments: { some: offeringWhere(scope) } },
+        ...(creatorId ? [{ created_by: creatorId, assignments: { none: {} } }] : []),
+      ],
+    },
     orderBy: { created_at: "desc" },
   });
 }

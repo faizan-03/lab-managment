@@ -6,6 +6,7 @@
  */
 
 import { db }    from "@/lib/db/prisma";
+import { rosterWhere, type OfferingScope } from "@/lib/auth/scope";
 import type { Role } from "@prisma/client";
 
 // ── Safe user shape (never includes password_hash) ────────────────────────────
@@ -69,8 +70,14 @@ export async function getStudentsBySection(sectionId: string): Promise<SafeUser[
   });
 }
 
-export async function getAllUsers(): Promise<SafeUser[]> {
+/**
+ * Every user an ADMIN may see, or — for a LAB_ATTENDANT — only the students
+ * currently enrolled in the classes he teaches. Staff accounts are not part of
+ * an attendant's view at all.
+ */
+export async function getAllUsers(scope: OfferingScope): Promise<SafeUser[]> {
   return db.user.findMany({
+    where:   rosterWhere(scope),
     select:  safeUserSelect,
     orderBy: { created_at: "desc" },
   });

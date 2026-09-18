@@ -20,6 +20,7 @@
 
 import { NextResponse }   from "next/server";
 import { requireRole }    from "@/lib/auth/session";
+import { requireScopedStaff, assertTaskAccess } from "@/lib/auth/scope";
 import { db }             from "@/lib/db/prisma";
 import { writeAuditLog, getIpAddress } from "@/lib/db/audit";
 
@@ -28,8 +29,10 @@ export async function POST(
   { params }: { params: Promise<{ taskId: string }> },
 ): Promise<Response> {
   try {
-    const session     = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const { taskId }  = await params;
+    // Ownership: the task must belong to a class the caller teaches.
+    await assertTaskAccess(session, taskId);
     const ip          = getIpAddress(request);
     const fiveMinAgo  = new Date(Date.now() - 5 * 60 * 1000);
 

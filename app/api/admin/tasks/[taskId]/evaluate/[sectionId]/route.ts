@@ -19,6 +19,7 @@ import {
 }                            from "@/lib/services/evaluationService";
 import { gradeStudentsSchema } from "@/lib/validations/task";
 import { parseBody }         from "@/lib/validations/auth";
+import { requireScopedStaff, assertTaskAccess, assertSectionAccess } from "@/lib/auth/scope";
 import { db }                from "@/lib/db/prisma";
 
 // ── Route params type (Next.js 15+ async params) ─────────────────────────────
@@ -32,9 +33,12 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
 
     const { taskId, sectionId } = await params;
+    // Ownership: both the task and the class being graded must be the caller's.
+    await assertTaskAccess(session, taskId);
+    await assertSectionAccess(session, sectionId);
     const evaluations = await getTaskSectionEvaluations(taskId, sectionId);
 
     return NextResponse.json({ evaluations });
@@ -56,10 +60,13 @@ export async function PATCH(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    const session = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const ip      = getIpAddress(request);
 
     const { taskId, sectionId } = await params;
+    // Ownership: both the task and the class being graded must be the caller's.
+    await assertTaskAccess(session, taskId);
+    await assertSectionAccess(session, sectionId);
 
     // Parse + validate body
     const { data, error: validationError } = await parseBody(request, gradeStudentsSchema);
@@ -132,9 +139,12 @@ export async function POST(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    const session               = await requireRole("ADMIN");
+    const { session }           = await requireScopedStaff();
     const ip                    = getIpAddress(request);
     const { taskId, sectionId } = await params;
+    // Ownership: both the task and the class being graded must be the caller's.
+    await assertTaskAccess(session, taskId);
+    await assertSectionAccess(session, sectionId);
     const { bulkApproveEvaluations } = await import("@/lib/services/evaluationService");
 
     const { approved } = await bulkApproveEvaluations({

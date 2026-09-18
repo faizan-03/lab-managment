@@ -10,6 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { requireRole }  from "@/lib/auth/session";
+import { requireScopedStaff, assertTaskAccess } from "@/lib/auth/scope";
 import { db }           from "@/lib/db/prisma";
 import { z }            from "zod";
 
@@ -20,9 +21,11 @@ export async function DELETE(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
 
     const { taskId } = await params;
+    // Ownership: the task must belong to a class the caller teaches.
+    await assertTaskAccess(session, taskId);
 
     const task = await db.task.findUnique({
       where:  { id: taskId },
@@ -58,8 +61,10 @@ export async function PATCH(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const { taskId } = await params;
+    // Ownership: the task must belong to a class the caller teaches.
+    await assertTaskAccess(session, taskId);
 
     let body: unknown;
     try { body = await request.json(); } catch {

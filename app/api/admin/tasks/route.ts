@@ -6,6 +6,7 @@
 
 import { NextResponse }      from "next/server";
 import { requireRole }       from "@/lib/auth/session";
+import { requireScopedStaff, assertSectionAccess } from "@/lib/auth/scope";
 import { getIpAddress }      from "@/lib/db/audit";
 import { getAllTasks }        from "@/lib/db/tasks";
 import { createTask, assignTaskToSections } from "@/lib/services/taskService";
@@ -33,8 +34,8 @@ const assignBodySchema = z.object({
 
 export async function GET(_request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
-    const tasks = await getAllTasks();
+    const { session, scope } = await requireScopedStaff();
+    const tasks = await getAllTasks(scope, session.userId);
     return NextResponse.json({ tasks });
   } catch (error) {
     if (error instanceof Error) {
@@ -50,7 +51,7 @@ export async function GET(_request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const ip      = getIpAddress(request);
     const { searchParams } = new URL(request.url);
     const action  = searchParams.get("action");
@@ -64,6 +65,10 @@ export async function POST(request: Request): Promise<Response> {
       const parsed = assignBodySchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, { status: 400 });
+      }
+      // A task may only be assigned to classes the caller actually teaches.
+      for (const sectionId of parsed.data.sectionIds) {
+        await assertSectionAccess(session, sectionId);
       }
       const result = await assignTaskToSections({
         taskId:     parsed.data.taskId,
@@ -149,6 +154,9 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     // Assign to sections if provided
+    for (const sectionId of sectionIds) {
+      await assertSectionAccess(session, sectionId);
+    }
     if (sectionIds.length > 0) {
       await assignTaskToSections({
         taskId: task.id,

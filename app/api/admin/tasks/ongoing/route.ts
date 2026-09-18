@@ -13,17 +13,18 @@
 
 import { NextResponse } from "next/server";
 import { requireRole }  from "@/lib/auth/session";
+import { requireScopedStaff, offeringWhere } from "@/lib/auth/scope";
 import { db }           from "@/lib/db/prisma";
 
 type Summary = { complete: number; incomplete: number; pending: number; total: number };
 
 export async function GET(_request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { scope } = await requireScopedStaff();
 
-    // Fetch all tasks that have at least one section assignment
+    // Tasks with at least one assignment, narrowed to the caller's classes.
     const tasks = await db.task.findMany({
-      where:   { assignments: { some: {} } },
+      where:   { assignments: { some: offeringWhere(scope) } },
       orderBy: { created_at: "desc" },
       select: {
         id:                    true,
@@ -32,6 +33,9 @@ export async function GET(_request: Request): Promise<Response> {
         allow_late_submission: true,
         created_at:            true,
         assignments: {
+          // Only the caller's own classes appear under each task, so an
+          // attendant never sees which other sections it was also set for.
+          where: offeringWhere(scope),
           select: {
             section: {
               select: { id: true, name: true, batch: true },

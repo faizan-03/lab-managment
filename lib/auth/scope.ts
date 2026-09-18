@@ -29,7 +29,7 @@
 
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
-import { ForbiddenError } from "./session";
+import { ForbiddenError, requireRole } from "./session";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -126,6 +126,17 @@ export function rosterWhere(
       some: { offering_id: { in: [...scope.ids] }, left_at: null },
     },
   };
+}
+
+/**
+ * A Prisma `where` fragment for Section queries, limiting them to sections the
+ * scope has taught — currently or in a finished term.
+ */
+export function sectionWhere(
+  scope: OfferingScope,
+): Record<string, never> | { offerings: { some: { id: { in: string[] } } } } {
+  if (scope.kind === "all") return {};
+  return { offerings: { some: { id: { in: [...scope.ids] } } } };
 }
 
 /** Whether the scope reaches one specific offering. */
@@ -260,6 +271,57 @@ export async function activeOfferingForStudent(userId: string) {
   return activeOfferingForSection(user.section_id);
 }
 
+/**
+ * Throws unless the actor may act on this student.
+ *
+ * Deliberately uses the WRITE scope. With the read scope, an instructor whose
+ * term has ended would still match a student who has since moved on to someone
+ * else's class — and could delete or promote them there.
+ *
+ * Membership is not filtered on left_at, so a departed student can still be
+ * restored by the instructor whose class they are in.
+ */
+export async function assertStudentWritable(
+  actor: ScopeActor,
+  studentId: string,
+): Promise<void> {
+  const scope = await resolveWriteScope(actor);
+  if (scope.kind === "all") return;
+
+  const member = await db.offeringMember.findFirst({
+    where: { student_id: studentId, offering_id: { in: [...scope.ids] } },
+    select: { id: true },
+  });
+  if (!member) throw new ForbiddenError(actor.role, ["this student's current instructor"]);
+}
+
+/**
+ * Throws unless the actor may work with this task.
+ *
+ * A task is reachable when it is assigned to one of the actor's classes, or
+ * when they created it and it has not been assigned to anyone yet — otherwise a
+ * freshly created task would be unreachable by its own author.
+ */
+export async function assertTaskAccess(
+  actor: ScopeActor,
+  taskId: string,
+): Promise<void> {
+  const scope = await resolveScope(actor);
+  if (scope.kind === "all") return;
+
+  const reachable = await db.task.findFirst({
+    where: {
+      id: taskId,
+      OR: [
+        { assignments: { some: { offering_id: { in: [...scope.ids] } } } },
+        { created_by: actor.userId, assignments: { none: {} } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (!reachable) throw new ForbiddenError(actor.role, ["instructor of a class this task is set for"]);
+}
+
 /** Throws unless the actor may read the section's current offering. */
 export async function assertSectionAccess(
   actor: ScopeActor,
@@ -269,4 +331,30 @@ export async function assertSectionAccess(
   const offering = await activeOfferingForSection(sectionId);
   if (!offering) throw new ForbiddenError(actor.role, ["owner of this class"]);
   await assertOfferingAccess(actor, offering.id);
+}
+
+// ── Route helpers ─────────────────────────────────────────────────────────────
+
+/**
+ * The staff entry point: asserts the caller is ADMIN or LAB_ATTENDANT and
+ * resolves their read scope in one step.
+ *
+ * Resolve once per request and thread the scope into the services — they take it
+ * as a required parameter, so it naturally flows to every query that needs it.
+ */
+export async function requireScopedStaff(): Promise<{
+  session: Awaited<ReturnType<typeof requireRole>>;
+  scope: OfferingScope;
+}> {
+  const session = await requireRole("ADMIN", "LAB_ATTENDANT");
+  return { session, scope: await resolveScope(session) };
+}
+
+/** Same, but resolving the write scope — active offerings only. */
+export async function requireScopedStaffWrite(): Promise<{
+  session: Awaited<ReturnType<typeof requireRole>>;
+  scope: OfferingScope;
+}> {
+  const session = await requireRole("ADMIN", "LAB_ATTENDANT");
+  return { session, scope: await resolveWriteScope(session) };
 }

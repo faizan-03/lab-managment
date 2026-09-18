@@ -26,6 +26,11 @@ import {
 } from "../lib/services/offeringService";
 import { bulkCreateStudents, promoteToClassAdmin } from "../lib/services/userService";
 import { upsertCoursePrompt, createCourse } from "../lib/services/courseService";
+import { createTask, assignTaskToSections } from "../lib/services/taskService";
+import { getAllTasks } from "../lib/db/tasks";
+import { getAllSections } from "../lib/db/sections";
+import { getAllUsers } from "../lib/db/users";
+import { assertTaskAccess, assertStudentWritable } from "../lib/auth/scope";
 
 const P = "ZZTEST";
 const IP = "127.0.0.1";
@@ -38,12 +43,30 @@ const check = (name: string, ok: boolean, detail = "") => {
 
 /** Removes every ZZTEST-prefixed entity. Safe to run at any point. */
 async function cleanup() {
-  // Sections cascade to offerings, which cascade to members.
+  // Resolve the test users first: their ids are needed to clear the audit rows
+  // they authored, which would otherwise hold the user rows hostage.
+  const testUsers = await db.user.findMany({
+    where: {
+      is_active: undefined,
+      OR: [
+        { email: { contains: P, mode: "insensitive" } },
+        { roll_number: { startsWith: P } },
+        { name: { startsWith: P } },
+      ],
+    },
+    select: { id: true },
+  });
+  const ids = testUsers.map((u) => u.id);
+
+  // Order matters. Sections cascade to offerings, which cascade to members,
+  // assignments and evaluations. Tasks reference their creator, and audit logs
+  // reference their actor, so both go before the users themselves.
   await db.section.deleteMany({ where: { name: { startsWith: P } } });
-  // Case-insensitive: createAttendant normalises e-mails to lower case.
-  await db.user.deleteMany({ where: { email: { contains: P, mode: "insensitive" } } });
-  await db.user.deleteMany({ where: { roll_number: { startsWith: P } } });
-  await db.user.deleteMany({ where: { name: { startsWith: P } } });
+  await db.task.deleteMany({ where: { title: { startsWith: P } } });
+  if (ids.length > 0) {
+    await db.auditLog.deleteMany({ where: { actor_id: { in: ids } } });
+    await db.user.deleteMany({ where: { id: { in: ids } } });
+  }
   await db.course.deleteMany({ where: { code: { startsWith: P } } });
 }
 
@@ -132,6 +155,51 @@ async function main() {
   check("A's roster excludes B's students", rosterA.length === 2 && !rosterA.some((s) => s.roll_number?.includes("-B")),
     rosterA.map((s) => s.roll_number).join(", "));
 
+  // ── Scoped reads: sections, students, tasks ───────────────────────────────
+  console.log("\n── Scoped reads ──");
+  const sectionsA = await getAllSections(scopeA);
+  check("A's section list holds only his own",
+    sectionsA.length === 1 && sectionsA[0].id === classA.sectionId,
+    sectionsA.map((x) => x.name).join(", "));
+
+  const usersA = await getAllUsers(scopeA);
+  check("A's student list excludes B's students",
+    usersA.length === 2 && usersA.every((u) => u.roll_number?.startsWith(`${P}-A`)),
+    usersA.map((u) => u.roll_number).join(", "));
+
+  // A sets a task for his own class.
+  const taskA = await createTask({
+    title: `${P} Task A`, description: "Build something.", deadline: new Date(Date.now() + 864e5),
+    courseId: course.id, totalMarks: 5, createdBy: A.id, ipAddress: IP,
+  });
+  const assigned = await assignTaskToSections({
+    taskId: taskA.id, sectionIds: [classA.sectionId], assignedBy: A.id, ipAddress: IP,
+  });
+  check("assignment attaches to the section's current term", assigned.assigned === 1);
+  check("evaluations seeded from the frozen roster", assigned.evaluationsCreated === 2,
+    `${assigned.evaluationsCreated} rows`);
+
+  const evalOffering = await db.studentTaskEvaluation.findFirst({
+    where: { task_id: taskA.id }, select: { offering_id: true },
+  });
+  check("evaluations carry the owning offering", evalOffering?.offering_id === classA.offeringId);
+
+  const tasksA = await getAllTasks(scopeA, A.id);
+  const tasksB = await getAllTasks(scopeB, B.id);
+  check("A sees his own task", tasksA.some((t) => t.id === taskA.id));
+  check("B does NOT see A's task", !tasksB.some((t) => t.id === taskA.id),
+    `B sees ${tasksB.length} task(s)`);
+
+  let taskDenied = false;
+  try { await assertTaskAccess(actorB, taskA.id); } catch { taskDenied = true; }
+  check("assertTaskAccess refuses B on A's task", taskDenied);
+
+  // Acting on another instructor's student must be refused.
+  const bStudent = await db.user.findFirst({ where: { roll_number: `${P}-B1` }, select: { id: true } });
+  let studentDenied = false;
+  try { await assertStudentWritable(actorA, bStudent!.id); } catch { studentDenied = true; }
+  check("A cannot act on B's student", studentDenied);
+
   // ── One active offering per section ───────────────────────────────────────
   console.log("\n── Database invariant ──");
   let rejected = false;
@@ -191,6 +259,10 @@ async function main() {
   check("B CANNOT see what A recorded before him", !canReachOffering(scopeB2, promoted.closedOfferingId));
 
   // Prove it through an actual data query, not just the predicate.
+  const bSeesTasks = await getAllTasks(scopeB2, B.id);
+  check("B's task list omits the task A set in the old term",
+    !bSeesTasks.some((t) => t.id === taskA.id), `${bSeesTasks.length} task(s)`);
+
   const bSeesEvaluations = await db.studentTaskEvaluation.count({ where: offeringWhere(scopeB2) });
   const bSeesOfferings = await listOfferings(scopeB2);
   check("B's class list omits A's finished term",

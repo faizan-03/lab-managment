@@ -19,6 +19,9 @@ const createTaskBodySchema = z.object({
   description: z.string().min(1).max(5000),
   deadline:    z.string().datetime({ message: "deadline must be an ISO 8601 datetime" }),
   guidelines:  z.string().max(5000).optional(),
+  courseId:    z.string().min(1, "A course is required"),
+  // Coerced because multipart form fields always arrive as strings.
+  totalMarks:  z.coerce.number().int().min(1).max(100),
 });
 
 const assignBodySchema = z.object({
@@ -89,6 +92,8 @@ export async function POST(request: Request): Promise<Response> {
         description: formData.get("description"),
         deadline:    formData.get("deadline"),
         guidelines:  formData.get("guidelines") ?? undefined,
+        courseId:    formData.get("courseId"),
+        totalMarks:  formData.get("totalMarks"),
       };
 
       const parsed = createTaskBodySchema.safeParse(rawBody);
@@ -136,6 +141,8 @@ export async function POST(request: Request): Promise<Response> {
       description:     taskData.description,
       deadline:        new Date(taskData.deadline),
       guidelines:      taskData.guidelines,
+      courseId:        taskData.courseId,
+      totalMarks:      taskData.totalMarks,
       pdfStoragePath,
       createdBy:       session.userId,
       ipAddress:       ip,

@@ -19,6 +19,7 @@ import {
 }                            from "@/lib/services/evaluationService";
 import { gradeStudentsSchema } from "@/lib/validations/task";
 import { parseBody }         from "@/lib/validations/auth";
+import { db }                from "@/lib/db/prisma";
 
 // ── Route params type (Next.js 15+ async params) ─────────────────────────────
 
@@ -64,6 +65,25 @@ export async function PATCH(
     const { data, error: validationError } = await parseBody(request, gradeStudentsSchema);
     if (!data) {
       return NextResponse.json({ error: validationError }, { status: 400 });
+    }
+
+    // Scores are bounded by the task's own denominator, which the shared Zod
+    // schema cannot know. Checking here keeps a 10-mark score off a 5-mark task.
+    const gradedTask = await db.task.findUnique({
+      where:  { id: taskId },
+      select: { total_marks: true },
+    });
+    if (!gradedTask) {
+      return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    }
+    const overscored = data.evaluations.filter(
+      (e) => e.score !== undefined && e.score > gradedTask.total_marks,
+    );
+    if (overscored.length > 0) {
+      return NextResponse.json(
+        { error: `This task is marked out of ${gradedTask.total_marks}; ${overscored.length} score(s) exceed that.` },
+        { status: 400 },
+      );
     }
 
     const filteredEntries = data.evaluations

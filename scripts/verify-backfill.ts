@@ -12,9 +12,9 @@ function check(name: string, ok: boolean, detail = "") {
   if (!ok) failed++;
 }
 
-async function scalar(sql: any): Promise<number> {
-  const r = await sql as Array<{ n: bigint }>;
-  return Number(r[0]?.n ?? 0);
+async function scalar(sql: Promise<unknown>): Promise<number> {
+  const rows = (await sql) as Array<{ n: number | bigint }>;
+  return Number(rows[0]?.n ?? 0);
 }
 
 async function main() {

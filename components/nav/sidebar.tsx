@@ -149,6 +149,7 @@ const adminNav: NavItem[] = [
   },
   { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
   { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
+  { href: "/admin/courses", label: "Courses", icon: <GraduationCap size={16} /> },
   { href: "/admin/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
   {
     href: "/admin/requests",

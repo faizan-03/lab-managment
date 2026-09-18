@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, CheckSquare, Square } from "lucide-react";
@@ -8,7 +8,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select-dark";
 import type { Section } from "@/hooks/useAdminData";
+
+/**
+ * A course plus the marks schemes it can grade. `marksOptions` comes straight
+ * from the course's rubrics, so the marks dropdown can only ever offer values
+ * the AI evaluator actually has a scale for.
+ */
+type CourseOption = {
+  id: string;
+  code: string;
+  name: string;
+  marksOptions: number[];
+};
 
 export default function CreateTaskPage() {
   const router = useRouter();
@@ -19,19 +32,65 @@ export default function CreateTaskPage() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [courseId, setCourseId] = useState("");
+  const [totalMarks, setTotalMarks] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const [fetchingSections, setFetchingSections] = useState(true);
 
+  // Both lists are needed before the form is usable, so fetch them in parallel
+  // and clear the loading flag once — one render instead of two.
   useEffect(() => {
-    fetch("/api/admin/sections")
-      .then(async (r) => {
+    let cancelled = false;
+
+    Promise.all([
+      fetch("/api/admin/sections").then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ sections?: Section[] }>;
+        return (await r.json()) as { sections?: Section[] };
+      }),
+      fetch("/api/admin/courses").then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return (await r.json()) as { courses?: CourseOption[] };
+      }),
+    ])
+      .then(([sectionsRes, coursesRes]) => {
+        if (cancelled) return;
+        setSections(sectionsRes.sections ?? []);
+        setCourses(coursesRes.courses ?? []);
       })
-      .then((d) => setSections(d.sections ?? []))
-      .catch(() => toast.error("Failed to load sections"))
-      .finally(() => setFetchingSections(false));
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load sections and courses");
+      })
+      .finally(() => {
+        if (!cancelled) setFetchingSections(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const selectedCourse = useMemo(
+    () => courses.find((c) => c.id === courseId) ?? null,
+    [courses, courseId],
+  );
+
+  /**
+   * Switching course invalidates the chosen marks — a 10-mark scheme on OOP says
+   * nothing about whether OS has one. Keep it only if the new course also offers
+   * it; otherwise fall back to that course's first (and usually only) option.
+   */
+  useEffect(() => {
+    if (!selectedCourse) {
+      setTotalMarks("");
+      return;
+    }
+    setTotalMarks((current) =>
+      typeof current === "number" && selectedCourse.marksOptions.includes(current)
+        ? current
+        : selectedCourse.marksOptions[0] ?? "",
+    );
+  }, [selectedCourse]);
 
   const toggleSection = (id: string) => {
     setSelectedSections((prev) =>
@@ -45,6 +104,16 @@ export default function CreateTaskPage() {
     const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
     const trimmedGuidelines = guidelines.trim();
+
+    if (!courseId) {
+      toast.error("Select a course — it determines how the AI grades this task");
+      return;
+    }
+
+    if (typeof totalMarks !== "number") {
+      toast.error("Select the marks this task is out of");
+      return;
+    }
 
     if (!trimmedTitle || !trimmedDescription || !deadline) {
       toast.error("Title, description, and deadline are required");
@@ -80,6 +149,8 @@ export default function CreateTaskPage() {
       formData.append("description", trimmedDescription);
       formData.append("deadline", deadlineDate.toISOString());
       if (trimmedGuidelines) formData.append("guidelines", trimmedGuidelines);
+      formData.append("courseId", courseId);
+      formData.append("totalMarks", String(totalMarks));
       if (pdfFile) formData.append("pdf", pdfFile);
 
       // Add selected sections
@@ -150,6 +221,63 @@ export default function CreateTaskPage() {
                 placeholder="Describe the task..."
                 aria-required="true"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="course">Course</Label>
+                <Select
+                  id="course"
+                  value={courseId}
+                  onChange={(e) => setCourseId(e.target.value)}
+                  required
+                  disabled={fetchingSections || courses.length === 0}
+                  aria-label="Course this task belongs to"
+                >
+                  <option value="">
+                    {fetchingSections ? "Loading…" : "Select a course"}
+                  </option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.name}
+                    </option>
+                  ))}
+                </Select>
+                {!fetchingSections && courses.length === 0 && (
+                  <p className="text-xs text-[--color-destructive]">
+                    No courses yet. Create one in Courses before adding tasks.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="totalMarks">Total marks</Label>
+                <Select
+                  id="totalMarks"
+                  value={totalMarks === "" ? "" : String(totalMarks)}
+                  onChange={(e) => setTotalMarks(Number(e.target.value))}
+                  required
+                  disabled={!selectedCourse}
+                  aria-label="Marks this task is out of"
+                >
+                  {!selectedCourse && <option value="">Select a course first</option>}
+                  {selectedCourse?.marksOptions.map((m) => (
+                    <option key={m} value={m}>
+                      Out of {m}
+                    </option>
+                  ))}
+                </Select>
+                {selectedCourse && selectedCourse.marksOptions.length === 0 && (
+                  <p className="text-xs text-[--color-destructive]">
+                    This course has no rubric yet — add one before creating tasks for it.
+                  </p>
+                )}
+                {selectedCourse && selectedCourse.marksOptions.length > 0 && (
+                  <p className="text-xs text-[--color-muted-foreground]">
+                    Loads the {selectedCourse.code} rubric for this scale.
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

@@ -79,7 +79,7 @@ export async function GET(
     // ── 5. Tasks assigned to section ──────────────────────────────────────
     const taskAssignments = await db.taskAssignment.findMany({
       where:   { section_id: sectionId },
-      include: { task: { select: { id: true, title: true, deadline: true } } },
+      include: { task: { select: { id: true, title: true, deadline: true, total_marks: true } } },
       orderBy: { task: { deadline: "asc" } },
     });
     const totalTasks = taskAssignments.length;
@@ -104,11 +104,13 @@ export async function GET(
     const taskMap: Record<string, { complete: number; incomplete: number; pending: number }> = {};
     // Per-student scores array — initialised to null for every assigned task
     // so unevaluated tasks count as 0 in the grade formula (totalTasks is always correct)
-    const scoreMap: Record<string, { score: number | null }[]> = {};
+    const scoreMap: Record<string, { score: number | null; total_marks: number }[]> = {};
     const taskIdxMap = new Map(taskIds.map((id, idx) => [id, idx]));
+    // Each slot carries its task's own worth, so a 10-mark lab counts double.
+    const marksByTask = new Map(taskAssignments.map((a) => [a.task.id, a.task.total_marks]));
     for (const m of members) {
       taskMap[m.id]  = { complete: 0, incomplete: 0, pending: 0 };
-      scoreMap[m.id] = taskIds.map(() => ({ score: null }));
+      scoreMap[m.id] = taskIds.map((tid) => ({ score: null, total_marks: marksByTask.get(tid) ?? 5 }));
     }
     for (const row of evalRows) {
       if (!taskMap[row.student_id]) continue;
@@ -117,15 +119,16 @@ export async function GET(
       else                                  taskMap[row.student_id]!.pending++;
       const idx = taskIdxMap.get(row.task_id);
       if (idx !== undefined && scoreMap[row.student_id]) {
-        scoreMap[row.student_id]![idx] = { score: row.score };
+        scoreMap[row.student_id]![idx]!.score = row.score;
       }
     }
 
     // ── 7. Tasks list (for column headers / per-task breakdown) ───────────
     const tasks = taskAssignments.map((a) => ({
-      id:       a.task.id,
-      title:    a.task.title,
-      deadline: a.task.deadline,
+      id:          a.task.id,
+      title:       a.task.title,
+      deadline:    a.task.deadline,
+      totalMarks:  a.task.total_marks,
     }));
 
     // Per-student per-task evaluation status + score map

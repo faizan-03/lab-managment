@@ -101,13 +101,19 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="max-w-2xl pb-10">
-      <h1 className="text-2xl font-semibold mb-5">Settings</h1>
+      <h1 className="text-2xl font-semibold mb-1">Settings</h1>
+      <p className="mb-5 text-sm text-[--color-muted-foreground]">
+        Defaults for newly created classes. Each class then carries its own copy, which its
+        instructor edits under <span className="text-[--color-foreground]">Classes → Grading</span>.
+        Changing anything here does not affect classes that already exist.
+      </p>
 
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Grade Visibility</CardTitle>
           <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-            Control what grade information students can see on their dashboard and task pages.
+            What students can see on their dashboard and task pages — applied to classes created
+            from now on.
           </p>
         </CardHeader>
         <CardContent>
@@ -185,15 +191,22 @@ export default function AdminSettingsPage() {
           <CardTitle className="text-base">Grade Formula</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-[--color-muted-foreground] space-y-2">
-          <p>The overall lab grade is calculated as a weighted average:</p>
+          <p>The overall lab grade is a weighted average of whichever components have data:</p>
           <div className="rounded-lg border border-[--color-border] bg-[hsl(220_16%_10%)] p-4 font-mono text-xs space-y-1">
-            <p>Task score %     = sum(scores) / (totalTasks × 5) × 100</p>
-            <p>Attendance %     = sum(pts)    / (totalSessions × maxPts) × 100</p>
+            <p>Task %          = sum(scores)  / sum(each task&apos;s total marks) × 100</p>
+            <p>Attendance %    = sum(pts)     / (totalSessions × maxPts) × 100</p>
+            <p>Quiz %          = correct      / total × 100</p>
             <p className="mt-2">Attendance pts:  PRESENT=maxPts · LATE=maxPts×0.6 · ABSENT=0</p>
             <p className="mt-2 text-[--color-foreground] font-semibold">
-              Overall % = Task % × 60% + Attendance % × 40%
+              Overall % = Σ(weight × component) / Σ(weight) × 100
             </p>
           </div>
+          <p className="text-xs">
+            Weights default to 20 attendance / 40 tasks / 40 quiz and are set per class. A
+            component with no data — no sessions, no tasks, or a quiz not yet taken — is dropped
+            and the remaining weights rescale, so a class without a quiz grades on attendance and
+            tasks alone.
+          </p>
           <div className="grid grid-cols-5 gap-2 mt-3">
             {[
               { range: "≥ 90%", grade: "A", color: "text-[hsl(152_60%_65%)]" },

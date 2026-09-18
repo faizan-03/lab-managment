@@ -1,20 +1,26 @@
 /**
  * GET /api/student/grade
  *
- * Returns the authenticated student's lab grade, subject to admin visibility
- * settings. If the admin has turned grades off, `visible: false` is returned
- * and the frontend must not display any grade information.
+ * The authenticated student's lab grade for their CURRENT term.
  *
- * Grade formula:
- *   Attendance: PRESENT=maxPts, LATE=maxPts×0.6, ABSENT=0  (out of maxPts per session)
- *   Tasks:      score ?? 0                                   (out of 5 per task)
- *   Overall:    taskPct × 0.60 + attendancePct × 0.40
+ * Everything — the tasks, the sessions, the weights and the visibility toggles
+ * — comes from that one ClassOffering. That is what makes a promoted student's
+ * grade restart at zero: the new term has nothing in it yet, so there is nothing
+ * to grade. Their previous terms still exist and are still readable, they just
+ * are not part of this number.
+ *
+ * Grade formula (weights configured per offering, default 20 / 40 / 40):
+ *   Attendance: PRESENT=maxPts, LATE=maxPts×0.6, ABSENT=0 (per session held)
+ *   Tasks:      sum(score ?? 0) / sum(each task's total_marks)
+ *   Quiz:       correct / total, and only where the term has the quiz enabled
+ *   Overall:    weighted across whichever components have data, rescaled to 100
  */
 
 import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
 import { db }              from "@/lib/db/prisma";
 import { calcGrade }       from "@/lib/grading";
+import { activeOfferingForStudent } from "@/lib/auth/scope";
 import { getQuizStatusFor } from "@/lib/services/quizService";
 
 export async function GET(_req: Request): Promise<Response> {
@@ -25,14 +31,11 @@ export async function GET(_req: Request): Promise<Response> {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // ── 1. Grade visibility settings ──────────────────────────────────────────
-    const settings = await db.gradeSettings.upsert({
-      where:  { id: "singleton" },
-      update: {},
-      create: { id: "singleton" },
-    });
+    // ── 1. The student's current term ─────────────────────────────────────────
+    const offering = await activeOfferingForStudent(session.userId);
 
-    if (!settings.is_visible) {
+    // Not enrolled in a running class — nothing to grade.
+    if (!offering) {
       return NextResponse.json({
         visible:         false,
         showPercentage:  false,
@@ -41,9 +44,19 @@ export async function GET(_req: Request): Promise<Response> {
       });
     }
 
-    // If admin has hidden all grade display modes, return no data at all.
-    // Never send actual scores to the client — blur is only cosmetic.
-    if (!settings.show_percentage && !settings.show_letter_grade) {
+    // ── 2. Visibility, set by the instructor for this term ────────────────────
+    if (!offering.grades_visible) {
+      return NextResponse.json({
+        visible:         false,
+        showPercentage:  false,
+        showLetterGrade: false,
+        grade:           null,
+      });
+    }
+
+    // With every display mode off there is nothing to show, so send no scores
+    // at all — blurring on the client would still ship the numbers.
+    if (!offering.show_percentage && !offering.show_letter_grade) {
       return NextResponse.json({
         visible:         true,
         showPercentage:  false,
@@ -52,71 +65,55 @@ export async function GET(_req: Request): Promise<Response> {
       });
     }
 
-    // ── 2. Student section ────────────────────────────────────────────────────
-    const user = await db.user.findUnique({
-      where:  { id: session.userId },
-      select: { section_id: true },
-    });
+    // ── 3. This term's tasks, attendance and sessions ─────────────────────────
+    const [assignments, evalRows, attendanceRows, totalSessions] = await Promise.all([
+      db.taskAssignment.findMany({
+        where:  { offering_id: offering.id },
+        select: { task: { select: { id: true, total_marks: true } } },
+      }),
+      db.studentTaskEvaluation.findMany({
+        where:  { student_id: session.userId, offering_id: offering.id },
+        select: { task_id: true, score: true },
+      }),
+      db.attendance.findMany({
+        where:  { student_id: session.userId, lab_session: { offering_id: offering.id } },
+        select: { status: true },
+      }),
+      db.labSession.count({ where: { offering_id: offering.id } }),
+    ]);
 
-    if (!user?.section_id) {
-      return NextResponse.json({
-        visible:         settings.is_visible,
-        showPercentage:  settings.show_percentage,
-        showLetterGrade: settings.show_letter_grade,
-        grade:           null,
-      });
-    }
-
-    const sectionId = user.section_id;
-
-    // ── 3. All tasks assigned to the student's section ────────────────────────
-    const taskAssignments = await db.taskAssignment.findMany({
-      where:  { section_id: sectionId },
-      select: { task_id: true },
-    });
-    const taskIds = taskAssignments.map((a) => a.task_id);
-
-    // ── 4. Task evaluations scoped to this section ────────────────────────────
-    const evalRows = taskIds.length > 0
-      ? await db.studentTaskEvaluation.findMany({
-          where:  { student_id: session.userId, task_id: { in: taskIds } },
-          select: { task_id: true, score: true },
-        })
-      : [];
-
-    // Build score array: one entry per assigned task, null if not yet evaluated
-    const evalMap = new Map(evalRows.map((e) => [e.task_id, e.score ?? null]));
-    const evaluations = taskIds.map((tid) => ({
-      score: evalMap.has(tid) ? evalMap.get(tid)! : null,
+    // One entry per assigned task — an unmarked task still occupies its share
+    // of the denominator, so a grade cannot look better than it is.
+    const scoreByTask = new Map(evalRows.map((e) => [e.task_id, e.score]));
+    const evaluations = assignments.map((a) => ({
+      score:       scoreByTask.get(a.task.id) ?? null,
+      total_marks: a.task.total_marks,
     }));
 
-    // ── 5. Attendance scoped to section sessions only ─────────────────────────
-    const attendanceRows = await db.attendance.findMany({
-      where:  { student_id: session.userId, lab_session: { section_id: sectionId } },
-      select: { status: true },
-    });
+    // ── 4. Quiz — only where this term runs one ───────────────────────────────
+    const quiz = offering.wrapup_enabled
+      ? (await getQuizStatusFor([session.userId])).get(session.userId) ?? null
+      : null;
 
-    // ── 6. Total sessions for the section (denominator) ───────────────────────
-    const totalSessions = await db.labSession.count({
-      where: { section_id: sectionId },
-    });
-
-    // ── 7. Quiz result (folds into the grade once taken) ──────────────────────
-    const quiz = (await getQuizStatusFor([session.userId])).get(session.userId) ?? null;
-
-    // ── 8. Compute grade ──────────────────────────────────────────────────────
+    // ── 5. Compute ────────────────────────────────────────────────────────────
     const grade = calcGrade(
       evaluations,
       attendanceRows.map((r) => r.status),
       totalSessions,
-      settings.attendance_max_pts,
+      offering.attendance_max_pts,
       quiz,
+      {
+        attendance: offering.attendance_weight,
+        task:       offering.task_weight,
+        quiz:       offering.quiz_weight,
+      },
     );
 
     return NextResponse.json({
       visible:         true,
-      showPercentage:  settings.show_percentage,
-      showLetterGrade: settings.show_letter_grade,
+      showPercentage:  offering.show_percentage,
+      showLetterGrade: offering.show_letter_grade,
+      term:            offering.term,
       grade,
     });
   } catch (error) {

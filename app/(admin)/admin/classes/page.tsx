@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, GraduationCap, ArrowUpRight, UserCog, Archive } from "lucide-react";
+import { Plus, GraduationCap, ArrowUpRight, UserCog, Archive, SlidersHorizontal } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,6 +76,17 @@ export default function ClassesPage() {
   const [pTerm, setPTerm] = useState("");
   const [busy, setBusy] = useState(false);
   const [toClose, setToClose] = useState<Offering | null>(null);
+
+  // Grading configuration for one term.
+  const [settingsFor, setSettingsFor] = useState<Offering | null>(null);
+  const [sTerm, setSTerm] = useState("");
+  const [sMaxPts, setSMaxPts] = useState("5");
+  const [sAtt, setSAtt] = useState("20");
+  const [sTask, setSTask] = useState("40");
+  const [sQuiz, setSQuiz] = useState("40");
+  const [sVisible, setSVisible] = useState(true);
+  const [sPct, setSPct] = useState(true);
+  const [sLetter, setSLetter] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -204,6 +215,74 @@ export default function ClassesPage() {
     }
   }
 
+  /**
+   * Weights are relative, so the meaningful number is each one's share of the
+   * total. Showing that share stops "20 / 40 / 40" being read as percentages.
+   */
+  function weightShares() {
+    const a = Number(sAtt) || 0;
+    const t = Number(sTask) || 0;
+    const q = Number(sQuiz) || 0;
+    const sum = a + t + q;
+    if (sum <= 0) return null;
+    const pct = (n: number) => Math.round((n / sum) * 1000) / 10;
+    return { attendance: pct(a), task: pct(t), quiz: pct(q) };
+  }
+
+  async function openSettings(o: Offering) {
+    setSettingsFor(o);
+    try {
+      const body = await jsonOrThrow(await fetch(`/api/admin/offerings/${o.id}`));
+      const d = body.offering;
+      setSTerm(d.term);
+      setSMaxPts(String(d.attendance_max_pts));
+      setSAtt(String(d.attendance_weight));
+      setSTask(String(d.task_weight));
+      setSQuiz(String(d.quiz_weight));
+      setSVisible(d.grades_visible);
+      setSPct(d.show_percentage);
+      setSLetter(d.show_letter_grade);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load settings");
+      setSettingsFor(null);
+    }
+  }
+
+  async function saveSettings() {
+    if (!settingsFor) return;
+    const shares = weightShares();
+    if (!shares) {
+      toast.error("At least one weight must be greater than zero");
+      return;
+    }
+    setBusy(true);
+    try {
+      await jsonOrThrow(
+        await fetch(`/api/admin/offerings/${settingsFor.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            term: sTerm.trim(),
+            attendance_max_pts: Number(sMaxPts),
+            attendance_weight: Number(sAtt),
+            task_weight: Number(sTask),
+            quiz_weight: Number(sQuiz),
+            grades_visible: sVisible,
+            show_percentage: sPct,
+            show_letter_grade: sLetter,
+          }),
+        }),
+      );
+      toast.success("Grading settings saved");
+      setSettingsFor(null);
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save settings");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openPromote(o: Offering) {
     setPromote(o);
     setPName(o.section.name);
@@ -242,6 +321,13 @@ export default function ClassesPage() {
               className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
             >
               <UserCog size={13} /> Reassign
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettings(o)}
+              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
+            >
+              <SlidersHorizontal size={13} /> Grading
             </button>
             <button
               type="button"
@@ -377,6 +463,88 @@ export default function ClassesPage() {
             </div>
             <LoadingButton onClick={doReassign} loading={busy} className="w-full">
               Reassign
+            </LoadingButton>
+          </div>
+        </Modal>
+
+        {/* ── Grading settings ─────────────────────────────────────────────── */}
+        <Modal
+          isOpen={settingsFor !== null}
+          onClose={() => setSettingsFor(null)}
+          title={`Grading — ${settingsFor?.section.name ?? ""}`}
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="sterm">Term label</Label>
+                <Input id="sterm" value={sTerm} onChange={(e) => setSTerm(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="smax">Points per session</Label>
+                <Input
+                  id="smax"
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  value={sMaxPts}
+                  onChange={(e) => setSMaxPts(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Component weights</Label>
+              <div className="grid grid-cols-3 gap-2">
+                <Input type="number" min={0} value={sAtt} onChange={(e) => setSAtt(e.target.value)} aria-label="Attendance weight" />
+                <Input type="number" min={0} value={sTask} onChange={(e) => setSTask(e.target.value)} aria-label="Task weight" />
+                <Input type="number" min={0} value={sQuiz} onChange={(e) => setSQuiz(e.target.value)} aria-label="Quiz weight" />
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs text-[--color-muted-foreground]">
+                <span>Attendance</span>
+                <span>Tasks</span>
+                <span>Quiz</span>
+              </div>
+              {(() => {
+                const sh = weightShares();
+                return sh ? (
+                  <p className="text-xs text-[--color-muted-foreground]">
+                    Effective split: {sh.attendance}% attendance · {sh.task}% tasks · {sh.quiz}% quiz.
+                    Weights are relative — a component with no data is dropped and the rest rescale,
+                    so a term with no quiz grades on attendance and tasks alone.
+                  </p>
+                ) : (
+                  <p className="text-xs text-[--color-destructive]">
+                    At least one weight must be greater than zero.
+                  </p>
+                );
+              })()}
+            </div>
+
+            <div className="space-y-2">
+              <Label>Visible to students</Label>
+              <div className="space-y-1.5 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={sVisible} onChange={(e) => setSVisible(e.target.checked)} />
+                  Show grades at all
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={sPct} onChange={(e) => setSPct(e.target.checked)} disabled={!sVisible} />
+                  Show percentage
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={sLetter} onChange={(e) => setSLetter(e.target.checked)} disabled={!sVisible} />
+                  Show letter grade
+                </label>
+              </div>
+            </div>
+
+            <p className="rounded-md bg-[--color-muted]/40 p-2 text-xs text-[--color-muted-foreground]">
+              Changing a weight is retroactive — every grade in this class moves as soon as you
+              save. Each change is recorded in the audit log.
+            </p>
+
+            <LoadingButton onClick={saveSettings} loading={busy} className="w-full">
+              Save grading settings
             </LoadingButton>
           </div>
         </Modal>

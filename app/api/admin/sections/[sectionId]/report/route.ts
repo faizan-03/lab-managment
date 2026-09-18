@@ -10,6 +10,7 @@
 
 import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
+import { assertSectionAccess } from "@/lib/auth/scope";
 import { db }              from "@/lib/db/prisma";
 import { calcGrade }       from "@/lib/grading";
 import { getQuizStatusFor } from "@/lib/services/quizService";
@@ -20,11 +21,13 @@ export async function GET(
 ): Promise<Response> {
   try {
     const session = await requireSession();
-    if (session.role !== "ADMIN") {
+    if (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { sectionId } = await params;
+    // Ownership: the report is only produced for a class the caller teaches.
+    await assertSectionAccess(session, sectionId);
 
     // ── 1. Section ─────────────────────────────────────────────────────────
     const section = await db.section.findUnique({

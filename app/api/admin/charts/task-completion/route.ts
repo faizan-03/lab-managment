@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
+import { resolveScope, offeringWhere } from "@/lib/auth/scope";
 import { db } from "@/lib/db/prisma";
 
 const ALLOWED_DAYS = [7, 30, 90] as const;
@@ -7,9 +8,10 @@ type AllowedDays = (typeof ALLOWED_DAYS)[number];
 
 export async function GET(request: NextRequest) {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const scope = await resolveScope(session);
 
   try {
     // Accept a `days` query param; default to 30
@@ -25,6 +27,7 @@ export async function GET(request: NextRequest) {
     const evaluations = await db.studentTaskEvaluation.findMany({
       where: {
         created_at: { gte: since },
+        ...offeringWhere(scope),
       },
       select: {
         status: true,

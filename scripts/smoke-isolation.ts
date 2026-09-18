@@ -30,7 +30,12 @@ import { createTask, assignTaskToSections } from "../lib/services/taskService";
 import { getAllTasks } from "../lib/db/tasks";
 import { getAllSections } from "../lib/db/sections";
 import { getAllUsers } from "../lib/db/users";
-import { assertTaskAccess, assertStudentWritable } from "../lib/auth/scope";
+import {
+  assertTaskAccess, assertStudentWritable, assertLabSessionAccess,
+  resolveTargetSection, sectionWhere,
+} from "../lib/auth/scope";
+import { markAttendance } from "../lib/services/attendanceService";
+import { submitStudentRequest } from "../lib/services/requestService";
 
 const P = "ZZTEST";
 const IP = "127.0.0.1";
@@ -199,6 +204,63 @@ async function main() {
   let studentDenied = false;
   try { await assertStudentWritable(actorA, bStudent!.id); } catch { studentDenied = true; }
   check("A cannot act on B's student", studentDenied);
+
+  // ── Attendance ────────────────────────────────────────────────────────────
+  console.log("\n── Attendance ──");
+
+  // Ann is a CLASSADMIN by this point in a later step, so mark her here while
+  // still a student to keep this section focused on isolation.
+  const rosterIds = await db.offeringMember.findMany({
+    where: { offering_id: classA.offeringId }, select: { student_id: true },
+  });
+  const marked = await markAttendance({
+    sectionId: classA.sectionId,
+    classAdminId: A.id,
+    sessionDate: "2026-03-02",
+    sessionNumber: 1,
+    records: rosterIds.map((m) => ({ studentId: m.student_id, status: "PRESENT" as const })),
+    ipAddress: IP,
+  });
+  check("attendance marked against the term", marked.markedCount === 2, `${marked.markedCount} records`);
+
+  const sessionRow = await db.labSession.findFirst({
+    where: { section_id: classA.sectionId }, select: { id: true, offering_id: true },
+  });
+  check("session carries its owning offering", sessionRow?.offering_id === classA.offeringId);
+
+  let sessDenied = false;
+  try { await assertLabSessionAccess(actorB, sessionRow!.id); } catch { sessDenied = true; }
+  check("B cannot reach a session in A's class", sessDenied);
+  await assertLabSessionAccess(actorA, sessionRow!.id);
+  check("A can reach his own session", true);
+
+  // resolveTargetSection is what stops an instructor naming someone else's class.
+  let targetDenied = false;
+  try { await resolveTargetSection(actorA, classB.sectionId); } catch { targetDenied = true; }
+  check("A cannot target B's section", targetDenied);
+  const resolved = await resolveTargetSection(actorA, classA.sectionId);
+  check("A can target his own section", resolved === classA.sectionId);
+
+  // ── Requests ──────────────────────────────────────────────────────────────
+  console.log("\n── Requests ──");
+  const benId = rosterIds.map((m) => m.student_id)[1];
+  await submitStudentRequest({
+    type: "DELETE", sectionId: classA.sectionId, requestedBy: A.id,
+    payload: { student_id: benId }, ipAddress: IP,
+  });
+
+  const aPending = await db.studentRequest.count({
+    where: { status: "PENDING", ...offeringWhere(scopeA) },
+  });
+  const bPending = await db.studentRequest.count({
+    where: { status: "PENDING", ...offeringWhere(scopeB) },
+  });
+  check("the request lands in A's queue", aPending === 1, `${aPending}`);
+  check("it does NOT appear in B's queue", bPending === 0, `${bPending}`);
+
+  const aSections = await db.section.findMany({ where: sectionWhere(scopeA), select: { id: true } });
+  check("sectionWhere limits A to his own class",
+    aSections.length === 1 && aSections[0].id === classA.sectionId);
 
   // ── One active offering per section ───────────────────────────────────────
   console.log("\n── Database invariant ──");

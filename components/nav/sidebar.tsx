@@ -43,7 +43,7 @@ const NAV_BADGE_VERSION = "wrapup-v1";
 const seenKey = (href: string) => `labtrack:nav-seen:${href}:${NAV_BADGE_VERSION}`;
 
 interface SidebarProps {
-  role: "STUDENT" | "CLASSADMIN" | "ADMIN";
+  role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
   isVerified?: boolean;
 }
 
@@ -193,20 +193,41 @@ const adminNav: NavItem[] = [
   },
 ];
 
+/**
+ * A lab attendant runs the same screens as the admin, minus everything that is
+ * global rather than per-class: courses and their rubrics, attendant accounts,
+ * the audit log, global grade settings, and the wrap-up module.
+ *
+ * Every omitted route is also refused server-side — this list decides what is
+ * worth showing, never what is permitted.
+ */
+const ATTENDANT_HIDDEN = new Set([
+  "/admin/courses",
+  "/admin/attendants",
+  "/admin/audit-logs",
+  "/admin/settings",
+  "/admin/wrap-up",
+]);
+
+const attendantNav: NavItem[] = adminNav.filter((i) => !ATTENDANT_HIDDEN.has(i.href));
+
 const navByRole: Record<SidebarProps["role"], NavItem[]> = {
   STUDENT: studentNav,
   CLASSADMIN: classadminNavGroups.flatMap((g) => g.items),
+  LAB_ATTENDANT: attendantNav,
   ADMIN: adminNav,
 };
 
 const roleLabel: Record<SidebarProps["role"], string> = {
   STUDENT: "Student",
   CLASSADMIN: "Class Admin",
+  LAB_ATTENDANT: "Lab Attendant",
   ADMIN: "Admin",
 };
 
 const roleAccent: Record<SidebarProps["role"], string> = {
   ADMIN: "from-indigo-600 to-violet-600",
+  LAB_ATTENDANT: "from-amber-600 to-orange-500",
   CLASSADMIN: "from-sky-600 to-cyan-500",
   STUDENT: "from-emerald-600 to-teal-500",
 };

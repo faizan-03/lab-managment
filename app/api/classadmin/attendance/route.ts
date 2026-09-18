@@ -5,6 +5,7 @@
 
 import { NextResponse }        from "next/server";
 import { requireRole }         from "@/lib/auth/session";
+import { resolveTargetSection } from "@/lib/auth/scope";
 import { getIpAddress }        from "@/lib/db/audit";
 import { parseBody }           from "@/lib/validations/auth";
 import { markAttendanceSchema } from "@/lib/validations/attendance";
@@ -17,15 +18,15 @@ import { getSessionsForSection } from "@/lib/db/attendance";
 
 // ── GET — list sessions ───────────────────────────────────────────────────────
 
-export async function GET(_request: Request): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("CLASSADMIN");
+    const session = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
+    const sectionId = await resolveTargetSection(
+      session,
+      new URL(request.url).searchParams.get("sectionId"),
+    );
 
-    if (!session.sectionId) {
-      return NextResponse.json({ error: "Class admin has no section assigned" }, { status: 400 });
-    }
-
-    const sessions = await getSessionsForSection(session.sectionId);
+    const sessions = await getSessionsForSection(sectionId);
     return NextResponse.json({ sessions });
   } catch (error) {
     if (error instanceof Error) {
@@ -41,20 +42,18 @@ export async function GET(_request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("CLASSADMIN");
+    const session = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
     const ip      = getIpAddress(request);
-
-    if (!session.sectionId) {
-      return NextResponse.json({ error: "Class admin has no section assigned" }, { status: 400 });
-    }
 
     const { data, error: validationError } = await parseBody(request, markAttendanceSchema);
     if (!data) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
+    const sectionId = await resolveTargetSection(session, data.sectionId);
+
     const result = await markAttendance({
-      sectionId:     session.sectionId,
+      sectionId,
       classAdminId:  session.userId,
       sessionDate:   data.sessionDate,
       sessionNumber: data.sessionNumber as 1 | 2,

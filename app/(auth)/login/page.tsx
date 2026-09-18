@@ -99,6 +99,7 @@ export default function LoginPage() {
       const role = data.user?.role ?? "STUDENT";
       const dashMap: Record<string, string> = {
         ADMIN:      "/admin/dashboard",
+        LAB_ATTENDANT: "/admin/classes",
         CLASSADMIN: "/classadmin/dashboard",
         STUDENT:    "/student/dashboard",
       };

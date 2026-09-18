@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
+import { resolveScope, sectionWhere, offeringWhere } from "@/lib/auth/scope";
 import { db } from "@/lib/db/prisma";
 
 export async function GET() {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const scope = await resolveScope(session);
 
   try {
     const sections = await db.section.findMany({
+      where: sectionWhere(scope),
       select: {
         id: true,
         name: true,
@@ -19,7 +22,7 @@ export async function GET() {
     const attendanceData = await Promise.all(
       sections.map(async (section) => {
         const sessions = await db.labSession.findMany({
-          where: { section_id: section.id },
+          where: { section_id: section.id, ...offeringWhere(scope) },
           include: {
             attendance_records: {
               select: { status: true },

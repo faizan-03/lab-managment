@@ -4,20 +4,18 @@
 
 import { NextResponse }           from "next/server";
 import { requireRole }            from "@/lib/auth/session";
+import { resolveTargetSection } from "@/lib/auth/scope";
 import { getStudentsBySection }   from "@/lib/db/users";
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("CLASSADMIN");
+    const session = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
+    const sectionId = await resolveTargetSection(
+      session,
+      new URL(request.url).searchParams.get("sectionId"),
+    );
 
-    if (!session.sectionId) {
-      return NextResponse.json(
-        { error: "Class admin has no section assigned" },
-        { status: 400 },
-      );
-    }
-
-    const students = await getStudentsBySection(session.sectionId);
+    const students = await getStudentsBySection(sectionId);
 
     return NextResponse.json({ students });
   } catch (error) {

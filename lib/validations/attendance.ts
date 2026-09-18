@@ -9,6 +9,12 @@ import { z } from "zod";
 // ── Mark attendance ───────────────────────────────────────────────────────────
 
 export const markAttendanceSchema = z.object({
+  /**
+   * Which class this is for. A CLASSADMIN may omit it — they are pinned to
+   * their own section — while an instructor, who may teach several, must name
+   * one, and it is checked against what they actually teach.
+   */
+  sectionId: z.string().min(1).optional(),
   sessionDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "sessionDate must be YYYY-MM-DD"),

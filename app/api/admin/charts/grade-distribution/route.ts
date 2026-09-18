@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
+import { resolveScope, offeringWhere } from "@/lib/auth/scope";
 import { db } from "@/lib/db/prisma";
 
 export async function GET() {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const scope = await resolveScope(session);
 
   try {
     const evaluations = await db.studentTaskEvaluation.findMany({
       where: {
         status: "COMPLETE",
         score: { not: null },
+        ...offeringWhere(scope),
       },
       select: {
         score: true,

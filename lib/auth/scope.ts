@@ -31,6 +31,20 @@ import type { Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { ForbiddenError, requireRole } from "./session";
 
+// ── Errors ────────────────────────────────────────────────────────────────────
+
+/**
+ * Deliberately 404 rather than 403: telling one instructor that another's
+ * session exists but is off-limits turns id-guessing into a discovery tool.
+ */
+export class NotFoundError extends Error {
+  readonly httpStatus = 404;
+  constructor(message = "Not found") {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 /** What an actor may reach. `all` is ADMIN-only and skips filtering entirely. */
@@ -331,6 +345,102 @@ export async function assertSectionAccess(
   const offering = await activeOfferingForSection(sectionId);
   if (!offering) throw new ForbiddenError(actor.role, ["owner of this class"]);
   await assertOfferingAccess(actor, offering.id);
+}
+
+/**
+ * The section a request targets, for endpoints serving both class admins and
+ * instructors.
+ *
+ * A CLASSADMIN is pinned to their own section and may not name another. Staff
+ * have no single section — an attendant may teach several — so they name one,
+ * and it is checked against what they actually teach.
+ */
+export async function resolveTargetSection(
+  actor: ScopeActor & { sectionId?: string | null },
+  requestedSectionId?: string | null,
+): Promise<string> {
+  if (actor.role === "CLASSADMIN") {
+    if (!actor.sectionId) throw new ForbiddenError(actor.role, ["a class admin with a section"]);
+    // A class admin naming someone else's section is refused outright rather
+    // than quietly falling back to their own.
+    if (requestedSectionId && requestedSectionId !== actor.sectionId) {
+      throw new ForbiddenError(actor.role, ["their own section"]);
+    }
+    return actor.sectionId;
+  }
+
+  if (!requestedSectionId) {
+    throw new ForbiddenError(actor.role, ["a request naming which class (sectionId) it is for"]);
+  }
+  await assertSectionAccess(actor, requestedSectionId);
+  return requestedSectionId;
+}
+
+/**
+ * Resolves a lab session the caller is entitled to work with, or throws.
+ *
+ * A CLASSADMIN is limited to sessions in their own section; an instructor to
+ * sessions belonging to a term they teach. Returns the session's section so
+ * callers need not re-read it.
+ */
+export async function assertLabSessionAccess(
+  actor: ScopeActor & { sectionId?: string | null },
+  labSessionId: string,
+): Promise<{ sectionId: string; offeringId: string | null; isLocked: boolean }> {
+  const labSession = await db.labSession.findUnique({
+    where: { id: labSessionId },
+    select: { section_id: true, offering_id: true, is_locked: true },
+  });
+  if (!labSession) throw new NotFoundError("Session not found");
+
+  if (actor.role === "CLASSADMIN") {
+    if (labSession.section_id !== actor.sectionId) throw new NotFoundError("Session not found");
+  } else {
+    const scope = await resolveScope(actor);
+    // A session with no offering predates the migration and belongs to nobody,
+    // so only an admin can reach it.
+    if (!canReachOffering(scope, labSession.offering_id ?? "")) {
+      throw new NotFoundError("Session not found");
+    }
+  }
+
+  return {
+    sectionId: labSession.section_id,
+    offeringId: labSession.offering_id,
+    isLocked: labSession.is_locked,
+  };
+}
+
+/** Throws unless the caller owns the class a StudentRequest was raised in. */
+export async function assertStudentRequestAccess(
+  actor: ScopeActor,
+  requestId: string,
+): Promise<void> {
+  const scope = await resolveScope(actor);
+  if (scope.kind === "all") return;
+  const req = await db.studentRequest.findUnique({
+    where: { id: requestId },
+    select: { offering_id: true },
+  });
+  if (!req || !canReachOffering(scope, req.offering_id ?? "")) {
+    throw new NotFoundError("Request not found");
+  }
+}
+
+/** Throws unless the caller owns the term an attendance correction belongs to. */
+export async function assertCorrectionRequestAccess(
+  actor: ScopeActor,
+  requestId: string,
+): Promise<void> {
+  const scope = await resolveScope(actor);
+  if (scope.kind === "all") return;
+  const req = await db.attendanceUpdateRequest.findUnique({
+    where: { id: requestId },
+    select: { lab_session: { select: { offering_id: true } } },
+  });
+  if (!req || !canReachOffering(scope, req.lab_session.offering_id ?? "")) {
+    throw new NotFoundError("Request not found");
+  }
 }
 
 // ── Route helpers ─────────────────────────────────────────────────────────────

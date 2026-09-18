@@ -9,13 +9,17 @@ export default async function AdminLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Attendants share these screens; each page's data is scoped server-side.
+  if (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT") {
+    redirect("/unauthorized");
+  }
   return (
     <div className="flex h-screen overflow-hidden bg-[--color-background]">
-      <Sidebar role="ADMIN" isVerified={session.isVerified ?? false} />
+      <Sidebar role={session.role} isVerified={session.isVerified ?? false} />
       <main className="flex-1 overflow-y-auto">
         {/* Mobile top bar */}
         <div className="flex items-center h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">
-          <span className="ml-12 text-sm font-semibold tracking-wide" style={{ color: "var(--sidebar-text-bright)" }}>LabTrack — Admin</span>
+          <span className="ml-12 text-sm font-semibold tracking-wide" style={{ color: "var(--sidebar-text-bright)" }}>LabTrack — {session.role === "ADMIN" ? "Admin" : "Lab Attendant"}</span>
         </div>
         {/* Subtle dot-grid texture overlay */}
         <div

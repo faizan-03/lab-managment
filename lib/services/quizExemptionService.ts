@@ -44,7 +44,7 @@ export async function excludedAuthorIds(): Promise<Set<string>> {
 
 /** Student requests to skip the quiz. Blocked if they've already started the quiz. */
 export async function requestQuizExemption(userId: string, reason: string | undefined, ipAddress: string): Promise<void> {
-  await assertWrapUpOpen();
+  await assertWrapUpOpen(userId);
 
   const startedQuiz = await db.quizResponse.findFirst({ where: { author_id: userId }, select: { id: true } });
   if (startedQuiz) {

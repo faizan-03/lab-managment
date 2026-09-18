@@ -11,21 +11,32 @@ import { db } from "@/lib/db/prisma";
 import { calcGrade, type GradeResult } from "@/lib/grading";
 import { activeOfferingForStudent } from "@/lib/auth/scope";
 
+/** The per-term grading configuration a grade is computed against. */
+export interface OfferingGradeConfig {
+  id: string;
+  attendance_max_pts: number;
+  attendance_weight: number;
+  task_weight: number;
+  quiz_weight: number;
+}
+
 /**
  * Computes a student's grade. Pass `quiz` to include the quiz component;
  * omit/null for the "present grade" (tasks + attendance, rescaled). Returns null
  * if the student has no section.
  */
-export async function computeStudentGrade(
+/**
+ * Computes a student's grade for ONE specific term.
+ *
+ * Works for a finished term as readily as the current one, which is what makes
+ * the history view possible: each past term is graded against its own tasks,
+ * its own sessions and its own weights, exactly as it was when it was running.
+ */
+export async function computeGradeForOffering(
   userId: string,
+  offering: OfferingGradeConfig,
   quiz: { correct: number; total: number } | null = null,
-): Promise<GradeResult | null> {
-  // Everything is read from the student's CURRENT term. This is what makes a
-  // promoted student start from zero: the new offering has no tasks and no
-  // sessions yet, so there is nothing to grade — no reset logic required.
-  const offering = await activeOfferingForStudent(userId);
-  if (!offering) return null;
-
+): Promise<GradeResult> {
   const [assignments, attendanceRows, totalSessions, evalRows] = await Promise.all([
     db.taskAssignment.findMany({
       where:  { offering_id: offering.id },
@@ -61,4 +72,21 @@ export async function computeStudentGrade(
       quiz:       offering.quiz_weight,
     },
   );
+}
+
+/**
+ * The student's grade for their CURRENT term.
+ *
+ * This is why a promoted student starts from zero: the new offering has no tasks
+ * and no sessions yet, so there is nothing to grade — no reset logic required.
+ * Their earlier terms still exist and are still readable; they are simply not
+ * part of this number.
+ */
+export async function computeStudentGrade(
+  userId: string,
+  quiz: { correct: number; total: number } | null = null,
+): Promise<GradeResult | null> {
+  const offering = await activeOfferingForStudent(userId);
+  if (!offering) return null;
+  return computeGradeForOffering(userId, offering, quiz);
 }

@@ -15,7 +15,7 @@ import { apiError } from "@/lib/api/errors";
 export async function GET(): Promise<Response> {
   try {
     const session = await requireRole("STUDENT", "CLASSADMIN", "ADMIN");
-    const open = await isWrapUpOpen();
+    const open = await isWrapUpOpen(session.userId);
 
     if (!open && session.role !== "ADMIN") {
       return NextResponse.json({ open: false, students: [] });

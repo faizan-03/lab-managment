@@ -1,5 +1,6 @@
 import { Sidebar } from "@/components/nav/sidebar";
 import { getSession } from "@/lib/auth/session";
+import { isWrapUpEnabledFor } from "@/lib/services/wrapUpService";
 import { redirect } from "next/navigation";
 
 export default async function StudentLayout({
@@ -9,9 +10,11 @@ export default async function StudentLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Resolved server-side so the tab never flashes in before being hidden.
+  const wrapUpEnabled = await isWrapUpEnabledFor(session.userId);
   return (
     <div className="flex h-screen overflow-hidden bg-[--color-background]">
-      <Sidebar role="STUDENT" isVerified={session.isVerified} />
+      <Sidebar role="STUDENT" isVerified={session.isVerified} wrapUpEnabled={wrapUpEnabled} />
       <main className="flex-1 overflow-y-auto">
         {/* Mobile top bar */}
         <div className="flex items-center h-14 px-4 md:hidden sticky top-0 z-30 border-b border-[--color-border] bg-[--color-background]/90 backdrop-blur-sm">

@@ -27,6 +27,7 @@ import {
   X as XIcon,
   School,
   UserCog,
+  History,
 } from "lucide-react";
 
 type NavItem = {
@@ -44,6 +45,13 @@ const seenKey = (href: string) => `labtrack:nav-seen:${href}:${NAV_BADGE_VERSION
 
 interface SidebarProps {
   role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
+  /**
+   * Whether this student's current term runs the wrap-up module. Terms created
+   * after the original cohort do not, so the Farewell tab disappears once a
+   * student is promoted rather than offering a quiz for a course they have
+   * finished. Defaults to true so non-student roles are unaffected.
+   */
+  wrapUpEnabled?: boolean;
   isVerified?: boolean;
 }
 
@@ -65,6 +73,7 @@ const studentNav: NavItem[] = [
     icon: <FileText size={16} />,
   },
   { href: "/student/chat", label: "Messages", icon: <MessageSquare size={16} /> },
+  { href: "/student/history", label: "My Record", icon: <History size={16} /> },
   { href: "/student/farewell", label: "Farewell", icon: <PartyPopper size={16} />, badge: "New" },
   { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
@@ -122,6 +131,11 @@ const classadminNavGroups: NavGroup[] = [
         href: "/classadmin/student-view/task-report",
         label: "Task Report",
         icon: <FileText size={16} />,
+      },
+      {
+        href: "/classadmin/student-view/history",
+        label: "My Record",
+        icon: <History size={16} />,
       },
       {
         href: "/classadmin/student-view/chat",
@@ -243,10 +257,13 @@ function getInitials(name: string): string {
     .join("");
 }
 
-export function Sidebar({ role, isVerified = true }: SidebarProps) {
+/** Wrap-up entry points, hidden together when the term does not run the module. */
+const WRAPUP_HREFS = new Set(["/student/farewell", "/classadmin/student-view/farewell"]);
+
+export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const items = navByRole[role];
+  const items = navByRole[role].filter((i) => wrapUpEnabled || !WRAPUP_HREFS.has(i.href));
 
   const [me, setMe] = useState<MeData | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -377,7 +394,12 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
       <nav className="flex-1 overflow-y-auto px-2 pb-2">
         {role === "CLASSADMIN" ? (
           // ClassAdmin: render grouped nav with section labels
-          classadminNavGroups.map((group, gi) => (
+          classadminNavGroups
+            .map((g) => ({
+              ...g,
+              items: g.items.filter((i) => wrapUpEnabled || !WRAPUP_HREFS.has(i.href)),
+            }))
+            .map((group, gi) => (
             <div key={gi} className={gi > 0 ? "mt-3" : ""}>
               {group.label && (
                 <div className="px-3 pt-3 pb-1">

@@ -21,6 +21,8 @@ datasource db {
 enum Role {
   STUDENT
   CLASSADMIN
+  // Owns a set of ClassOfferings — admin powers scoped to those offerings only
+  LAB_ATTENDANT
   ADMIN
 }
 
@@ -88,6 +90,18 @@ enum AuditAction {
   QUIZ_EXEMPTION_APPROVED
   QUIZ_EXEMPTION_REJECTED
   WRAPUP_SETTINGS_UPDATED
+  // ── Multi-instructor / multi-course ──
+  LAB_ATTENDANT_CREATED
+  LAB_ATTENDANT_DEACTIVATED
+  COURSE_CREATED
+  COURSE_UPDATED
+  COURSE_PROMPT_CREATED
+  COURSE_PROMPT_UPDATED
+  OFFERING_CREATED
+  OFFERING_INSTRUCTOR_ASSIGNED
+  OFFERING_SETTINGS_UPDATED
+  OFFERING_CLOSED
+  CLASS_PROMOTED
 }
 
 // ============================================================
@@ -136,6 +150,11 @@ model User {
   quiz_responses             QuizResponse[]            @relation("UserQuiz")
   quiz_exemption             QuizExemption?            @relation("UserQuizExemption")
   reviewed_quiz_exemptions   QuizExemption[]           @relation("QuizExemptionReviewer")
+  // ── Multi-instructor / multi-course ──
+  courses_created            Course[]                  @relation("CourseCreator")
+  offerings_taught           ClassOffering[]           @relation("OfferingInstructor")
+  offerings_created          ClassOffering[]           @relation("OfferingCreator")
+  offering_memberships       OfferingMember[]          @relation("OfferingMemberships")
 
   @@index([section_id])
   @@index([is_active])
@@ -169,29 +188,38 @@ model Section {
   task_assignments TaskAssignment[]
   lab_sessions     LabSession[]
   student_requests StudentRequest[]
+  offerings        ClassOffering[]
 
   @@map("sections")
 }
 
 model Task {
-  id               String   @id @default(cuid())
-  title            String
-  description      String
+  id                    String   @id @default(cuid())
+  title                 String
+  description           String
   // Supabase Storage object path — e.g. "task-pdfs/uuid.pdf"
   // Generate signed URLs server-side (1h expiry) with section membership check
-  pdf_storage_path String?
-  deadline         DateTime
+  pdf_storage_path      String?
+  deadline              DateTime
   guidelines            String?
   allow_late_submission Boolean  @default(false)
   created_by            String
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
+  // Course this task belongs to — selects the AI rubric via CoursePrompt.
+  // Nullable during Push 1 backfill; required from Push 2 on.
+  course_id             String?
+  // Denominator for this task's score (was hard-coded 5). Must match an active
+  // CoursePrompt for (course_id, total_marks), enforced at the service layer.
+  total_marks           Int      @default(5)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
 
   creator     User                    @relation("TaskCreator", fields: [created_by], references: [id])
+  course      Course?                 @relation(fields: [course_id], references: [id])
   assignments TaskAssignment[]
   evaluations StudentTaskEvaluation[]
 
   @@index([created_by])
+  @@index([course_id])
   @@map("tasks")
 }
 
@@ -199,14 +227,18 @@ model TaskAssignment {
   id          String   @id @default(cuid())
   task_id     String
   section_id  String
+  // Push 2: becomes required, replaces section_id as the unique key
+  offering_id String?
   assigned_at DateTime @default(now())
 
-  task    Task    @relation(fields: [task_id], references: [id], onDelete: Cascade)
-  section Section @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  task     Task           @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  section  Section        @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  offering ClassOffering? @relation(fields: [offering_id], references: [id], onDelete: Cascade)
 
   @@unique([task_id, section_id])
   @@index([task_id])
   @@index([section_id])
+  @@index([offering_id])
   @@map("task_assignments")
 }
 
@@ -237,14 +269,20 @@ model StudentTaskEvaluation {
   ai_report               String?
   ai_evaluated_at         DateTime?
 
-  task      Task  @relation(fields: [task_id], references: [id], onDelete: Cascade)
-  student   User  @relation("StudentEvaluations", fields: [student_id], references: [id], onDelete: Cascade)
-  evaluator User? @relation("EvaluatorEvaluations", fields: [evaluated_by], references: [id])
+  // Push 2: becomes required
+  offering_id String?
+
+  task      Task           @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  student   User           @relation("StudentEvaluations", fields: [student_id], references: [id], onDelete: Cascade)
+  evaluator User?          @relation("EvaluatorEvaluations", fields: [evaluated_by], references: [id])
+  offering  ClassOffering? @relation(fields: [offering_id], references: [id], onDelete: Cascade)
 
   @@unique([task_id, student_id])
   @@index([task_id])
   @@index([student_id])
   @@index([section_id])
+  // Grade reads: every task row for one student in one offering
+  @@index([offering_id, student_id])
   @@map("student_task_evaluations")
 }
 
@@ -288,6 +326,8 @@ model EvaluationQueue {
 model LabSession {
   id             String    @id @default(cuid())
   section_id     String
+  // Push 2: becomes required, replaces section_id in the unique key
+  offering_id    String?
   session_date   DateTime  @db.Date
   // 1 or 2 sessions per lab day
   session_number Int
@@ -298,6 +338,7 @@ model LabSession {
   created_at     DateTime  @default(now())
 
   section             Section                   @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  offering            ClassOffering?            @relation(fields: [offering_id], references: [id], onDelete: Cascade)
   marker              User?                     @relation("SessionMarker", fields: [marked_by], references: [id])
   attendance_records  Attendance[]
   correction_requests AttendanceUpdateRequest[]
@@ -305,6 +346,7 @@ model LabSession {
   @@unique([section_id, session_date, session_number])
   @@index([section_id])
   @@index([session_date])
+  @@index([offering_id])
   @@map("lab_sessions")
 }
 
@@ -363,15 +405,20 @@ model StudentRequest {
   status       RequestStatus @default(PENDING)
   reviewed_by  String?
   reviewed_at  DateTime?
+  // Routes the request to the owning attendant. Push 2: becomes required.
+  offering_id  String?
   created_at   DateTime      @default(now())
 
-  section   Section @relation(fields: [section_id], references: [id], onDelete: Cascade)
-  submitter User    @relation("StudentRequestSubmitter", fields: [requested_by], references: [id])
-  reviewer  User?   @relation("StudentRequestReviewer", fields: [reviewed_by], references: [id])
+  section   Section        @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  offering  ClassOffering? @relation(fields: [offering_id], references: [id], onDelete: Cascade)
+  submitter User           @relation("StudentRequestSubmitter", fields: [requested_by], references: [id])
+  reviewer  User?          @relation("StudentRequestReviewer", fields: [reviewed_by], references: [id])
 
   @@index([section_id])
   @@index([requested_by])
   @@index([status])
+  // Attendant inbox: pending requests for my offerings
+  @@index([offering_id, status])
   @@map("student_requests")
 }
 
@@ -448,8 +495,12 @@ model Notification {
 // pool — no per-admin recipient is stored).
 model Conversation {
   id                   String   @id @default(cuid())
-  // Owning student/classadmin — one thread per user
+  // Owning student/classadmin — one thread per user per offering.
+  // Push 2: @unique moves to @@unique([student_id, offering_id]).
   student_id           String   @unique
+  // Thread is scoped to a term — a new offering starts a fresh thread so the
+  // incoming instructor never reads the previous one's messages.
+  offering_id          String?
   last_message_at      DateTime @default(now())
   last_message_preview String?
   // Unread counters reset when the respective side opens the thread
@@ -458,10 +509,16 @@ model Conversation {
   created_at           DateTime @default(now())
   updated_at           DateTime @updatedAt
 
-  student  User          @relation("UserConversation", fields: [student_id], references: [id], onDelete: Cascade)
+  // Debounce marker for the attendant e-mail notification (~30 min per thread)
+  attendant_last_emailed_at DateTime?
+
+  student  User           @relation("UserConversation", fields: [student_id], references: [id], onDelete: Cascade)
+  offering ClassOffering? @relation(fields: [offering_id], references: [id], onDelete: Cascade)
   messages ChatMessage[]
 
   @@index([last_message_at])
+  // Attendant inbox, newest first
+  @@index([offering_id, last_message_at])
   @@map("conversations")
 }
 
@@ -564,4 +621,160 @@ model WrapUpSettings {
   updated_at DateTime  @updatedAt
 
   @@map("wrapup_settings")
+}
+
+// ============================================================
+// MULTI-INSTRUCTOR / MULTI-COURSE
+// ============================================================
+//
+// The unit of work is no longer the Section — it is the ClassOffering:
+// one row per (section × course × instructor × term).
+//
+// A Section is a durable label ("BSCS-3A") that gets renamed as the class is
+// promoted; the ClassOffering is the frozen record of one term's teaching.
+// Everything gradeable (tasks, sessions, evaluations, requests, chat) hangs off
+// offering_id, which is what makes a promoted student start from zero while
+// their history stays intact and readable.
+//
+// Access control derives entirely from ClassOffering.instructor_id:
+//   ADMIN          → every offering, past and present
+//   LAB_ATTENDANT  → only offerings where he is the instructor (active OR closed)
+//   STUDENT        → only their own rows, via OfferingMember
+// A previous instructor therefore cannot see a student's later terms, and an
+// incoming instructor cannot see anything that happened before him.
+
+/// A subject that can be taught (OOP, Operating Systems, …). ADMIN-authored.
+/// Owns the AI rubrics used to evaluate its tasks — one per marks scheme.
+model Course {
+  id          String   @id @default(cuid())
+  code        String   @unique // "CS-103"
+  name        String // "Object Oriented Programming"
+  description String?
+  is_active   Boolean  @default(true)
+  created_by  String
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  creator   User            @relation("CourseCreator", fields: [created_by], references: [id])
+  prompts   CoursePrompt[]
+  offerings ClassOffering[]
+  tasks     Task[]
+
+  @@index([is_active])
+  @@map("courses")
+}
+
+/// The Gemini rubric for one (course, marks) pair — e.g. OOP/5 and OOP/10.
+/// Replaces the rubric hard-coded in lib/ai/gemini.ts. ADMIN-authored, so this
+/// text is trusted and spliced in as INSTRUCTION; task title/description/
+/// guidelines stay fenced and sanitised as DATA.
+///
+/// The set of rows here defines the marks options an attendant may pick when
+/// creating a task for this course — no prompt, no option, so a task can never
+/// exist that the evaluator has no rubric for.
+model CoursePrompt {
+  id            String   @id @default(cuid())
+  course_id     String
+  total_marks   Int // 5, 10, …
+  system_prompt String
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  course Course @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  @@unique([course_id, total_marks])
+  @@map("course_prompts")
+}
+
+/// One term of one course taught to one section by one instructor.
+model ClassOffering {
+  id            String @id @default(cuid())
+  section_id    String
+  course_id     String
+  instructor_id String // LAB_ATTENDANT, or ADMIN for legacy/backfilled rows
+  created_by    String
+
+  term                   String // free-text label shown in history, e.g. "Spring 2026"
+  /// Section name frozen at creation. The Section itself is renamed on
+  /// promotion (BSCS-3A → BSCS-5A), so without this snapshot an archived
+  /// offering would display under the class's *current* name.
+  section_label_snapshot String
+
+  is_active  Boolean @default(true)
+  /// Holds section_id while active, NULL once closed. Paired with
+  /// @@unique below this is what enforces "one active offering per section" in
+  /// the database — Postgres allows unlimited NULLs in a unique index, and
+  /// Prisma cannot declare a partial index. Must be kept in lockstep with
+  /// is_active; both are only ever written by the offering service.
+  active_key String?
+
+  started_at DateTime  @default(now())
+  ended_at   DateTime?
+
+  // ── Grading config — replaces the GradeSettings singleton ──────────────
+  // Attendant-editable per offering. Weights are RELATIVE, not required to sum
+  // to 100: calcGrade drops components with no data and rescales what remains,
+  // so a course with no quiz grades on attendance+tasks automatically.
+  attendance_max_pts Float   @default(5)
+  attendance_weight  Float   @default(20)
+  task_weight        Float   @default(40)
+  quiz_weight        Float   @default(40)
+  grades_visible     Boolean @default(true)
+  show_percentage    Boolean @default(true)
+  show_letter_grade  Boolean @default(true)
+
+  /// The wrap-up / farewell module is parked: it stays global for the original
+  /// OOP cohort (true on backfilled rows) and the tab simply disappears for
+  /// every offering created from here on.
+  wrapup_enabled Boolean @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  section    Section @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  course     Course  @relation(fields: [course_id], references: [id])
+  instructor User    @relation("OfferingInstructor", fields: [instructor_id], references: [id])
+  creator    User    @relation("OfferingCreator", fields: [created_by], references: [id])
+
+  members          OfferingMember[]
+  task_assignments TaskAssignment[]
+  lab_sessions     LabSession[]
+  evaluations      StudentTaskEvaluation[]
+  student_requests StudentRequest[]
+  conversations    Conversation[]
+
+  /// One active offering per section — see active_key above.
+  @@unique([active_key])
+  @@index([section_id])
+  /// Attendant scope resolution: "my offerings", optionally filtered to active.
+  @@index([instructor_id, is_active])
+  @@index([course_id])
+  @@map("class_offerings")
+}
+
+/// Frozen roster of an offering. System-maintained — there is no UI for it.
+///
+/// Without this, a closed offering would have to read its roster from the live
+/// User.section_id, which by then belongs to the *next* term: the previous
+/// instructor would see students who were never in his class and lose the ones
+/// who have since moved on. Rows are written when the offering is created, when
+/// a student joins that section mid-term, and left_at is set when one leaves.
+///
+/// Doubles as the student's own history index: their memberships joined to
+/// offerings is exactly "every class I have taken".
+model OfferingMember {
+  id          String    @id @default(cuid())
+  offering_id String
+  student_id  String
+  joined_at   DateTime  @default(now())
+  left_at     DateTime?
+
+  offering ClassOffering @relation(fields: [offering_id], references: [id], onDelete: Cascade)
+  student  User          @relation("OfferingMemberships", fields: [student_id], references: [id], onDelete: Cascade)
+
+  /// Also serves offering_id-prefix roster scans — no separate index needed.
+  @@unique([offering_id, student_id])
+  @@index([student_id])
+  @@map("offering_members")
 }

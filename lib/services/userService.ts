@@ -9,6 +9,7 @@ import { Prisma }      from "@prisma/client";
 import { db }           from "@/lib/db/prisma";
 import { hashPassword } from "@/lib/auth/password";
 import { writeAuditLog } from "@/lib/db/audit";
+import { syncMemberJoin, syncMemberLeave, syncMemberRejoin } from "@/lib/services/offeringService";
 
 // ── Bulk create students ───────────────────────────────────────────────────────
 
@@ -33,6 +34,7 @@ export async function bulkCreateStudents(
   params: BulkCreateStudentsParams,
 ): Promise<BulkCreateResult> {
   const skipped: string[] = [];
+  const createdIds: string[] = [];
   let created = 0;
 
   for (const row of params.rows) {
@@ -40,7 +42,7 @@ export async function bulkCreateStudents(
     const passwordHash = await hashPassword(row.roll_number);
 
     try {
-      await db.user.create({
+      const user = await db.user.create({
         data: {
           name:                 row.name,
           email,
@@ -51,7 +53,9 @@ export async function bulkCreateStudents(
           must_change_password: true,
           is_verified:          false,
         },
+        select: { id: true },
       });
+      createdIds.push(user.id);
       created++;
     } catch (err) {
       // Only swallow unique-constraint violations (duplicate email or roll_number)
@@ -65,6 +69,10 @@ export async function bulkCreateStudents(
       }
     }
   }
+
+  // Enrol them in the section's current term so the offering's frozen roster
+  // stays accurate. No-op when the section is not being taught.
+  await syncMemberJoin(params.sectionId, createdIds);
 
   try {
     await writeAuditLog({
@@ -158,6 +166,10 @@ export async function softDeleteStudent(
     }),
   ]);
 
+  // Mark them as departed in whichever term they were in, rather than removing
+  // the row — the instructor of that term keeps a truthful record.
+  await syncMemberLeave(params.studentId);
+
   void writeAuditLog({
     actorId:    params.deletedBy,
     action:     "STUDENT_SOFT_DELETED",
@@ -193,6 +205,12 @@ export async function restoreStudent(
     if (!user) throw new Error("Student not found");
     throw new Error("Student is already active");
   }
+
+  const restored = await db.user.findUnique({
+    where:  { id: params.studentId },
+    select: { section_id: true },
+  });
+  await syncMemberRejoin(restored?.section_id ?? null, params.studentId);
 
   void writeAuditLog({
     actorId:    params.restoredBy,

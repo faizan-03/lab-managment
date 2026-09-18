@@ -85,12 +85,27 @@ export function scopeKindForRole(role: Role): ScopeKind {
  */
 export function offeringWhere(
   scope: OfferingScope,
-): Record<string, never> | { offering_id: { in: readonly string[] } } {
+): Record<string, never> | { offering_id: { in: string[] } } {
   if (scope.kind === "all") return {};
   // NOTE: an empty id list must stay an empty `in`, which matches nothing.
   // Collapsing it to `{}` would hand an attendant with no classes the whole
   // database. See scope.test.ts.
-  return { offering_id: { in: scope.ids } };
+  return { offering_id: { in: [...scope.ids] } };
+}
+
+/**
+ * The same constraint for queries against ClassOffering itself, where the
+ * column is `id` rather than `offering_id`.
+ *
+ * Separate from offeringWhere on purpose: passing the wrong one silently
+ * filters the wrong column, and on a table without `offering_id` Prisma would
+ * reject it rather than quietly matching everything.
+ */
+export function offeringIdWhere(
+  scope: OfferingScope,
+): Record<string, never> | { id: { in: string[] } } {
+  if (scope.kind === "all") return {};
+  return { id: { in: [...scope.ids] } };
 }
 
 /**
@@ -103,12 +118,12 @@ export function offeringWhere(
 export function rosterWhere(
   scope: OfferingScope,
 ): Record<string, never> | {
-  offering_memberships: { some: { offering_id: { in: readonly string[] }; left_at: null } };
+  offering_memberships: { some: { offering_id: { in: string[] }; left_at: null } };
 } {
   if (scope.kind === "all") return {};
   return {
     offering_memberships: {
-      some: { offering_id: { in: scope.ids }, left_at: null },
+      some: { offering_id: { in: [...scope.ids] }, left_at: null },
     },
   };
 }

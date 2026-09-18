@@ -21,6 +21,7 @@ import type { AttendanceStatus } from "@prisma/client";
 import { z }                     from "zod";
 import { db }                    from "@/lib/db/prisma";
 import { writeAuditLog }         from "@/lib/db/audit";
+import { syncMemberJoin } from "@/lib/services/offeringService";
 import { hashPassword }          from "@/lib/auth/password";
 import {
   addStudentPayloadSchema,
@@ -156,6 +157,8 @@ async function executeStudentRequestApproval(
     const email        = `${payload.roll_number}@uog.edu.pk`;
     const passwordHash = await hashPassword(payload.roll_number);
 
+    const addedStudentIds: string[] = [];
+
     await db.$transaction(async (tx) => {
       const updateResult = await tx.studentRequest.updateMany({
         where: { id: request.id, status: "PENDING" },
@@ -179,6 +182,8 @@ async function executeStudentRequestApproval(
         select: { id: true },
       });
 
+      addedStudentIds.push(newStudent.id);
+
       // Enroll the new student in every task already assigned to this section
       // so they appear in all previous tasks with a default PENDING status.
       const assignedTasks = await tx.taskAssignment.findMany({
@@ -197,6 +202,8 @@ async function executeStudentRequestApproval(
         });
       }
     });
+
+    await syncMemberJoin(request.section_id, addedStudentIds);
 
     await Promise.all([
       writeAuditLog({

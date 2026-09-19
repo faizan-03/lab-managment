@@ -10,11 +10,21 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db/prisma";
+import { requireSession } from "@/lib/auth/session";
+import { resolveScope, rosterWhere, offeringWhere, sectionWhere } from "@/lib/auth/scope";
 
 /**
  * Server component — lightweight COUNT queries instead of fetching all records.
+ *
+ * Scoped like the rest: this page reaches the database directly rather than
+ * through an API route, so it does not inherit the route layer's filtering and
+ * must apply the scope itself.
  */
 export default async function AnalyticsPage() {
+  const session = await requireSession();
+  const scope = await resolveScope(session);
+  const roster = rosterWhere(scope);
+
   const [
     totalStudents,
     verifiedStudents,
@@ -23,12 +33,16 @@ export default async function AnalyticsPage() {
     pendingStudentReqs,
     pendingCorrectionReqs,
   ] = await Promise.all([
-    db.user.count({ where: { role: "STUDENT" } }),
-    db.user.count({ where: { role: "STUDENT", is_verified: true } }),
-    db.task.count(),
-    db.section.count(),
-    db.studentRequest.count({ where: { status: "PENDING" } }),
-    db.attendanceUpdateRequest.count({ where: { status: "PENDING" } }),
+    db.user.count({ where: { role: "STUDENT", ...roster } }),
+    db.user.count({ where: { role: "STUDENT", is_verified: true, ...roster } }),
+    scope.kind === "all"
+      ? db.task.count()
+      : db.task.count({ where: { assignments: { some: offeringWhere(scope) } } }),
+    db.section.count({ where: sectionWhere(scope) }),
+    db.studentRequest.count({ where: { status: "PENDING", ...offeringWhere(scope) } }),
+    db.attendanceUpdateRequest.count({
+      where: { status: "PENDING", lab_session: offeringWhere(scope) },
+    }),
   ]);
 
   const pendingRequests = pendingStudentReqs + pendingCorrectionReqs;

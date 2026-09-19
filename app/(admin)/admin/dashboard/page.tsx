@@ -1,5 +1,7 @@
 import { Users, BookOpen, LayoutDashboard, TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { db } from "@/lib/db/prisma";
+import { requireSession } from "@/lib/auth/session";
+import { resolveScope, rosterWhere, offeringWhere, sectionWhere } from "@/lib/auth/scope";
 import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
 import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
 import { GradeDistributionChartWrapper } from "@/components/admin/GradeDistributionChartWrapper";
@@ -11,12 +13,24 @@ import { PendingRequestsCard } from "@/components/admin/PendingRequestsCard";
  * Server component — data is fetched at request time using lightweight
  * COUNT queries instead of downloading every record.  The h1 (LCP element)
  * is part of the initial server-rendered HTML so it paints instantly.
+ *
+ * The counts are scoped like everything else. This page queries the database
+ * directly rather than going through an API route, so it does not inherit the
+ * route layer's filtering and has to apply the scope itself — an attendant
+ * seeing system-wide totals here would be a leak even though they are only
+ * aggregates.
  */
 export default async function AdminDashboardPage() {
+  const session = await requireSession();
+  const scope = await resolveScope(session);
+  const isAdmin = scope.kind === "all";
+
   const [users, tasks, sections] = await Promise.all([
-    db.user.count(),
-    db.task.count(),
-    db.section.count(),
+    db.user.count({ where: rosterWhere(scope) }),
+    scope.kind === "all"
+      ? db.task.count()
+      : db.task.count({ where: { assignments: { some: offeringWhere(scope) } } }),
+    db.section.count({ where: sectionWhere(scope) }),
   ]);
 
   return (
@@ -29,7 +43,7 @@ export default async function AdminDashboardPage() {
           </h1>
           <p className="text-sm text-[--color-muted-foreground] mt-1.5 flex items-center gap-2">
             <Activity size={14} className="text-[hsl(var(--primary))]" />
-            Real-time system overview and analytics
+            {isAdmin ? "Real-time system overview and analytics" : "Overview of the classes you teach"}
           </p>
         </div>
       </div>
@@ -38,21 +52,21 @@ export default async function AdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={<Users size={22} />}
-          label="Total Users"
+          label={isAdmin ? "Total Users" : "My Students"}
           value={users}
           gradient="from-blue-500/10 to-blue-600/5"
           iconColor="text-blue-500"
         />
         <StatCard
           icon={<BookOpen size={22} />}
-          label="Active Tasks"
+          label={isAdmin ? "Active Tasks" : "My Tasks"}
           value={tasks}
           gradient="from-purple-500/10 to-purple-600/5"
           iconColor="text-purple-500"
         />
         <StatCard
           icon={<LayoutDashboard size={22} />}
-          label="Sections"
+          label={isAdmin ? "Sections" : "My Classes"}
           value={sections}
           gradient="from-green-500/10 to-green-600/5"
           iconColor="text-green-500"
@@ -60,8 +74,8 @@ export default async function AdminDashboardPage() {
         <PendingRequestsCard />
       </div>
 
-      {/* System Health */}
-      <SystemHealthDashboard />
+      {/* System Health — ADMIN-only endpoint, so only rendered for admins. */}
+      {isAdmin && <SystemHealthDashboard />}
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

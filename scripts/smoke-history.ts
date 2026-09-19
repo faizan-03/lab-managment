@@ -19,7 +19,7 @@ import { getStudentHistory } from "../lib/services/historyService";
 import { computeStudentGrade } from "../lib/services/gradeService";
 import { isWrapUpEnabledFor, assertWrapUpOpen, getStudentWrapUpStatus } from "../lib/services/wrapUpService";
 import { createCourse, upsertCoursePrompt } from "../lib/services/courseService";
-import { createAttendant, createClassWithOffering, promoteClass } from "../lib/services/offeringService";
+import { createAttendant, createClassWithOffering, promoteClass, setInstructorCourses} from "../lib/services/offeringService";
 import { bulkCreateStudents } from "../lib/services/userService";
 import { createTask, assignTaskToSections } from "../lib/services/taskService";
 
@@ -94,9 +94,12 @@ async function main() {
     actorId: admin.id, ipAddress: IP,
   });
   const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, notify: false, ...actor });
+  // Instructors may only be given classes in courses assigned to them.
+  await setInstructorCourses({ instructorId: inst.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+
   const cls = await createClassWithOffering({
     name: `${P} Year1`, batch: "2026", courseId: course.id,
-    instructorId: inst.id, term: "Spring 2026", ...actor,
+    instructorId: inst.id, semester: 3, ...actor,
   });
   await bulkCreateStudents({
     sectionId: cls.sectionId, rows: [{ name: `${P} Rio`, roll_number: `${P}-1` }], ...actor,
@@ -129,13 +132,13 @@ async function main() {
 
   let hist = await getStudentHistory(rio.id);
   check("history shows the running term", hist.terms.length === 1 && hist.terms[0].isCurrent);
-  check("current term is named", hist.currentTerm === "Spring 2026", hist.currentTerm ?? "null");
+  check("current term is named", hist.currentTerm === "Semester 3", hist.currentTerm ?? "null");
 
   // ── Promote, renaming the class ───────────────────────────────────────────
   console.log("\n── After promotion ──");
   await promoteClass({
     sectionId: cls.sectionId, name: `${P} Year2`, courseId: course.id,
-    instructorId: inst.id, term: "Fall 2026", ...actor,
+    instructorId: inst.id, semester: 4, ...actor,
   });
 
   const nowGrade = await computeStudentGrade(rio.id);
@@ -143,8 +146,8 @@ async function main() {
 
   hist = await getStudentHistory(rio.id);
   check("history now lists both terms", hist.terms.length === 2, `${hist.terms.length} terms`);
-  check("newest term is first", hist.terms[0].term === "Fall 2026", hist.terms[0].term);
-  check("dashboard term is the new one", hist.currentTerm === "Fall 2026", hist.currentTerm ?? "null");
+  check("newest term is first", hist.terms[0].term === "Semester 4", hist.terms[0].term);
+  check("dashboard term is the new one", hist.currentTerm === "Semester 4", hist.currentTerm ?? "null");
 
   const past = hist.terms.find((t) => !t.isCurrent)!;
   check("the finished term keeps its grade", past.grade?.overallPct === 80, `${past.grade?.overallPct}%`);

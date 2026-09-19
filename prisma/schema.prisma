@@ -156,6 +156,7 @@ model User {
   offerings_taught           ClassOffering[]           @relation("OfferingInstructor")
   offerings_created          ClassOffering[]           @relation("OfferingCreator")
   offering_memberships       OfferingMember[]          @relation("OfferingMemberships")
+  taught_courses             InstructorCourse[]        @relation("InstructorCourses")
 
   @@index([section_id])
   @@index([is_active])
@@ -658,10 +659,11 @@ model Course {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  creator   User            @relation("CourseCreator", fields: [created_by], references: [id])
-  prompts   CoursePrompt[]
-  offerings ClassOffering[]
-  tasks     Task[]
+  creator     User               @relation("CourseCreator", fields: [created_by], references: [id])
+  prompts     CoursePrompt[]
+  offerings   ClassOffering[]
+  tasks       Task[]
+  instructors InstructorCourse[]
 
   @@index([is_active])
   @@map("courses")
@@ -698,7 +700,13 @@ model ClassOffering {
   instructor_id String // LAB_ATTENDANT, or ADMIN for legacy/backfilled rows
   created_by    String
 
-  term                   String // free-text label shown in history, e.g. "Spring 2026"
+  /// Which semester of the programme this term is, 1–8. Promotion increments
+  /// it. Null on rows backfilled before semesters existed, which keep the
+  /// free-text label they were created with.
+  semester               Int?
+  /// Display label, derived from `semester` on anything created since — kept as
+  /// a column so historic rows still read correctly without a special case.
+  term                   String
   /// Section name frozen at creation. The Section itself is renamed on
   /// promotion (BSCS-3A → BSCS-5A), so without this snapshot an archived
   /// offering would display under the class's *current* name.
@@ -754,6 +762,25 @@ model ClassOffering {
   @@index([instructor_id, is_active])
   @@index([course_id])
   @@map("class_offerings")
+}
+
+/// Which courses an instructor is qualified to teach.
+///
+/// Assigning a section to an instructor offers only these, so a class cannot be
+/// set to a subject nobody assigned them. It also keeps the course picker short
+/// and correct rather than listing the whole catalogue every time.
+model InstructorCourse {
+  id            String   @id @default(cuid())
+  instructor_id String
+  course_id     String
+  assigned_at   DateTime @default(now())
+
+  instructor User   @relation("InstructorCourses", fields: [instructor_id], references: [id], onDelete: Cascade)
+  course     Course @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  @@unique([instructor_id, course_id])
+  @@index([course_id])
+  @@map("instructor_courses")
 }
 
 /// Frozen roster of an offering. System-maintained — there is no UI for it.

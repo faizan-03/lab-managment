@@ -87,6 +87,102 @@ export class EmailTakenError extends Error {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** The label stored for a term. Derived, so nobody has to name one. */
+export function termLabel(semester: number): string {
+  return `Semester ${semester}`;
+}
+
+export class CourseNotAssignedError extends Error {
+  readonly httpStatus = 400;
+  constructor() {
+    super(
+      "That instructor is not assigned to this course. Add it to their courses first, or pick one they already teach.",
+    );
+    this.name = "CourseNotAssignedError";
+  }
+}
+
+/**
+ * Refuses a course the instructor is not qualified to teach.
+ *
+ * ADMIN is exempt — they hold the legacy offerings and are not "assigned"
+ * courses in the first place.
+ */
+async function assertCourseAllowed(instructorId: string, courseId: string): Promise<void> {
+  const instructor = await db.user.findUnique({
+    where: { id: instructorId },
+    select: { role: true },
+  });
+  if (instructor?.role === "ADMIN") return;
+
+  const allowed = await db.instructorCourse.findUnique({
+    where: { instructor_id_course_id: { instructor_id: instructorId, course_id: courseId } },
+    select: { id: true },
+  });
+  if (!allowed) throw new CourseNotAssignedError();
+}
+
+// ── Instructor ↔ course ───────────────────────────────────────────────────────
+
+/** The courses an instructor may be given a class in. */
+export async function listInstructorCourses(instructorId: string) {
+  const rows = await db.instructorCourse.findMany({
+    where: { instructor_id: instructorId },
+    select: { course: { select: { id: true, code: true, name: true, is_active: true } } },
+    orderBy: { course: { code: "asc" } },
+  });
+  return rows.map((r) => r.course);
+}
+
+/**
+ * Replaces an instructor's course list.
+ *
+ * Courses they are currently teaching cannot be removed — the class would be
+ * left set to a subject they are no longer qualified for, which is worse than
+ * refusing the edit.
+ */
+export async function setInstructorCourses(params: {
+  instructorId: string;
+  courseIds: string[];
+  actorId: string;
+  ipAddress: string;
+}): Promise<{ assigned: number; keptInUse: string[] }> {
+  const wanted = new Set(params.courseIds);
+
+  const inUse = await db.classOffering.findMany({
+    where: { instructor_id: params.instructorId, is_active: true },
+    select: { course: { select: { id: true, code: true } } },
+  });
+  const keptInUse: string[] = [];
+  for (const o of inUse) {
+    if (!wanted.has(o.course.id)) {
+      wanted.add(o.course.id);
+      keptInUse.push(o.course.code);
+    }
+  }
+
+  await db.$transaction([
+    db.instructorCourse.deleteMany({
+      where: { instructor_id: params.instructorId, course_id: { notIn: [...wanted] } },
+    }),
+    db.instructorCourse.createMany({
+      data: [...wanted].map((course_id) => ({ instructor_id: params.instructorId, course_id })),
+      skipDuplicates: true,
+    }),
+  ]);
+
+  void writeAuditLog({
+    actorId: params.actorId,
+    action: "LAB_ATTENDANT_CREATED",
+    entityType: "user",
+    entityId: params.instructorId,
+    metadata: { coursesAssigned: [...wanted], keptInUse },
+    ipAddress: params.ipAddress,
+  });
+
+  return { assigned: wanted.size, keptInUse };
+}
+
 /** Roles allowed to hold an offering. ADMIN qualifies so legacy rows have an owner. */
 const INSTRUCTOR_ROLES: Role[] = ["LAB_ATTENDANT", "ADMIN"];
 
@@ -224,6 +320,10 @@ export async function listAttendants() {
       last_login_at: true,
       created_at: true,
       _count: { select: { offerings_taught: true } },
+      taught_courses: {
+        select: { course: { select: { id: true, code: true, name: true } } },
+        orderBy: { course: { code: "asc" } },
+      },
     },
     orderBy: { created_at: "desc" },
   });
@@ -234,6 +334,7 @@ export async function listAttendants() {
     is_active: a.is_active,
     last_login_at: a.last_login_at?.toISOString() ?? null,
     classCount: a._count.offerings_taught,
+    courses: a.taught_courses.map((t) => t.course),
     created_at: a.created_at.toISOString(),
   }));
 }
@@ -264,6 +365,8 @@ export async function createAttendant(params: {
   email: string;
   createdBy: string;
   ipAddress: string;
+  /** Courses they are qualified to teach; editable afterwards. */
+  courseIds?: string[];
   /**
    * Set false to skip the welcome e-mail. Only the verification scripts do
    * this — they create throwaway accounts at real @uog.edu.pk addresses, which
@@ -294,6 +397,15 @@ export async function createAttendant(params: {
       throw new EmailTakenError(email);
     }
     throw err;
+  }
+
+  if (params.courseIds?.length) {
+    await setInstructorCourses({
+      instructorId: user.id,
+      courseIds: params.courseIds,
+      actorId: params.createdBy,
+      ipAddress: params.ipAddress,
+    });
   }
 
   let emailSent = false;
@@ -368,11 +480,12 @@ export async function createOffering(params: {
   sectionId: string;
   courseId: string;
   instructorId: string;
-  term: string;
+  semester: number;
   createdBy: string;
   ipAddress: string;
 }) {
   await assertValidInstructor(params.instructorId);
+  await assertCourseAllowed(params.instructorId, params.courseId);
 
   const section = await db.section.findUnique({
     where: { id: params.sectionId },
@@ -393,7 +506,8 @@ export async function createOffering(params: {
         course_id: params.courseId,
         instructor_id: params.instructorId,
         created_by: params.createdBy,
-        term: params.term.trim(),
+        semester: params.semester,
+        term: termLabel(params.semester),
         section_label_snapshot: section.name,
         is_active: true,
         active_key: params.sectionId,
@@ -416,7 +530,7 @@ export async function createOffering(params: {
     action: "OFFERING_CREATED",
     entityType: "class_offering",
     entityId: offering.id,
-    metadata: { sectionId: params.sectionId, courseId: params.courseId, term: params.term },
+    metadata: { sectionId: params.sectionId, courseId: params.courseId, semester: params.semester },
     ipAddress: params.ipAddress,
   });
 
@@ -429,11 +543,12 @@ export async function createClassWithOffering(params: {
   batch: string;
   courseId: string;
   instructorId: string;
-  term: string;
+  semester: number;
   createdBy: string;
   ipAddress: string;
 }) {
   await assertValidInstructor(params.instructorId);
+  await assertCourseAllowed(params.instructorId, params.courseId);
 
   const result = await db.$transaction(async (tx) => {
     const section = await tx.section.create({
@@ -446,7 +561,8 @@ export async function createClassWithOffering(params: {
         course_id: params.courseId,
         instructor_id: params.instructorId,
         created_by: params.createdBy,
-        term: params.term.trim(),
+        semester: params.semester,
+        term: termLabel(params.semester),
         section_label_snapshot: section.name,
         is_active: true,
         active_key: section.id,
@@ -470,7 +586,7 @@ export async function createClassWithOffering(params: {
     action: "OFFERING_CREATED",
     entityType: "class_offering",
     entityId: result.offeringId,
-    metadata: { sectionId: result.sectionId, courseId: params.courseId, term: params.term },
+    metadata: { sectionId: result.sectionId, courseId: params.courseId, semester: params.semester },
     ipAddress: params.ipAddress,
   });
 
@@ -525,7 +641,7 @@ export async function assignInstructor(params: {
 export async function updateOfferingSettings(params: {
   offeringId: string;
   data: {
-    term?: string;
+    semester?: number;
     attendance_max_pts?: number;
     attendance_weight?: number;
     task_weight?: number;
@@ -541,7 +657,7 @@ export async function updateOfferingSettings(params: {
     where: { id: params.offeringId },
     select: {
       is_active: true,
-      term: true,
+      semester: true,
       attendance_max_pts: true,
       attendance_weight: true,
       task_weight: true,
@@ -556,7 +672,11 @@ export async function updateOfferingSettings(params: {
 
   const updated = await db.classOffering.update({
     where: { id: params.offeringId },
-    data: params.data,
+    // The stored label follows the semester, so they can never disagree.
+    data: {
+      ...params.data,
+      ...(params.data.semester !== undefined ? { term: termLabel(params.data.semester) } : {}),
+    },
   });
 
   void writeAuditLog({
@@ -620,11 +740,13 @@ export async function promoteClass(params: {
   batch?: string;
   courseId: string;
   instructorId: string;
-  term: string;
+  /** The semester being moved INTO — normally the current one plus 1. */
+  semester: number;
   actorId: string;
   ipAddress: string;
 }) {
   await assertValidInstructor(params.instructorId);
+  await assertCourseAllowed(params.instructorId, params.courseId);
 
   const course = await db.course.findUnique({
     where: { id: params.courseId },
@@ -635,7 +757,7 @@ export async function promoteClass(params: {
   const result = await db.$transaction(async (tx) => {
     const current = await tx.classOffering.findUnique({
       where: { active_key: params.sectionId },
-      select: { id: true, term: true, instructor_id: true },
+      select: { id: true, term: true, semester: true, instructor_id: true },
     });
     if (!current) throw new NoActiveOfferingError();
 
@@ -671,7 +793,8 @@ export async function promoteClass(params: {
         course_id: params.courseId,
         instructor_id: params.instructorId,
         created_by: params.actorId,
-        term: params.term.trim(),
+        semester: params.semester,
+        term: termLabel(params.semester),
         section_label_snapshot: section.name,
         is_active: true,
         active_key: params.sectionId,
@@ -690,6 +813,7 @@ export async function promoteClass(params: {
       closedOfferingId: current.id,
       previousInstructorId: current.instructor_id,
       previousTerm: current.term,
+      previousSemester: current.semester,
       newOfferingId: next.id,
       studentsCarried: roster.length,
       classAdminsReset: demoted.count,
@@ -704,11 +828,12 @@ export async function promoteClass(params: {
     metadata: {
       closedOfferingId: result.closedOfferingId,
       previousTerm: result.previousTerm,
+      previousSemester: result.previousSemester,
       previousInstructorId: result.previousInstructorId,
       newOfferingId: result.newOfferingId,
       newInstructorId: params.instructorId,
       newCourseId: params.courseId,
-      newTerm: params.term,
+      newSemester: params.semester,
       studentsCarried: result.studentsCarried,
       classAdminsReset: result.classAdminsReset,
     },

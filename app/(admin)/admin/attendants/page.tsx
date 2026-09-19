@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus, UserPlus, Copy, Check, ShieldOff } from "lucide-react";
+import { Plus, UserPlus, Copy, Check, ShieldOff, BookOpen } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +21,8 @@ import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
+type CourseRef = { id: string; code: string; name: string };
+
 type Attendant = {
   id: string;
   name: string;
@@ -27,6 +30,8 @@ type Attendant = {
   is_active: boolean;
   last_login_at: string | null;
   classCount: number;
+  /** What they are qualified to teach — the only courses their classes may use. */
+  courses: CourseRef[];
   created_at: string;
 };
 
@@ -51,12 +56,26 @@ export default function AttendantsPage() {
   const [toDeactivate, setToDeactivate] = useState<Attendant | null>(null);
   const [deactivating, setDeactivating] = useState(false);
 
+  const [allCourses, setAllCourses] = useState<CourseRef[]>([]);
+  /** Courses ticked on the create form, and in the edit dialog. */
+  const [newCourseIds, setNewCourseIds] = useState<string[]>([]);
+  const [editing, setEditing] = useState<Attendant | null>(null);
+  const [editCourseIds, setEditCourseIds] = useState<string[]>([]);
+  const [savingCourses, setSavingCourses] = useState(false);
+
+  const toggle = (list: string[], id: string) =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+
   const load = useCallback(async () => {
     try {
-      const body = await jsonOrThrow(await fetch("/api/admin/attendants"));
-      setAttendants(body.attendants ?? []);
+      const [a, c] = await Promise.all([
+        jsonOrThrow(await fetch("/api/admin/attendants")),
+        jsonOrThrow(await fetch("/api/admin/courses")),
+      ]);
+      setAttendants(a.attendants ?? []);
+      setAllCourses(c.courses ?? []);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load attendants");
+      toast.error(e instanceof Error ? e.message : "Failed to load instructors");
       setAttendants([]);
     }
   }, []);
@@ -77,7 +96,11 @@ export default function AttendantsPage() {
         await fetch("/api/admin/attendants", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name.trim(), email: email.trim() }),
+          body: JSON.stringify({
+            name: name.trim(),
+            email: email.trim(),
+            courseIds: newCourseIds,
+          }),
         }),
       );
       setIssued({
@@ -88,11 +111,37 @@ export default function AttendantsPage() {
       setCopied(false);
       setName("");
       setEmail("");
+      setNewCourseIds([]);
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create attendant");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function saveCourses() {
+    if (!editing) return;
+    setSavingCourses(true);
+    try {
+      const r = await jsonOrThrow(
+        await fetch(`/api/admin/attendants/${editing.id}/courses`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ courseIds: editCourseIds }),
+        }),
+      );
+      toast.success(
+        r.keptInUse?.length
+          ? `Saved. ${r.keptInUse.join(", ")} kept — currently being taught.`
+          : "Courses updated",
+      );
+      setEditing(null);
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save courses");
+    } finally {
+      setSavingCourses(false);
     }
   }
 
@@ -121,7 +170,7 @@ export default function AttendantsPage() {
     <ErrorBoundary>
       <div className="max-w-4xl space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-[--color-foreground]">Lab Attendants</h1>
+          <h1 className="text-2xl font-bold text-[--color-foreground]">Instructors</h1>
           <p className="mt-1 text-sm text-[--color-muted-foreground]">
             Each attendant manages only the classes assigned to them — their students, tasks,
             attendance and requests. They cannot see another attendant&apos;s classes. Creating one
@@ -218,6 +267,36 @@ export default function AttendantsPage() {
                   Create
                 </LoadingButton>
               </div>
+
+              <div className="space-y-1.5 sm:col-span-full">
+                <Label>Courses they can teach</Label>
+                {allCourses.length === 0 ? (
+                  <p className="text-xs text-[--color-destructive]">
+                    No courses exist yet. Create one under Courses first — an instructor cannot be
+                    given a class without one.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {allCourses.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setNewCourseIds((l) => toggle(l, c.id))}
+                        className={`rounded-md border px-2.5 py-1 text-xs transition ${
+                          newCourseIds.includes(c.id)
+                            ? "border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary))]"
+                            : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[--color-muted]"
+                        }`}
+                      >
+                        {c.code}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs text-[--color-muted-foreground]">
+                  A class can only be set to a course its instructor teaches. Editable later.
+                </p>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -246,6 +325,24 @@ export default function AttendantsPage() {
                         ? `last seen ${new Date(a.last_login_at).toLocaleDateString()}`
                         : "never signed in"}
                     </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {a.courses.length === 0 ? (
+                        <span className="text-xs text-[--color-destructive]">
+                          No courses — cannot be given a class yet
+                        </span>
+                      ) : (
+                        a.courses.map((c) => (
+                          <Badge key={c.id} variant="secondary">{c.code}</Badge>
+                        ))
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setEditing(a); setEditCourseIds(a.courses.map((c) => c.id)); }}
+                        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[--color-primary] hover:bg-[--color-muted]"
+                      >
+                        <BookOpen size={11} /> Edit courses
+                      </button>
+                    </div>
                   </div>
                   {a.is_active && (
                     <button
@@ -262,6 +359,39 @@ export default function AttendantsPage() {
             ))}
           </div>
         )}
+
+        <Modal
+          isOpen={editing !== null}
+          onClose={() => setEditing(null)}
+          title={`Courses — ${editing?.name ?? ""}`}
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-[--color-muted-foreground]">
+              Only these courses can be assigned to their classes. A course they are currently
+              teaching stays selected — removing it would leave that class set to a subject they
+              are no longer qualified for.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {allCourses.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setEditCourseIds((l) => toggle(l, c.id))}
+                  className={`rounded-md border px-2.5 py-1 text-sm transition ${
+                    editCourseIds.includes(c.id)
+                      ? "border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary))]"
+                      : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[--color-muted]"
+                  }`}
+                >
+                  {c.code} — {c.name}
+                </button>
+              ))}
+            </div>
+            <LoadingButton onClick={saveCourses} loading={savingCourses} className="w-full">
+              Save courses
+            </LoadingButton>
+          </div>
+        </Modal>
 
         <AlertDialog
           isOpen={toDeactivate !== null}

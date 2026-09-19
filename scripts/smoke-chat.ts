@@ -20,7 +20,7 @@ import {
   listConversations, sendMessage, NoThreadAvailableError,
 } from "../lib/services/chatService";
 import { createCourse, upsertCoursePrompt } from "../lib/services/courseService";
-import { createAttendant, createClassWithOffering, promoteClass } from "../lib/services/offeringService";
+import { createAttendant, createClassWithOffering, promoteClass, setInstructorCourses} from "../lib/services/offeringService";
 import { bulkCreateStudents } from "../lib/services/userService";
 
 const P = "ZZCHAT";
@@ -83,16 +83,20 @@ async function main() {
 
   const A = await createAttendant({ name: `${P} InstA`, email: `${P}-a@uog.edu.pk`, notify: false, ...actor });
   const B = await createAttendant({ name: `${P} InstB`, email: `${P}-b@uog.edu.pk`, notify: false, ...actor });
+  // Instructors may only be given classes in courses assigned to them.
+  await setInstructorCourses({ instructorId: A.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+  await setInstructorCourses({ instructorId: B.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+
   const actorA = { userId: A.id, role: "LAB_ATTENDANT" as const };
   const actorB = { userId: B.id, role: "LAB_ATTENDANT" as const };
 
   const clsA = await createClassWithOffering({
     name: `${P} ClassA`, batch: "2026", courseId: course.id,
-    instructorId: A.id, term: "Spring 2026", ...actor,
+    instructorId: A.id, semester: 3, ...actor,
   });
   await createClassWithOffering({
     name: `${P} ClassB`, batch: "2026", courseId: course.id,
-    instructorId: B.id, term: "Spring 2026", ...actor,
+    instructorId: B.id, semester: 3, ...actor,
   });
   await bulkCreateStudents({
     sectionId: clsA.sectionId, rows: [{ name: `${P} Nia`, roll_number: `${P}-1` }], ...actor,
@@ -165,7 +169,7 @@ async function main() {
   console.log("\n── After promotion ──");
   const promoted = await promoteClass({
     sectionId: clsA.sectionId, courseId: course.id, instructorId: B.id,
-    term: "Fall 2026", ...actor,
+    semester: 4, ...actor,
   });
 
   let newConvId: string | null = null;

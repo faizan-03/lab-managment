@@ -164,10 +164,9 @@ const adminNav: NavItem[] = [
     icon: <LayoutDashboard size={16} />,
   },
   { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
-  { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
+  { href: "/admin/sections", label: "Classes", icon: <School size={16} /> },
   { href: "/admin/courses", label: "Courses", icon: <GraduationCap size={16} /> },
-  { href: "/admin/classes", label: "Classes", icon: <School size={16} /> },
-  { href: "/admin/attendants", label: "Lab Attendants", icon: <UserCog size={16} /> },
+  { href: "/admin/attendants", label: "Instructors", icon: <UserCog size={16} /> },
   { href: "/admin/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
   {
     href: "/admin/requests",
@@ -216,9 +215,6 @@ const adminNav: NavItem[] = [
  * worth showing, never what is permitted.
  */
 const ATTENDANT_HIDDEN = new Set([
-  // Every action on this page (create, rename, delete) is admin-only; an
-  // instructor manages their classes from /admin/classes instead.
-  "/admin/sections",
   "/admin/courses",
   "/admin/attendants",
   "/admin/audit-logs",

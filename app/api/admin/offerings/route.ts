@@ -59,7 +59,7 @@ export async function POST(request: Request): Promise<Response> {
         sectionId: asOffering.data.sectionId,
         courseId: asOffering.data.courseId,
         instructorId: forcedInstructor ?? asOffering.data.instructorId ?? session.userId,
-        term: asOffering.data.term,
+        semester: asOffering.data.semester,
         createdBy: session.userId,
         ipAddress: ip,
       });
@@ -74,7 +74,7 @@ export async function POST(request: Request): Promise<Response> {
         batch: asClass.data.batch,
         courseId: asClass.data.courseId,
         instructorId: forcedInstructor ?? asClass.data.instructorId ?? session.userId,
-        term: asClass.data.term,
+        semester: asClass.data.semester,
         createdBy: session.userId,
         ipAddress: ip,
       });
@@ -82,7 +82,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     return NextResponse.json(
-      { error: "Provide either sectionId (existing class) or name + batch (new class), plus courseId and term." },
+      { error: "Provide either sectionId (existing section) or name + batch (new section), plus courseId and semester." },
       { status: 400 },
     );
   } catch (error) {

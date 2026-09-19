@@ -6,8 +6,18 @@
 
 import { z } from "zod";
 
-/** Free-typed by the admin, e.g. "Spring 2026". Shown in the student's history. */
-const term = z.string().min(1, "Term is required").max(60);
+/**
+ * Which semester of the programme a class is in. Promotion increments it.
+ *
+ * A fixed 1–8 rather than a typed label: there is nothing to spell wrong, the
+ * ordering is meaningful, and "promote" becomes an obvious +1 instead of asking
+ * the admin to invent a name for every term.
+ */
+const semester = z
+  .number()
+  .int("Semester must be a whole number")
+  .min(1, "Semester must be between 1 and 8")
+  .max(8, "Semester must be between 1 and 8");
 
 /**
  * Grading weights are RELATIVE, not a percentage split — calcGrade drops
@@ -29,15 +39,15 @@ export const createOfferingSchema = z.object({
   courseId: z.string().min(1, "A course is required"),
   /** Omitted by an attendant creating his own class — he is the instructor. */
   instructorId: z.string().min(1).optional(),
-  term,
+  semester,
 });
 
 export const createClassSchema = z.object({
-  name: z.string().min(1, "Class name is required").max(100),
+  name: z.string().min(1, "Section name is required").max(100),
   batch: z.string().min(1, "Batch is required").max(50),
   courseId: z.string().min(1, "A course is required"),
   instructorId: z.string().min(1).optional(),
-  term,
+  semester,
 });
 
 export const assignInstructorSchema = z.object({
@@ -50,11 +60,12 @@ export const promoteClassSchema = z.object({
   batch: z.string().min(1).max(50).optional(),
   courseId: z.string().min(1, "The next course is required"),
   instructorId: z.string().min(1, "The next instructor is required"),
-  term,
+  /** The semester being moved INTO — normally the current one plus 1. */
+  semester,
 });
 
 export const updateOfferingSchema = z
-  .object({ term: term.optional(), ...weights })
+  .object({ semester: semester.optional(), ...weights })
   .refine((v) => Object.keys(v).length > 0, "No fields to update")
   .refine(
     (v) =>
@@ -66,6 +77,13 @@ export const updateOfferingSchema = z
 export const createAttendantSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
   email: z.string().trim().toLowerCase().email("A valid email is required").max(200),
+  /** Courses they are qualified to teach. Editable afterwards. */
+  courseIds: z.array(z.string().min(1)).optional(),
+});
+
+/** Replaces an instructor's course list wholesale. */
+export const setInstructorCoursesSchema = z.object({
+  courseIds: z.array(z.string().min(1)),
 });
 
 export type CreateOfferingInput = z.infer<typeof createOfferingSchema>;
@@ -73,3 +91,4 @@ export type CreateClassInput = z.infer<typeof createClassSchema>;
 export type PromoteClassInput = z.infer<typeof promoteClassSchema>;
 export type UpdateOfferingInput = z.infer<typeof updateOfferingSchema>;
 export type CreateAttendantInput = z.infer<typeof createAttendantSchema>;
+export type SetInstructorCoursesInput = z.infer<typeof setInstructorCoursesSchema>;

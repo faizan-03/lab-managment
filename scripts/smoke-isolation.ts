@@ -22,8 +22,7 @@ import {
 } from "../lib/auth/scope";
 import {
   createAttendant, createClassWithOffering, createOffering, promoteClass,
-  listOfferings, SectionAlreadyTeachingError,
-} from "../lib/services/offeringService";
+  listOfferings, SectionAlreadyTeachingError, setInstructorCourses} from "../lib/services/offeringService";
 import { bulkCreateStudents, promoteToClassAdmin } from "../lib/services/userService";
 import { upsertCoursePrompt, createCourse } from "../lib/services/courseService";
 import { createTask, assignTaskToSections } from "../lib/services/taskService";
@@ -108,16 +107,20 @@ async function main() {
 
   const A = await createAttendant({ name: `${P} Attendant A`, email: `${P}-a@uog.edu.pk`, notify: false, ...actor });
   const B = await createAttendant({ name: `${P} Attendant B`, email: `${P}-b@uog.edu.pk`, notify: false, ...actor });
+  // Instructors may only be given classes in courses assigned to them.
+  await setInstructorCourses({ instructorId: A.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+  await setInstructorCourses({ instructorId: B.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+
   const actorA = { userId: A.id, role: "LAB_ATTENDANT" as const };
   const actorB = { userId: B.id, role: "LAB_ATTENDANT" as const };
 
   const classA = await createClassWithOffering({
     name: `${P} Class A`, batch: "2026", courseId: course.id,
-    instructorId: A.id, term: "Spring 2026", ...actor,
+    instructorId: A.id, semester: 3, ...actor,
   });
   const classB = await createClassWithOffering({
     name: `${P} Class B`, batch: "2026", courseId: course.id,
-    instructorId: B.id, term: "Spring 2026", ...actor,
+    instructorId: B.id, semester: 3, ...actor,
   });
 
   await bulkCreateStudents({
@@ -268,7 +271,7 @@ async function main() {
   try {
     await createOffering({
       sectionId: classA.sectionId, courseId: course.id,
-      instructorId: B.id, term: "Sneaky 2026", ...actor,
+      instructorId: B.id, semester: 5, ...actor,
     });
   } catch (e) { rejected = e instanceof SectionAlreadyTeachingError; }
   check("a second active offering on one section is refused", rejected);
@@ -283,7 +286,7 @@ async function main() {
     name: `${P} Class A Yr2`,
     courseId: course.id,
     instructorId: B.id,
-    term: "Fall 2026",
+    semester: 4,
     ...actor,
   });
 

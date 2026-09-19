@@ -19,7 +19,7 @@ import { db } from "../lib/db/prisma";
 import { calcGrade } from "../lib/grading";
 import { computeStudentGrade } from "../lib/services/gradeService";
 import { createCourse, upsertCoursePrompt } from "../lib/services/courseService";
-import { createAttendant, createClassWithOffering, promoteClass, updateOfferingSettings } from "../lib/services/offeringService";
+import { createAttendant, createClassWithOffering, promoteClass, updateOfferingSettings, setInstructorCourses} from "../lib/services/offeringService";
 import { bulkCreateStudents } from "../lib/services/userService";
 import { createTask, assignTaskToSections } from "../lib/services/taskService";
 import { markAttendance } from "../lib/services/attendanceService";
@@ -135,9 +135,12 @@ async function main() {
   }
 
   const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, notify: false, ...actor });
+  // Instructors may only be given classes in courses assigned to them.
+  await setInstructorCourses({ instructorId: inst.id, courseIds: [course.id], actorId: admin.id, ipAddress: IP });
+
   const cls = await createClassWithOffering({
     name: `${P} Class`, batch: "2026", courseId: course.id,
-    instructorId: inst.id, term: "Spring 2026", ...actor,
+    instructorId: inst.id, semester: 3, ...actor,
   });
   await bulkCreateStudents({
     sectionId: cls.sectionId, rows: [{ name: `${P} Sam`, roll_number: `${P}-1` }], ...actor,
@@ -197,7 +200,7 @@ async function main() {
   const beforePromote = (await computeStudentGrade(sam.id))!;
   const promoted = await promoteClass({
     sectionId: cls.sectionId, courseId: course.id, instructorId: inst.id,
-    term: "Fall 2026", ...actor,
+    semester: 4, ...actor,
   });
   const afterPromote = await computeStudentGrade(sam.id);
 

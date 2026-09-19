@@ -6,9 +6,8 @@
  * read the thread, and a promotion starts a fresh one so the incoming
  * instructor cannot read what was said to the previous one.
  *
- * The final section requires the composite unique on conversations
- * (student_id, offering_id). Until that index is applied the second thread
- * cannot be created, and that assertion is expected to fail.
+ * The final section depends on the composite unique on conversations
+ * (student_id, offering_id) — without it the second thread cannot be created.
  *
  * ZZCHAT-prefixed fixtures, removed afterwards, global counts compared.
  */
@@ -163,7 +162,7 @@ async function main() {
   }
 
   // ── A promotion starts a fresh thread ─────────────────────────────────────
-  console.log("\n── After promotion (needs the composite unique) ──");
+  console.log("\n── After promotion ──");
   const promoted = await promoteClass({
     sectionId: clsA.sectionId, courseId: course.id, instructorId: B.id,
     term: "Fall 2026", ...actor,

@@ -42,8 +42,10 @@ export default function AttendantsPage() {
   const [email, setEmail] = useState("");
   const [creating, setCreating] = useState(false);
 
-  /** Shown once after creation — the password is never recoverable afterwards. */
-  const [issued, setIssued] = useState<{ email: string; tempPassword: string } | null>(null);
+  /** Sign-in details for the account just created, plus whether the e-mail sent. */
+  const [issued, setIssued] = useState<
+    { email: string; tempPassword: string; emailSent: boolean } | null
+  >(null);
   const [copied, setCopied] = useState(false);
 
   const [toDeactivate, setToDeactivate] = useState<Attendant | null>(null);
@@ -78,7 +80,11 @@ export default function AttendantsPage() {
           body: JSON.stringify({ name: name.trim(), email: email.trim() }),
         }),
       );
-      setIssued({ email: body.attendant.email, tempPassword: body.attendant.tempPassword });
+      setIssued({
+        email: body.attendant.email,
+        tempPassword: body.attendant.tempPassword,
+        emailSent: body.attendant.emailSent,
+      });
       setCopied(false);
       setName("");
       setEmail("");
@@ -118,14 +124,19 @@ export default function AttendantsPage() {
           <h1 className="text-2xl font-bold text-[--color-foreground]">Lab Attendants</h1>
           <p className="mt-1 text-sm text-[--color-muted-foreground]">
             Each attendant manages only the classes assigned to them — their students, tasks,
-            attendance and requests. They cannot see another attendant&apos;s classes.
+            attendance and requests. They cannot see another attendant&apos;s classes. Creating one
+            emails them their sign-in details.
           </p>
         </div>
 
         {issued && (
           <Card className="border-[hsl(var(--primary)/0.4)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Temporary password for {issued.email}</CardTitle>
+              <CardTitle className="text-base">
+                {issued.emailSent
+                  ? `Sign-in details sent to ${issued.email}`
+                  : `Account created for ${issued.email}`}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               <div className="flex items-center gap-2">
@@ -144,10 +155,18 @@ export default function AttendantsPage() {
                   {copied ? <Check size={14} /> : <Copy size={14} />}
                 </button>
               </div>
-              <p className="text-xs text-[--color-muted-foreground]">
-                Shown once. Hand it over now — it cannot be retrieved later, only reset. They must
-                change it at first login.
-              </p>
+              {issued.emailSent ? (
+                <p className="text-xs text-[--color-muted-foreground]">
+                  Emailed to them with sign-in instructions. The password is the part of their
+                  address before the <code>@</code>, so you can always repeat it — and they are
+                  required to change it the first time they sign in.
+                </p>
+              ) : (
+                <p className="text-xs text-[--color-destructive]">
+                  The account was created, but the email could not be sent. Pass these details on
+                  yourself. The password is the part of their address before the <code>@</code>.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => setIssued(null)}
@@ -184,9 +203,14 @@ export default function AttendantsPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="sana@uog.edu.pk"
+                  placeholder="22021519-040@uog.edu.pk"
                   maxLength={200}
                 />
+                <p className="text-xs text-[--color-muted-foreground]">
+                  {email.includes("@") && email.split("@")[0]
+                    ? <>Their password will be <code>{email.split("@")[0]}</code>, emailed to them.</>
+                    : "Their password will be the part before the @, emailed to them."}
+                </p>
               </div>
               <div className="sm:self-end">
                 <LoadingButton type="submit" loading={creating} className="w-full sm:w-auto">

@@ -93,7 +93,7 @@ async function main() {
     systemPrompt: "Rubric out of 5 for the history smoke test. Mark fairly across the scale.",
     actorId: admin.id, ipAddress: IP,
   });
-  const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, ...actor });
+  const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, notify: false, ...actor });
   const cls = await createClassWithOffering({
     name: `${P} Year1`, batch: "2026", courseId: course.id,
     instructorId: inst.id, term: "Spring 2026", ...actor,

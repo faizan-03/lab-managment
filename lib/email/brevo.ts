@@ -65,6 +65,35 @@ export async function sendWelcomeEmail({ to, name }: SendWelcomeEmailParams): Pr
   });
 }
 
+export interface SendInstructorWelcomeParams {
+  to: string;
+  name: string;
+  tempPassword: string;
+}
+
+/**
+ * Sends a new lab instructor their sign-in details.
+ *
+ * The temporary password is derived from their own address, so it is guessable
+ * by anyone who knows it — the e-mail says so plainly and the account is forced
+ * to change it at first sign-in.
+ */
+export async function sendInstructorWelcomeEmail({
+  to,
+  name,
+  tempPassword,
+}: SendInstructorWelcomeParams): Promise<void> {
+  const fromEmail = process.env.EMAIL_USER!;
+  const fromName  = process.env.EMAIL_NAME ?? fromEmail;
+
+  await createTransporter().sendMail({
+    from:    `"${fromName}" <${fromEmail}>`,
+    to,
+    subject: "Your LabTrack instructor account",
+    html:    buildInstructorWelcomeHtml(name, to, tempPassword),
+  });
+}
+
 export interface SendPasswordResetOtpParams {
   to: string;
   otp: string;
@@ -421,6 +450,119 @@ function buildChatEmailHtml({
               </table>
               <p style="margin: 0 0 28px; color: #6b7280; font-size: 13px; line-height: 1.6;">
                 Log in to LabTrack to read and reply. <strong>${ctaLabel}</strong> from your dashboard.
+              </p>
+            </td>
+          </tr>
+          ${emailFooter()}
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`.trim();
+}
+
+
+//  Instructor welcome email 
+
+function buildInstructorWelcomeHtml(
+  name: string,
+  email: string,
+  tempPassword: string,
+): string {
+  const firstName = name.split(" ")[0];
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://labtrack025.vercel.app";
+
+  const duties: { bg: string; color: string; symbol: string; text: string }[] = [
+    { bg: "#d1fae5", color: "#065f46", symbol: "&#10003;", text: "Create and grade lab tasks for your classes" },
+    { bg: "#dbeafe", color: "#1e40af", symbol: "&#9642;",  text: "Mark attendance and review corrections"     },
+    { bg: "#ede9fe", color: "#5b21b6", symbol: "&#9643;",  text: "Manage the students in your own classes"    },
+    { bg: "#fef3c7", color: "#92400e", symbol: "&#9632;",  text: "Answer student messages"                    },
+  ];
+
+  const dutyRows = duties.map(d => `
+    <tr>
+      <td style="padding: 7px 0; color: #374151; font-size: 14px;">
+        <span style="display: inline-block; width: 20px; height: 20px;
+                     background: ${d.bg}; color: ${d.color}; border-radius: 4px;
+                     text-align: center; line-height: 20px; font-size: 11px; font-weight: 700;
+                     margin-right: 10px; vertical-align: middle;">${d.symbol}</span>${d.text}
+      </td>
+    </tr>`).join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your LabTrack instructor account</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td align="center">
+        <table width="500" cellpadding="0" cellspacing="0"
+               style="background: #ffffff; border-radius: 12px;
+                      box-shadow: 0 4px 20px rgba(0,0,0,0.10); max-width: 500px; overflow: hidden;">
+          ${emailHeader("Your instructor account is ready")}
+          <tr>
+            <td style="padding: 32px 36px 8px;">
+              <p style="margin: 0 0 14px; color: #111827; font-size: 16px; font-weight: 700;">
+                Hi ${firstName}, welcome to LabTrack.
+              </p>
+              <p style="margin: 0 0 20px; color: #374151; font-size: 14px; line-height: 1.7;">
+                An account has been created for you as a <strong>lab instructor</strong> on
+                LabTrack &mdash; the University of Gujrat CS Lab Portal.
+              </p>
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                     style="background: #f9fafb; border-radius: 8px;
+                            margin-bottom: 20px; border: 1px solid #e5e7eb;">
+                <tr>
+                  <td style="padding: 16px 18px;">
+                    <p style="margin: 0 0 4px; color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Email</p>
+                    <p style="margin: 0 0 14px; color: #111827; font-size: 15px; font-family: monospace;">${email}</p>
+                    <p style="margin: 0 0 4px; color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Temporary password</p>
+                    <p style="margin: 0; color: #111827; font-size: 18px; font-family: monospace; font-weight: 700; letter-spacing: 1px;">${tempPassword}</p>
+                  </td>
+                </tr>
+              </table>
+
+              <table width="100%" cellpadding="0" cellspacing="0"
+                     style="background: #fef3c7; border-radius: 8px;
+                            margin-bottom: 24px; border: 1px solid #fde68a;">
+                <tr>
+                  <td style="padding: 14px 18px; color: #92400e; font-size: 13px; line-height: 1.6;">
+                    This password is based on your own email address, so anyone who knows it could
+                    guess it. You will be asked to choose a new one the first time you sign in.
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 12px; color: #374151; font-size: 14px;">
+                Once you are in, you can:
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0"
+                     style="background: #f9fafb; border-radius: 8px; padding: 14px 18px;
+                            margin-bottom: 24px; border: 1px solid #e5e7eb;">
+                ${dutyRows}
+              </table>
+
+              <table cellpadding="0" cellspacing="0" style="margin: 0 0 24px;">
+                <tr>
+                  <td style="background: #4f46e5; border-radius: 8px;">
+                    <a href="${appUrl}/login"
+                       style="display: inline-block; padding: 12px 28px; color: #ffffff;
+                              font-size: 14px; font-weight: 700; text-decoration: none;">
+                      Sign in to LabTrack
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 32px; color: #6b7280; font-size: 13px; line-height: 1.6;">
+                You will only ever see the classes assigned to you. If something looks wrong,
+                contact the lab administrator.
               </p>
             </td>
           </tr>

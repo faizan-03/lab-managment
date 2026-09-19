@@ -81,8 +81,8 @@ async function main() {
     actorId: admin.id, ipAddress: IP,
   });
 
-  const A = await createAttendant({ name: `${P} InstA`, email: `${P}-a@uog.edu.pk`, ...actor });
-  const B = await createAttendant({ name: `${P} InstB`, email: `${P}-b@uog.edu.pk`, ...actor });
+  const A = await createAttendant({ name: `${P} InstA`, email: `${P}-a@uog.edu.pk`, notify: false, ...actor });
+  const B = await createAttendant({ name: `${P} InstB`, email: `${P}-b@uog.edu.pk`, notify: false, ...actor });
   const actorA = { userId: A.id, role: "LAB_ATTENDANT" as const };
   const actorB = { userId: B.id, role: "LAB_ATTENDANT" as const };
 

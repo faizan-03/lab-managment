@@ -134,7 +134,7 @@ async function main() {
     });
   }
 
-  const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, ...actor });
+  const inst = await createAttendant({ name: `${P} Inst`, email: `${P}-i@uog.edu.pk`, notify: false, ...actor });
   const cls = await createClassWithOffering({
     name: `${P} Class`, batch: "2026", courseId: course.id,
     instructorId: inst.id, term: "Spring 2026", ...actor,

@@ -30,6 +30,7 @@ import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
 import { hashPassword } from "@/lib/auth/password";
+import { sendInstructorWelcomeEmail } from "@/lib/email/brevo";
 import { offeringIdWhere, type OfferingScope } from "@/lib/auth/scope";
 
 // ── Errors ────────────────────────────────────────────────────────────────────
@@ -240,51 +241,82 @@ export async function listAttendants() {
 // ── Attendant accounts ────────────────────────────────────────────────────────
 
 /**
- * Creates a lab attendant. Mirrors student creation: a temporary password that
- * must be changed on first login, and unverified until the OTP flow completes.
+ * The temporary password for a new account: the local part of its own address.
  *
- * Returns the temporary password so the admin can hand it over — it is never
- * recoverable afterwards, only resettable.
+ * Same convention students already use — 22021519-040@uog.edu.pk signs in with
+ * 22021519-040 — so there is one rule to explain rather than two. It is
+ * therefore guessable by anyone who knows the address, which is why the account
+ * is forced to change it at first sign-in and the e-mail says so outright.
+ */
+export function defaultPasswordFor(email: string): string {
+  return email.trim().toLowerCase().split("@")[0] ?? "";
+}
+
+/**
+ * Creates a lab instructor and e-mails them their sign-in details.
+ *
+ * The e-mail is best-effort: SMTP failing must not cost the admin the account
+ * they just created, so the temporary password is returned either way and the
+ * result reports whether the message actually went out.
  */
 export async function createAttendant(params: {
   name: string;
   email: string;
   createdBy: string;
   ipAddress: string;
-}): Promise<{ id: string; email: string; tempPassword: string }> {
+  /**
+   * Set false to skip the welcome e-mail. Only the verification scripts do
+   * this — they create throwaway accounts at real @uog.edu.pk addresses, which
+   * would otherwise send mail that bounces and burns the SMTP quota.
+   */
+  notify?: boolean;
+}): Promise<{ id: string; email: string; tempPassword: string; emailSent: boolean }> {
   const email = params.email.trim().toLowerCase();
-  // Readable but not guessable; the account is forced to change it at first login.
-  const tempPassword = `lab-${Math.random().toString(36).slice(2, 10)}`;
+  const tempPassword = defaultPasswordFor(email);
+  if (!tempPassword) throw new InvalidInstructorError("That email address has no username part.");
 
+  let user: { id: string; email: string; name: string };
   try {
-    const user = await db.user.create({
+    user = await db.user.create({
       data: {
         name: params.name.trim(),
         email,
         password_hash: await hashPassword(tempPassword),
         role: "LAB_ATTENDANT",
+        // Forced: the password is derivable from the address until they change it.
         must_change_password: true,
         is_verified: false,
       },
-      select: { id: true, email: true },
+      select: { id: true, email: true, name: true },
     });
-
-    void writeAuditLog({
-      actorId: params.createdBy,
-      action: "LAB_ATTENDANT_CREATED",
-      entityType: "user",
-      entityId: user.id,
-      metadata: { email },
-      ipAddress: params.ipAddress,
-    });
-
-    return { ...user, tempPassword };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       throw new EmailTakenError(email);
     }
     throw err;
   }
+
+  let emailSent = false;
+  if (params.notify !== false) {
+    try {
+      await sendInstructorWelcomeEmail({ to: email, name: user.name, tempPassword });
+      emailSent = true;
+    } catch (err) {
+      console.warn("[offering] instructor welcome e-mail failed — account still created:", err);
+    }
+  }
+
+  void writeAuditLog({
+    actorId: params.createdBy,
+    action: "LAB_ATTENDANT_CREATED",
+    entityType: "user",
+    entityId: user.id,
+    // The password is never logged: it is derivable from the address on record.
+    metadata: { email, emailSent },
+    ipAddress: params.ipAddress,
+  });
+
+  return { id: user.id, email: user.email, tempPassword, emailSent };
 }
 
 /**

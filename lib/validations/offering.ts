@@ -65,7 +65,7 @@ export const updateOfferingSchema = z
 
 export const createAttendantSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
-  email: z.string().email("A valid email is required").max(200),
+  email: z.string().trim().toLowerCase().email("A valid email is required").max(200),
 });
 
 export type CreateOfferingInput = z.infer<typeof createOfferingSchema>;

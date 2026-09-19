@@ -20,7 +20,7 @@ import { createOtpRecord }           from "@/lib/auth/otp";
 import { sendPasswordResetOtpEmail } from "@/lib/email/brevo";
 
 const bodySchema = z.object({
-  email: z.string().trim().email("Invalid email address"),
+  email: z.string().trim().toLowerCase().email("Invalid email address"),
 });
 
 export async function POST(request: Request): Promise<Response> {

@@ -44,6 +44,7 @@ type Offering = {
 };
 
 type CourseOption = { id: string; code: string; name: string; marksOptions: number[] };
+type SectionOption = { id: string; name: string; batch: string };
 type AttendantOption = { id: string; name: string; email: string; is_active: boolean };
 
 async function jsonOrThrow(res: Response) {
@@ -58,6 +59,14 @@ export default function ClassesPage() {
   const [attendants, setAttendants] = useState<AttendantOption[]>([]);
   /** Reassign and Promote are admin-only actions; an instructor never sees them. */
   const [isAdmin, setIsAdmin] = useState(false);
+  const [sections, setSections] = useState<SectionOption[]>([]);
+  /**
+   * Starting a term on an EXISTING class is the normal case — the section is
+   * already there with its students. Creating a section from here is the
+   * exception, and the only option an instructor has.
+   */
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [sectionId, setSectionId] = useState("");
 
   // New class
   const [name, setName] = useState("");
@@ -104,12 +113,14 @@ export default function ClassesPage() {
     setIsAdmin(admin);
 
     try {
-      const [o, c] = await Promise.all([
+      const [o, c, sec] = await Promise.all([
         jsonOrThrow(await fetch("/api/admin/offerings")),
         jsonOrThrow(await fetch("/api/admin/courses")),
+        jsonOrThrow(await fetch("/api/admin/sections")),
       ]);
       setOfferings(o.offerings ?? []);
       setCourses(c.courses ?? []);
+      setSections(sec.sections ?? []);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load classes");
       setOfferings([]);
@@ -134,14 +145,34 @@ export default function ClassesPage() {
   }, [load]);
 
   const active = useMemo(() => offerings?.filter((o) => o.is_active) ?? [], [offerings]);
+  /**
+   * A section already running a term cannot start another — one active offering
+   * per class is enforced in the database, so offering it here would only
+   * produce an error on submit.
+   */
+  const untaught = useMemo(() => {
+    const busy = new Set(active.map((o) => o.section.id));
+    return sections.filter((x) => !busy.has(x.id));
+  }, [sections, active]);
   const past = useMemo(() => offerings?.filter((o) => !o.is_active) ?? [], [offerings]);
 
   async function createClass(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !batch.trim() || !courseId || !term.trim()) {
-      toast.error("Name, batch, course and term are all required");
+    const useExisting = isAdmin && mode === "existing";
+
+    if (!courseId || !term.trim()) {
+      toast.error("Course and term are both required");
       return;
     }
+    if (useExisting && !sectionId) {
+      toast.error("Pick which class this term is for");
+      return;
+    }
+    if (!useExisting && (!name.trim() || !batch.trim())) {
+      toast.error("Name and batch are required for a new class");
+      return;
+    }
+
     setCreating(true);
     try {
       await jsonOrThrow(
@@ -149,18 +180,24 @@ export default function ClassesPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: name.trim(),
-            batch: batch.trim(),
+            ...(useExisting
+              ? { sectionId }
+              : { name: name.trim(), batch: batch.trim() }),
             courseId,
             term: term.trim(),
             ...(instructorId ? { instructorId } : {}),
           }),
         }),
       );
-      toast.success(`${name.trim()} created`);
+      toast.success(
+        useExisting
+          ? `Term started for ${sections.find((x) => x.id === sectionId)?.name ?? "class"}`
+          : `${name.trim()} created`,
+      );
       setName("");
       setBatch("");
       setTerm("");
+      setSectionId("");
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create class");
@@ -392,19 +429,72 @@ export default function ClassesPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Plus size={16} className="text-[--color-primary]" /> New Class
+              <Plus size={16} className="text-[--color-primary]" />
+              {isAdmin && mode === "existing" ? "Start a Term" : "New Class"}
             </CardTitle>
+            <p className="mt-0.5 text-xs text-[--color-muted-foreground]">
+              {isAdmin ? (
+                <>
+                  A class is one term of one course. Usually the section already exists with its
+                  students — pick it below. Create a new one only when the class itself is new;
+                  you can then add students from the Students tab.
+                </>
+              ) : (
+                <>
+                  Starts a new class with you as its instructor. An admin can also assign you an
+                  existing class, which will appear below with its students already in place.
+                </>
+              )}
+            </p>
           </CardHeader>
           <CardContent>
             <form onSubmit={createClass} className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="cname">Class name</Label>
-                <Input id="cname" value={name} onChange={(e) => setName(e.target.value)} placeholder="BSCS-3A" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="cbatch">Batch</Label>
-                <Input id="cbatch" value={batch} onChange={(e) => setBatch(e.target.value)} placeholder="2026" />
-              </div>
+              {isAdmin && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="cmode">This term is for</Label>
+                  <Select
+                    id="cmode"
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as "existing" | "new")}
+                  >
+                    <option value="existing">
+                      An existing class ({untaught.length} not currently being taught)
+                    </option>
+                    <option value="new">A brand-new class</option>
+                  </Select>
+                </div>
+              )}
+
+              {isAdmin && mode === "existing" ? (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="csection">Class</Label>
+                  <Select id="csection" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
+                    <option value="">Select a class</option>
+                    {untaught.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name} — {x.batch}
+                      </option>
+                    ))}
+                  </Select>
+                  {untaught.length === 0 && (
+                    <p className="text-xs text-[--color-muted-foreground]">
+                      Every class is already running a term. Promote or end one first, or create a
+                      brand-new class.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cname">Class name</Label>
+                    <Input id="cname" value={name} onChange={(e) => setName(e.target.value)} placeholder="BSCS-3A" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cbatch">Batch</Label>
+                    <Input id="cbatch" value={batch} onChange={(e) => setBatch(e.target.value)} placeholder="2026" />
+                  </div>
+                </>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="ccourse">Course</Label>
                 <Select id="ccourse" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
@@ -435,7 +525,7 @@ export default function ClassesPage() {
               </div>
               <div className="sm:self-end">
                 <LoadingButton type="submit" loading={creating} className="w-full">
-                  Create class
+                  {isAdmin && mode === "existing" ? "Start term" : "Create class"}
                 </LoadingButton>
               </div>
             </form>

@@ -44,9 +44,17 @@ export async function POST(request: Request): Promise<Response> {
      */
     const forcedInstructor = session.role === "ADMIN" ? undefined : session.userId;
 
-    // Existing section → start a term on it.
+    // Existing section → start a term on it. ADMIN-only: the section may already
+    // hold students, so allowing an instructor to name one would let them claim
+    // a roster that was never assigned to them. They create new classes instead.
     const asOffering = createOfferingSchema.safeParse(body);
     if (asOffering.success) {
+      if (session.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Only an admin can start a term on an existing class. Create a new class instead." },
+          { status: 403 },
+        );
+      }
       const offering = await createOffering({
         sectionId: asOffering.data.sectionId,
         courseId: asOffering.data.courseId,

@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/nav/sidebar";
 import { getSession } from "@/lib/auth/session";
 import { isWrapUpEnabledFor } from "@/lib/services/wrapUpService";
+import { dashboardPathFor } from "@/lib/auth/dashboard";
 import { redirect } from "next/navigation";
 
 export default async function ClassAdminLayout({
@@ -10,6 +11,7 @@ export default async function ClassAdminLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.role !== "CLASSADMIN") redirect(dashboardPathFor(session.role));
   const wrapUpEnabled = await isWrapUpEnabledFor(session.userId);
   return (
     <div className="flex h-screen overflow-hidden bg-[--color-background]">

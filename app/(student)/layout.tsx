@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/nav/sidebar";
 import { getSession } from "@/lib/auth/session";
 import { isWrapUpEnabledFor } from "@/lib/services/wrapUpService";
+import { dashboardPathFor } from "@/lib/auth/dashboard";
 import { redirect } from "next/navigation";
 
 export default async function StudentLayout({
@@ -10,6 +11,10 @@ export default async function StudentLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Only students belong here. Anyone else is sent to their own area rather
+  // than rendering a portal whose every API call will refuse them — which is
+  // what a wrong redirect used to look like: a wall of "Connection Error".
+  if (session.role !== "STUDENT") redirect(dashboardPathFor(session.role));
   // Resolved server-side so the tab never flashes in before being hidden.
   const wrapUpEnabled = await isWrapUpEnabledFor(session.userId);
   return (

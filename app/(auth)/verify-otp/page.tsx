@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { dashboardPathForUnknown } from "@/lib/auth/dashboard";
 import { toast } from "sonner";
 import { Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,13 +62,7 @@ export default function VerifyOtpPage() {
       } else {
         toast.success("Email verified!");
 
-        const role = data.user?.role ?? "STUDENT";
-        const dashMap: Record<string, string> = {
-          ADMIN: "/admin/dashboard",
-          CLASSADMIN: "/classadmin/dashboard",
-          STUDENT: "/student/dashboard",
-        };
-        router.push(dashMap[role] ?? "/student/dashboard");
+        router.push(dashboardPathForUnknown(data.user?.role));
       }
     } catch {
       toast.error("Network error");

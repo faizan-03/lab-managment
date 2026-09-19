@@ -1,24 +1,57 @@
 /**
  * lib/services/chatService.ts
  *
- * Live chat between a STUDENT/CLASSADMIN (one thread each) and the ADMIN pool.
+ * Live chat between a student and the instructor of their current term.
+ *
+ * A thread belongs to a ClassOffering, not to a student, so a promoted student
+ * starts a fresh one. That is deliberate: the incoming instructor must not be
+ * able to read what was said to the previous one, and the previous instructor
+ * keeps their own thread read-only. Admin sees every thread.
  *
  * Postgres is the source of truth. After a message is persisted we:
  *   1. broadcast it on the per-conversation Realtime channel (instant render),
- *   2. signal the shared admin-inbox channel (signal-only) when a student writes,
+ *   2. signal the owning instructor's inbox channel when a student writes,
  *   3. email the recipient IF they are offline (debounced, see lib/presence).
  *
- * Direction is inferred from the sender's role — admins are a shared pool, so
- * no per-admin recipient is stored.
+ * Direction is inferred from the sender's role. "admin" as a recipient scope
+ * means the staff side of the thread — the owning instructor, or the admin pool
+ * for a legacy admin-owned term.
  */
 
 import { after } from "next/server";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
-import { broadcastNewMessage, signalAdminInbox } from "@/lib/realtime/broadcast";
-import { anyAdminOnline, isOnline, shouldSendOfflineEmail } from "@/lib/presence";
+import { broadcastNewMessage, signalStaffInbox } from "@/lib/realtime/broadcast";
+import { anyStaffOnline, isOnline, shouldSendOfflineEmail } from "@/lib/presence";
 import { sendChatNotificationEmail } from "@/lib/email/brevo";
+import { activeOfferingForStudent, offeringWhere, canReachOffering, type OfferingScope } from "@/lib/auth/scope";
+
+/** Thrown when a student has no running class, so there is nobody to write to. */
+export class NoThreadAvailableError extends Error {
+  readonly httpStatus = 409;
+  constructor() {
+    super("You are not enrolled in a running class, so messaging is unavailable.");
+    this.name = "NoThreadAvailableError";
+  }
+}
+
+/**
+ * Defers work until after the response is flushed, when there is a response to
+ * flush.
+ *
+ * `after()` throws outside a request scope, which would make sendMessage unusable
+ * from a script, a job or a test even though the message itself persists fine.
+ * Falling back to running inline keeps the side-effects happening in those
+ * contexts, just without the latency benefit.
+ */
+function afterResponse(fn: () => Promise<void>): void {
+  try {
+    after(fn);
+  } catch {
+    void fn().catch((err) => console.warn("[chat] deferred work failed:", err));
+  }
+}
 
 // ── Shared selects / types ──────────────────────────────────────────────────────
 
@@ -57,19 +90,57 @@ function preview(body: string): string {
 
 // ── Conversation helpers ────────────────────────────────────────────────────────
 
-/** Returns the conversation id for an owning student/classadmin, creating it if needed. */
+/**
+ * The student's thread for their CURRENT term, created on first use.
+ *
+ * Keyed on (student, offering): a student who has been promoted gets a new
+ * thread rather than continuing the one their previous instructor can read.
+ */
 export async function getOrCreateConversation(ownerUserId: string): Promise<string> {
+  const offering = await activeOfferingForStudent(ownerUserId);
+  if (!offering) throw new NoThreadAvailableError();
+
   const existing = await db.conversation.findUnique({
-    where: { student_id: ownerUserId },
+    where: { student_id_offering_id: { student_id: ownerUserId, offering_id: offering.id } },
     select: { id: true },
   });
   if (existing) return existing.id;
 
   const created = await db.conversation.create({
-    data: { student_id: ownerUserId },
+    data: { student_id: ownerUserId, offering_id: offering.id },
     select: { id: true },
   });
   return created.id;
+}
+
+/**
+ * Who staffs a thread: the instructor of its term, or the admin pool when the
+ * term is admin-owned (as every backfilled one is).
+ */
+async function threadStaff(conversationId: string): Promise<{
+  recipients: { id: string; email: string; name: string }[];
+  isAdminPool: boolean;
+}> {
+  const conv = await db.conversation.findUnique({
+    where: { id: conversationId },
+    select: { offering: { select: { instructor: { select: { id: true, email: true, name: true, role: true } } } } },
+  });
+
+  const instructor = conv?.offering?.instructor;
+  // An admin-owned term keeps the old shared-pool behaviour, so legacy threads
+  // continue to reach whoever was already watching them.
+  if (!instructor || instructor.role === "ADMIN") {
+    const admins = await db.user.findMany({
+      where: { role: "ADMIN" },
+      select: { id: true, email: true, name: true },
+    });
+    return { recipients: admins, isAdminPool: true };
+  }
+
+  return {
+    recipients: [{ id: instructor.id, email: instructor.email, name: instructor.name }],
+    isAdminPool: false,
+  };
 }
 
 // ── Reads ───────────────────────────────────────────────────────────────────────
@@ -91,9 +162,15 @@ export async function getStudentThread(
   return { conversationId, messages };
 }
 
-/** Admin inbox — conversations ordered by most recent activity. */
-export async function listConversations(): Promise<ConversationSummary[]> {
+/**
+ * Staff inbox — threads ordered by most recent activity.
+ *
+ * An attendant sees only threads belonging to terms they teach, including
+ * finished ones (their own record); admin sees every thread.
+ */
+export async function listConversations(scope: OfferingScope): Promise<ConversationSummary[]> {
   const rows = await db.conversation.findMany({
+    where: offeringWhere(scope),
     select: {
       id: true,
       last_message_at: true,
@@ -125,8 +202,13 @@ export async function listConversations(): Promise<ConversationSummary[]> {
   }));
 }
 
-/** Admin view of a single thread. Marks student→admin messages read. */
-export async function getAdminThread(conversationId: string): Promise<{
+/**
+ * Staff view of a single thread. Marks student→staff messages read.
+ *
+ * Returns null when the thread is outside the caller's scope, so an attendant
+ * probing ids cannot tell an inaccessible thread from a non-existent one.
+ */
+export async function getAdminThread(conversationId: string, scope: OfferingScope): Promise<{
   conversationId: string;
   student: { id: string; name: string; roll_number: string | null; section: string | null };
   messages: ChatMessageDTO[];
@@ -135,6 +217,7 @@ export async function getAdminThread(conversationId: string): Promise<{
     where: { id: conversationId },
     select: {
       id: true,
+      offering_id: true,
       student: {
         select: {
           id: true,
@@ -146,6 +229,9 @@ export async function getAdminThread(conversationId: string): Promise<{
     },
   });
   if (!conversation) return null;
+  // Out of scope reads as "not found" rather than "forbidden", so probing ids
+  // cannot be used to discover another instructor's threads.
+  if (!canReachOffering(scope, conversation.offering_id ?? "")) return null;
 
   const messages = await db.chatMessage.findMany({
     where: { conversation_id: conversationId },
@@ -176,12 +262,13 @@ export async function markRead(
   scope: "admin" | "student",
 ): Promise<void> {
   const now = new Date();
-  // Admin reads → messages from students/classadmins become read.
-  // Student reads → messages from admins become read.
+  // Staff read → messages from students/classadmins become read.
+  // Student reads → messages from either staff role become read; a thread can
+  // hold replies from both an admin and the instructor.
   const senderRoleFilter =
     scope === "admin"
       ? { in: ["STUDENT", "CLASSADMIN"] as Role[] }
-      : { equals: "ADMIN" as Role };
+      : { in: ["ADMIN", "LAB_ATTENDANT"] as Role[] };
 
   await db.$transaction([
     db.conversation.update({
@@ -218,8 +305,10 @@ export async function sendMessage(params: SendMessageParams): Promise<ChatMessag
     conversationId = await getOrCreateConversation(params.ownerUserId);
   }
 
-  const isFromAdmin = senderRole === "ADMIN";
-  const recipientScope: "admin" | "student" = isFromAdmin ? "student" : "admin";
+  // Direction is staff-vs-student, not admin-vs-student: an attendant replying
+  // is on the same side of the thread as an admin replying.
+  const isFromStaff = senderRole === "ADMIN" || senderRole === "LAB_ATTENDANT";
+  const recipientScope: "admin" | "student" = isFromStaff ? "student" : "admin";
 
   // 2. Persist message + bump conversation atomically.
   const message = await db.$transaction(async (tx) => {
@@ -238,7 +327,7 @@ export async function sendMessage(params: SendMessageParams): Promise<ChatMessag
       data: {
         last_message_at: created.created_at,
         last_message_preview: preview(body),
-        ...(isFromAdmin
+        ...(isFromStaff
           ? { student_unread: { increment: 1 } }
           : { admin_unread: { increment: 1 } }),
       },
@@ -255,16 +344,19 @@ export async function sendMessage(params: SendMessageParams): Promise<ChatMessag
     id: message.id,
     conversation_id: message.conversation_id,
     sender_id: message.sender_id,
-    sender_role: message.sender_role as "STUDENT" | "CLASSADMIN" | "ADMIN",
+    sender_role: message.sender_role as "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN",
     body: message.body,
     created_at: message.created_at.toISOString(),
   };
 
-  after(async () => {
+  afterResponse(async () => {
     // 3. Realtime fan-out.
     try {
       await broadcastNewMessage(convId, dto);
-      if (!isFromAdmin) await signalAdminInbox(convId);
+      if (!isFromStaff) {
+        const { recipients, isAdminPool } = await threadStaff(convId);
+        await signalStaffInbox(convId, isAdminPool ? [] : recipients.map((r) => r.id));
+      }
     } catch (err) {
       console.warn("[chat] realtime fan-out error — ignoring:", err);
     }
@@ -303,12 +395,11 @@ async function sendOfflineEmailIfNeeded(args: {
   const { conversationId, recipientScope, senderId, body } = args;
 
   if (recipientScope === "admin") {
-    const admins = await db.user.findMany({
-      where: { role: "ADMIN" },
-      select: { id: true, email: true, name: true },
-    });
-    if (admins.length === 0) return;
-    if (await anyAdminOnline(admins.map((a) => a.id))) return;
+    // Goes to the instructor who owns this term — or, for an admin-owned term,
+    // to the admin pool as before.
+    const { recipients: staff, isAdminPool } = await threadStaff(conversationId);
+    if (staff.length === 0) return;
+    if (await anyStaffOnline(staff.map((a) => a.id))) return;
     if (!(await shouldSendOfflineEmail(conversationId, "admin"))) return;
 
     const sender = await db.user.findUnique({
@@ -316,11 +407,11 @@ async function sendOfflineEmailIfNeeded(args: {
       select: { name: true, roll_number: true },
     });
 
-    // Admin chat alerts go to ADMIN_NOTIFY_EMAIL (a dedicated inbox) when set,
-    // otherwise to each ADMIN account's own email. Online-check still uses the
-    // real admin accounts above.
-    const override = process.env.ADMIN_NOTIFY_EMAIL?.trim();
-    const recipients = override ? [override] : admins.map((a) => a.email);
+    // ADMIN_NOTIFY_EMAIL is a shared inbox for the admin pool only. An
+    // instructor is a specific person and is always mailed directly, otherwise
+    // their students' messages would land in someone else's inbox.
+    const override = isAdminPool ? process.env.ADMIN_NOTIFY_EMAIL?.trim() : undefined;
+    const recipients = override ? [override] : staff.map((a) => a.email);
 
     await Promise.all(
       recipients.map((to) =>

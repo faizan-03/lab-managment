@@ -13,7 +13,7 @@
  *   SUPABASE_SERVICE_ROLE_KEY  — full-access key (server-only)
  */
 
-import { adminInboxTopic, conversationTopic } from "./topics";
+import { adminInboxTopic, conversationTopic, staffInboxTopic } from "./topics";
 
 interface BroadcastMessage {
   topic: string;
@@ -58,7 +58,7 @@ export interface BroadcastChatMessage {
   id: string;
   conversation_id: string;
   sender_id: string;
-  sender_role: "STUDENT" | "CLASSADMIN" | "ADMIN";
+  sender_role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
   body: string;
   created_at: string;
 }
@@ -82,6 +82,21 @@ export async function broadcastNewMessage(
  * just the conversation id so any subscribed admin client refetches its inbox
  * (RBAC re-enforced server-side on that fetch).
  */
+export async function signalStaffInbox(
+  conversationId: string,
+  instructorIds: string[],
+): Promise<void> {
+  // The admin pool always watches; the owning instructor gets their own signal.
+  await broadcast([
+    { topic: adminInboxTopic(), event: "inbox_update", payload: { conversationId } },
+    ...instructorIds.map((id) => ({
+      topic: staffInboxTopic(id),
+      event: "inbox_update",
+      payload: { conversationId },
+    })),
+  ]);
+}
+
 export async function signalAdminInbox(conversationId: string): Promise<void> {
   await broadcast([
     { topic: adminInboxTopic(), event: "inbox_update", payload: { conversationId } },

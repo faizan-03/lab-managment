@@ -19,7 +19,7 @@ type Message = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  sender_role: "STUDENT" | "CLASSADMIN" | "ADMIN";
+  sender_role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
   body: string;
   created_at: string;
   /** Local-only flag while an optimistic message is in flight. */
@@ -163,7 +163,7 @@ export function StudentChatPanel() {
         ) : (
           <div className="space-y-3">
             {messages.map((m) => {
-              const mine = m.sender_role !== "ADMIN";
+              const mine = m.sender_role === "STUDENT" || m.sender_role === "CLASSADMIN";
               return (
                 <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                   <div
@@ -177,7 +177,7 @@ export function StudentChatPanel() {
                   >
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
                     <p className={cn("mt-1 text-[10px]", mine ? "text-white/70" : "text-[--color-muted-foreground]")}>
-                      {m.sender_role === "ADMIN" ? "Admin" : "You"} · {m.pending ? "Sending…" : formatTime(m.created_at)}
+                      {m.sender_role === "STUDENT" || m.sender_role === "CLASSADMIN" ? "You" : "Instructor"} · {m.pending ? "Sending…" : formatTime(m.created_at)}
                     </p>
                   </div>
                 </div>

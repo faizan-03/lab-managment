@@ -75,8 +75,9 @@ const API_ROLE_MAP: Array<{ prefix: string; roles: Role[] }> = [
   { prefix: "/api/admin",      roles: ["ADMIN", "LAB_ATTENDANT"] },
   { prefix: "/api/classadmin", roles: ["CLASSADMIN", "LAB_ATTENDANT", "ADMIN"] },
   { prefix: "/api/student",    roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
-  // Chat presence heartbeat — any authenticated, verified user
-  { prefix: "/api/chat",       roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
+  // Chat presence heartbeat — any authenticated, verified user. Instructors
+  // included: their online state is what suppresses the offline e-mail.
+  { prefix: "/api/chat",       roles: ["STUDENT", "CLASSADMIN", "LAB_ATTENDANT", "ADMIN"] },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

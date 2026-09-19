@@ -143,7 +143,8 @@ model User {
   submitted_student_requests StudentRequest[]          @relation("StudentRequestSubmitter")
   reviewed_student_requests  StudentRequest[]          @relation("StudentRequestReviewer")
   notifications              Notification[]
-  conversation               Conversation?             @relation("UserConversation")
+  // One per term, not one per user — a promoted student gets a fresh thread.
+  conversations              Conversation[]            @relation("UserConversation")
   sent_chat_messages         ChatMessage[]             @relation("SentChatMessages")
   feedback                   Feedback?                 @relation("UserFeedback")
   survey_response            SurveyResponse?           @relation("UserSurvey")
@@ -495,9 +496,8 @@ model Notification {
 // pool — no per-admin recipient is stored).
 model Conversation {
   id                   String   @id @default(cuid())
-  // Owning student/classadmin — one thread per user per offering.
-  // Push 2: @unique moves to @@unique([student_id, offering_id]).
-  student_id           String   @unique
+  // Owning student/classadmin — one thread per user per term.
+  student_id           String
   // Thread is scoped to a term — a new offering starts a fresh thread so the
   // incoming instructor never reads the previous one's messages.
   offering_id          String?
@@ -516,6 +516,9 @@ model Conversation {
   offering ClassOffering? @relation(fields: [offering_id], references: [id], onDelete: Cascade)
   messages ChatMessage[]
 
+  /// One thread per student per term. A promoted student starts a fresh thread,
+  /// so the incoming instructor cannot read what was said to the previous one.
+  @@unique([student_id, offering_id])
   @@index([last_message_at])
   // Attendant inbox, newest first
   @@index([offering_id, last_message_at])

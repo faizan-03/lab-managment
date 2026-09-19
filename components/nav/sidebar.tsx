@@ -216,6 +216,9 @@ const adminNav: NavItem[] = [
  * worth showing, never what is permitted.
  */
 const ATTENDANT_HIDDEN = new Set([
+  // Every action on this page (create, rename, delete) is admin-only; an
+  // instructor manages their classes from /admin/classes instead.
+  "/admin/sections",
   "/admin/courses",
   "/admin/attendants",
   "/admin/audit-logs",

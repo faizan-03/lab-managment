@@ -56,6 +56,8 @@ export default function ClassesPage() {
   const [offerings, setOfferings] = useState<Offering[] | null>(null);
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [attendants, setAttendants] = useState<AttendantOption[]>([]);
+  /** Reassign and Promote are admin-only actions; an instructor never sees them. */
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // New class
   const [name, setName] = useState("");
@@ -89,18 +91,41 @@ export default function ClassesPage() {
   const [sLetter, setSLetter] = useState(true);
 
   const load = useCallback(async () => {
+    // Establish the role first: the instructor list is admin-only, and fetching
+    // it regardless would 403 and — inside a Promise.all — take the whole page
+    // down with it.
+    let admin = false;
     try {
-      const [o, c, a] = await Promise.all([
+      const me = await fetch("/api/auth/me");
+      if (me.ok) admin = (await me.json()).role === "ADMIN";
+    } catch {
+      /* fall through as non-admin; the lists below still load */
+    }
+    setIsAdmin(admin);
+
+    try {
+      const [o, c] = await Promise.all([
         jsonOrThrow(await fetch("/api/admin/offerings")),
         jsonOrThrow(await fetch("/api/admin/courses")),
-        jsonOrThrow(await fetch("/api/admin/attendants")),
       ]);
       setOfferings(o.offerings ?? []);
       setCourses(c.courses ?? []);
-      setAttendants((a.attendants ?? []).filter((x: AttendantOption) => x.is_active));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load classes");
       setOfferings([]);
+    }
+
+    if (!admin) {
+      setAttendants([]);
+      return;
+    }
+    try {
+      const a = await jsonOrThrow(await fetch("/api/admin/attendants"));
+      setAttendants((a.attendants ?? []).filter((x: AttendantOption) => x.is_active));
+    } catch {
+      // Non-fatal: without it the instructor picker is empty, but the classes
+      // themselves still render.
+      setAttendants([]);
     }
   }, []);
 
@@ -312,6 +337,7 @@ export default function ClassesPage() {
         </div>
         {o.is_active && (
           <div className="flex shrink-0 flex-wrap gap-1">
+            {isAdmin && (
             <button
               type="button"
               onClick={() => {
@@ -322,6 +348,7 @@ export default function ClassesPage() {
             >
               <UserCog size={13} /> Reassign
             </button>
+            )}
             <button
               type="button"
               onClick={() => openSettings(o)}
@@ -329,13 +356,15 @@ export default function ClassesPage() {
             >
               <SlidersHorizontal size={13} /> Grading
             </button>
-            <button
-              type="button"
-              onClick={() => openPromote(o)}
-              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-            >
-              <ArrowUpRight size={13} /> Promote
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => openPromote(o)}
+                className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
+              >
+                <ArrowUpRight size={13} /> Promote
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setToClose(o)}
@@ -387,17 +416,19 @@ export default function ClassesPage() {
                   ))}
                 </Select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="cinstr">Instructor</Label>
-                <Select id="cinstr" value={instructorId} onChange={(e) => setInstructorId(e.target.value)}>
-                  <option value="">Me (admin)</option>
-                  {attendants.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              {isAdmin && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cinstr">Instructor</Label>
+                  <Select id="cinstr" value={instructorId} onChange={(e) => setInstructorId(e.target.value)}>
+                    <option value="">Me (admin)</option>
+                    {attendants.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="cterm">Term</Label>
                 <Input id="cterm" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Spring 2026" />
@@ -417,7 +448,17 @@ export default function ClassesPage() {
           <Card>
             <CardContent className="py-10 text-center text-sm text-[--color-muted-foreground]">
               <GraduationCap size={24} className="mx-auto mb-2 opacity-50" />
-              No classes yet.
+              {isAdmin ? (
+                "No classes yet."
+              ) : (
+                <>
+                  <p className="font-medium text-[--color-foreground]">No classes assigned yet</p>
+                  <p className="mt-1">
+                    Once an admin assigns you a class it appears here, along with its students,
+                    tasks and attendance. You can also start one yourself above.
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
         ) : (

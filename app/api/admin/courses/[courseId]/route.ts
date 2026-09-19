@@ -15,7 +15,9 @@ export async function GET(
   { params }: { params: Promise<{ courseId: string }> },
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    // Rubrics are the marking criteria for a course an instructor may be
+    // teaching, so reading them is not an admin privilege. Editing still is.
+    await requireRole("ADMIN", "LAB_ATTENDANT");
     const { courseId } = await params;
     return NextResponse.json({ course: await getCourse(courseId) });
   } catch (error) {

@@ -2,8 +2,9 @@
  * GET  /api/admin/courses  — list courses with their marks schemes
  * POST /api/admin/courses  — create a course
  *
- * ADMIN-only. Attendants consume courses when creating offerings and tasks but
- * never author them, so this surface is not opened to LAB_ATTENDANT.
+ * Reading is open to instructors — they must pick a course when creating a
+ * class or a task, and the marks options on the task form come from this list.
+ * Authoring stays ADMIN-only.
  */
 
 import { NextResponse } from "next/server";
@@ -15,7 +16,7 @@ import { createCourseSchema } from "@/lib/validations/course";
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    await requireRole("ADMIN", "LAB_ATTENDANT");
     const includeInactive = new URL(request.url).searchParams.get("includeInactive") === "true";
     return NextResponse.json({ courses: await listCourses({ includeInactive }) });
   } catch (error) {

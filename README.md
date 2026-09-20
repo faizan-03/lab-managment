@@ -28,6 +28,21 @@ It appears designed for managing lab operations with secure authentication, role
 
 ---
 
+## ⚠️ Database connection timeouts
+
+`DATABASE_URL` and `DIRECT_URL` must carry an explicit `connect_timeout`:
+
+```
+DATABASE_URL="postgresql://...:6543/postgres?pgbouncer=true&connect_timeout=30&pool_timeout=30"
+DIRECT_URL="postgresql://...:5432/postgres?connect_timeout=30"
+```
+
+Prisma defaults `connect_timeout` to **5 seconds**. Handshakes to the Supabase
+pooler in `ap-southeast-1` have been measured at 3–16s from outside the region,
+so without this the connection fails intermittently and Prisma reports it as
+`Can't reach database server` — which reads like the database is down when it is
+merely slow to greet you. Set the same values in the Vercel environment.
+
 ## 🧱 Tech Stack
 
 ### Core

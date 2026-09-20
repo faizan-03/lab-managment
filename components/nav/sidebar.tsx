@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/ui/avatar";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -14,11 +15,9 @@ import {
   BarChart3,
   FileText,
   Users,
-  Settings,
   Settings2,
   LogOut,
   BookOpen,
-  Cpu,
   GraduationCap,
   Info,
   MessageSquare,
@@ -238,23 +237,86 @@ const roleLabel: Record<SidebarProps["role"], string> = {
   ADMIN: "Admin",
 };
 
-const roleAccent: Record<SidebarProps["role"], string> = {
-  ADMIN: "from-indigo-600 to-violet-600",
-  LAB_ATTENDANT: "from-amber-600 to-orange-500",
-  CLASSADMIN: "from-sky-600 to-cyan-500",
-  STUDENT: "from-emerald-600 to-teal-500",
+
+/**
+ * The utility that sets --accent-role for a portal. Exported so layouts can put
+ * it on the page root: the sidebar alone would tint only itself, leaving every
+ * button and focus ring in the content indigo.
+ */
+export const roleAccentClass: Record<SidebarProps["role"], string> = {
+  ADMIN: "accent-admin",
+  LAB_ATTENDANT: "accent-instructor",
+  CLASSADMIN: "accent-classadmin",
+  STUDENT: "accent-student",
 };
+
+/**
+ * A single navigation entry.
+ *
+ * Extracted because the grouped (class admin) and flat (everyone else) branches
+ * each carried their own copy, and they had already drifted. Hover was also
+ * being applied by mutating element.style in onMouseEnter — imperative styling
+ * that fights React and cannot respond to focus, so the sidebar was unusable by
+ * keyboard. It is plain CSS now.
+ *
+ * The active state uses --accent-role, so each portal's navigation is tinted
+ * with its own colour rather than everyone sharing indigo.
+ */
+function NavLink({
+  item,
+  isActive,
+  isLocked,
+  showBadge,
+  onNavigate,
+}: {
+  item: NavItem;
+  isActive: boolean;
+  isLocked?: boolean;
+  showBadge?: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <Link
+      href={isLocked ? "#" : item.href}
+      title={isLocked ? "Email verification required" : undefined}
+      onClick={isLocked ? (e) => e.preventDefault() : onNavigate}
+      aria-current={isActive ? "page" : undefined}
+      aria-disabled={isLocked || undefined}
+      className={cn(
+        "group relative flex items-center gap-3 rounded-lg px-3 py-2",
+        "text-sm font-medium transition-colors duration-150",
+        isActive
+          ? "bg-[hsl(var(--accent-role)/0.14)] text-[--color-foreground]"
+          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text-bright)]",
+        isLocked && "cursor-not-allowed opacity-40",
+      )}
+    >
+      {/* The active marker is its own element so it can animate independently
+          of the label, and so the rounded corners stay clean. */}
+      {isActive && (
+        <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-[hsl(var(--accent-role))]" />
+      )}
+      <span
+        className={cn(
+          "shrink-0 transition-colors",
+          isActive && "text-[hsl(var(--accent-role))]",
+        )}
+      >
+        {item.icon}
+      </span>
+      <span className="flex-1 truncate">{item.label}</span>
+      {showBadge && (
+        <span className="rounded-full bg-[hsl(var(--warning))] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wide text-[hsl(38_90%_12%)]">
+          {item.badge}
+        </span>
+      )}
+      {isLocked && <span className="text-[10px]">🔒</span>}
+    </Link>
+  );
+}
 
 type MeData = { name: string; email: string; avatarUrl: string | null };
 
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 /** Wrap-up entry points, hidden together when the term does not run the module. */
 const WRAPUP_HREFS = new Set(["/student/farewell", "/classadmin/student-view/farewell"]);
@@ -314,7 +376,7 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
       {/* ── Mobile hamburger button ───────────────────────────────────────── */}
       <button
         onClick={() => setMobileOpen(true)}
-        className="fixed top-3 left-3 z-40 flex h-10 w-10 items-center justify-center rounded-lg border border-[--color-border] bg-[--color-card] text-[--color-foreground] shadow-sm md:hidden"
+        className="elev-2 fixed left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-lg border border-[--color-border] text-[--color-foreground] md:hidden"
         aria-label="Open navigation"
       >
         <Menu size={18} />
@@ -330,6 +392,7 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
 
     <aside
       className={cn(
+        roleAccentClass[role],
         "flex h-full w-60 shrink-0 flex-col",
         // Mobile: slide-in overlay
         "fixed inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out md:relative md:translate-x-0",
@@ -362,10 +425,7 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
           >
             LabTrack
           </p>
-          <p
-            className="text-[11px] font-medium mt-0.5"
-            style={{ color: "var(--sidebar-text)" }}
-          >
+          <p className="mt-0.5 text-[11px] font-medium text-[hsl(var(--accent-role))]">
             {roleLabel[role]} Portal
           </p>
         </div>
@@ -413,55 +473,15 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const isActive =
-                    pathname === item.href ||
-                    pathname.startsWith(item.href + "/");
+                    pathname === item.href || pathname.startsWith(item.href + "/");
                   return (
-                    <Link
+                    <NavLink
                       key={item.href}
-                      href={item.href}
-                      className="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150"
-                      style={
-                        isActive
-                          ? {
-                              background:
-                                "linear-gradient(90deg, hsl(var(--primary)/0.25), hsl(var(--primary)/0.05))",
-                              color: "hsl(var(--primary-foreground))",
-                              boxShadow: "inset 3px 0 0 hsl(var(--primary))",
-                            }
-                          : { color: "var(--sidebar-text)" }
-                      }
-                      onMouseEnter={(e) => {
-                        if (!isActive) {
-                          (e.currentTarget as HTMLElement).style.background =
-                            "var(--sidebar-hover-bg)";
-                          (e.currentTarget as HTMLElement).style.color =
-                            "var(--sidebar-text-bright)";
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isActive) {
-                          (e.currentTarget as HTMLElement).style.background =
-                            "";
-                          (e.currentTarget as HTMLElement).style.color =
-                            "var(--sidebar-text)";
-                        }
-                      }}
-                    >
-                      <span
-                        className="shrink-0"
-                        style={{
-                          color: isActive ? "hsl(var(--primary))" : undefined,
-                        }}
-                      >
-                        {item.icon}
-                      </span>
-                      <span className="flex-1">{item.label}</span>
-                      {item.badge && !dismissed.has(item.href) && !isActive && (
-                        <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
+                      item={item}
+                      isActive={isActive}
+                      showBadge={Boolean(item.badge) && !dismissed.has(item.href) && !isActive}
+                      onNavigate={() => setMobileOpen(false)}
+                    />
                   );
                 })}
               </div>
@@ -479,57 +499,14 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
                 pathname === item.href || pathname.startsWith(item.href + "/");
 
               return (
-                <Link
+                <NavLink
                   key={item.href}
-                  href={isLocked ? "#" : item.href}
-                  title={isLocked ? "Email verification required" : undefined}
-                  onClick={isLocked ? (e) => e.preventDefault() : undefined}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150",
-                    isLocked && "opacity-40 cursor-not-allowed",
-                  )}
-                  style={
-                    isActive
-                      ? {
-                          background:
-                            "linear-gradient(90deg, hsl(var(--primary)/0.25), hsl(var(--primary)/0.05))",
-                          color: "hsl(var(--primary-foreground))",
-                          boxShadow: "inset 3px 0 0 hsl(var(--primary))",
-                        }
-                      : { color: "var(--sidebar-text)" }
-                  }
-                  onMouseEnter={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background =
-                        "var(--sidebar-hover-bg)";
-                      (e.currentTarget as HTMLElement).style.color =
-                        "var(--sidebar-text-bright)";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background = "";
-                      (e.currentTarget as HTMLElement).style.color =
-                        "var(--sidebar-text)";
-                    }
-                  }}
-                >
-                  <span
-                    className="shrink-0 transition-colors"
-                    style={{
-                      color: isActive ? "hsl(var(--primary))" : undefined,
-                    }}
-                  >
-                    {item.icon}
-                  </span>
-                  <span className="flex-1">{item.label}</span>
-                  {item.badge && !dismissed.has(item.href) && !isActive && (
-                    <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
-                      {item.badge}
-                    </span>
-                  )}
-                  {isLocked && <span className="text-[10px]">🔒</span>}
-                </Link>
+                  item={item}
+                  isActive={isActive}
+                  isLocked={isLocked}
+                  showBadge={Boolean(item.badge) && !dismissed.has(item.href) && !isActive}
+                  onNavigate={() => setMobileOpen(false)}
+                />
               );
             })}
           </div>
@@ -547,25 +524,9 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
             className="flex items-center gap-3 rounded-lg px-3 py-2"
             style={{ color: "var(--sidebar-text-bright)" }}
           >
-            {/* Avatar or initials */}
-            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[--color-border]">
-              {me.avatarUrl ? (
-                <img
-                  src={me.avatarUrl}
-                  alt={me.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  className={cn(
-                    "flex h-full w-full items-center justify-center text-[11px] font-bold text-white bg-linear-to-br",
-                    roleAccent[role],
-                  )}
-                >
-                  {getInitials(me.name)}
-                </div>
-              )}
-            </div>
+            {/* Shared Avatar: one initials-and-colour rule everywhere a person
+                appears, instead of this strip having its own. */}
+            <Avatar name={me.name} src={me.avatarUrl} size="sm" />
             <div className="min-w-0 flex-1">
               <p
                 className="truncate text-xs font-semibold leading-tight"

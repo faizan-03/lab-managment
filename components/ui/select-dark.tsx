@@ -18,9 +18,11 @@ export function Select({ className, children, ...props }: Props) {
       <select
         {...props}
         className={cn(
-          "h-9 w-full appearance-none rounded-md border border-[--color-input]",
-          "bg-[hsl(220_16%_10%)] text-[--color-foreground]",
-          "pl-3 pr-8 text-sm focus:outline-none focus:ring-1 focus:ring-[--color-ring]",
+          "h-9 w-full appearance-none rounded-lg border border-[--color-input]",
+          "bg-[hsl(var(--background))] text-[--color-foreground]",
+          "pl-3 pr-8 text-sm transition-[border-color,box-shadow] duration-150",
+          "hover:border-[hsl(var(--accent-role)/0.35)]",
+          "focus:outline-none focus:border-[hsl(var(--accent-role)/0.7)] focus:ring-2 focus:ring-[hsl(var(--accent-role)/0.25)]",
           "disabled:opacity-50 disabled:cursor-not-allowed",
           className,
         )}

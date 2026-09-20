@@ -32,13 +32,13 @@ export function AlertDialog({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="w-full max-w-md scale-95 animate-in zoom-in-95 duration-200 rounded-lg border border-[--color-border] bg-[--color-card] p-6 shadow-xl"
+        className="elev-3 w-full max-w-md scale-95 animate-in zoom-in-95 duration-200 rounded-xl border border-[--color-border] p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-[--color-foreground]">
+          <h2 className="t-h1 text-[--color-foreground]">
             {title}
           </h2>
           <p className="text-sm text-[--color-muted-foreground] leading-relaxed">

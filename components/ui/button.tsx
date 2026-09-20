@@ -3,62 +3,77 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/**
+ * Button
+ *
+ * The primary variant uses the portal's accent rather than a fixed indigo, so
+ * the main action carries the colour of the role you are signed in as.
+ *
+ * Press feedback is a 1.5% scale — enough to feel physical, small enough not to
+ * read as a bounce. Destructive and success draw from the semantic tokens so a
+ * dangerous action looks dangerous everywhere.
+ */
 const buttonVariants = cva(
   [
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium",
-    "transition-all duration-150 active:scale-[0.97]",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-ring] focus-visible:ring-offset-2 focus-visible:ring-offset-[--color-background]",
-    "disabled:pointer-events-none disabled:opacity-40 disabled:saturate-0",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg",
+    "text-sm font-medium",
+    "transition-[background-color,border-color,color,box-shadow,transform] duration-150",
+    "active:scale-[0.985]",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--accent-role)/0.5)] focus-visible:ring-offset-2 focus-visible:ring-offset-[--color-background]",
+    "disabled:pointer-events-none disabled:opacity-40",
     "cursor-pointer select-none",
   ].join(" "),
   {
     variants: {
       variant: {
-        /* Vivid indigo — primary CTA */
-        default:
-          "bg-[--color-primary] text-white shadow-[0_0_16px_hsl(var(--primary)/0.45)] hover:brightness-110 hover:shadow-[0_0_22px_hsl(var(--primary)/0.6)]",
+        default: [
+          "bg-[hsl(var(--accent-role))] text-white",
+          "shadow-[0_1px_2px_hsl(220_20%_4%/0.4),0_0_0_1px_hsl(var(--accent-role)/0.5)_inset]",
+          "hover:brightness-110",
+        ].join(" "),
 
-        /* Soft-glassed destructive */
-        destructive:
-          "bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)] border border-[hsl(0_72%_58%/0.35)] hover:bg-[hsl(0_72%_58%/0.28)] hover:border-[hsl(0_72%_58%/0.55)]",
+        destructive: [
+          "border border-[hsl(var(--danger-border))] bg-[hsl(var(--danger-surface))]",
+          "text-[hsl(var(--destructive))]",
+          "hover:bg-[hsl(0_50%_20%)] hover:border-[hsl(0_45%_38%)]",
+        ].join(" "),
 
-        /* Dark glass outline */
-        outline:
-          "border border-[--color-border] bg-transparent text-[--color-foreground] hover:bg-[--color-accent] hover:border-[--color-primary]/50",
+        outline: [
+          "border border-[--color-border] bg-transparent text-[--color-foreground]",
+          "hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--accent-role)/0.45)]",
+        ].join(" "),
 
-        /* Raised muted surface */
-        secondary:
-          "bg-[--color-secondary] text-[--color-secondary-foreground] hover:bg-[--color-accent]",
+        secondary: [
+          "bg-[hsl(var(--surface-2))] text-[--color-secondary-foreground]",
+          "border border-[--color-border]",
+          "hover:bg-[hsl(var(--surface-3))]",
+        ].join(" "),
 
-        /* Transparent with hover fill */
         ghost:
-          "text-[--color-muted-foreground] hover:bg-[--color-accent] hover:text-[--color-foreground]",
+          "text-[--color-muted-foreground] hover:bg-[hsl(var(--surface-2))] hover:text-[--color-foreground]",
 
-        /* Text link */
-        link: "text-[--color-primary] underline-offset-4 hover:underline hover:text-[--color-primary]/80",
+        link: "text-[hsl(var(--accent-role))] underline-offset-4 hover:underline",
 
-        /* Glow-success */
-        success:
-          "bg-[hsl(152_60%_40%/0.18)] text-[hsl(152_60%_65%)] border border-[hsl(152_60%_40%/0.4)] hover:bg-[hsl(152_60%_40%/0.30)] hover:border-[hsl(152_60%_40%/0.6)]",
+        success: [
+          "border border-[hsl(var(--success-border))] bg-[hsl(var(--success-surface))]",
+          "text-[hsl(var(--success))]",
+          "hover:bg-[hsl(152_45%_19%)]",
+        ].join(" "),
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8  rounded-md px-3 text-xs",
-        lg: "h-11 rounded-lg px-8 text-base",
-        icon: "h-10 w-10",
-        xs: "h-7  rounded-md px-2 text-xs",
+        default: "h-9 px-4 py-2",
+        sm: "h-8 rounded-md px-3 text-xs",
+        lg: "h-10 rounded-lg px-6 text-sm",
+        icon: "h-9 w-9",
+        xs: "h-7 rounded-md px-2 text-xs",
       },
     },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
+    defaultVariants: { variant: "default", size: "default" },
   },
 );
 
 export interface ButtonProps
-  extends
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }

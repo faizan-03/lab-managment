@@ -35,17 +35,17 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className={`relative w-full ${maxWidth} animate-in zoom-in-95 duration-200 rounded-xl border border-[--color-border] bg-[hsl(220_16%_13%)] shadow-2xl`}
+        className={`elev-3 relative w-full ${maxWidth} animate-in zoom-in-95 duration-200 rounded-xl border border-[--color-border]`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[--color-border]/60 px-6 py-4">
           <div>
-            <h2 className="text-base font-semibold text-[--color-foreground]">{title}</h2>
+            <h2 className="t-h2 text-[--color-foreground]">{title}</h2>
             {description && (
               <p className="text-xs text-[--color-muted-foreground] mt-0.5 leading-relaxed">
                 {description}
@@ -55,7 +55,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 p-1.5 rounded-md text-[--color-muted-foreground] hover:text-[--color-foreground] hover:bg-[hsl(220_16%_20%)] transition-colors"
+            className="shrink-0 rounded-md p-1.5 text-[--color-muted-foreground] transition-colors hover:bg-[hsl(var(--surface-4))] hover:text-[--color-foreground]"
           >
             <X size={15} />
           </button>

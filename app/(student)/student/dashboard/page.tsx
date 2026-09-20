@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatSkeleton, CardSkeleton, Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { SectionHeading } from "@/components/ui/page-header";
+import { Hero } from "@/components/ui/hero";
 import { StatCard } from "@/components/ui/stat-card";
 import {
     AlertTriangle,
@@ -141,7 +142,8 @@ export default function StudentDashboardPage() {
                     />
                 )}
 
-                <PageHeader
+                <Hero
+                    eyebrow="Student"
                     title="Dashboard"
                     description="What's due, where your grade stands, and how your attendance is tracking."
                 />

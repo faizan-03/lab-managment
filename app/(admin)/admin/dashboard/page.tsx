@@ -2,7 +2,8 @@ import { Users, BookOpen, LayoutDashboard } from "lucide-react";
 import { db } from "@/lib/db/prisma";
 import { requireSession } from "@/lib/auth/session";
 import { resolveScope, rosterWhere, offeringWhere, sectionWhere } from "@/lib/auth/scope";
-import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { SectionHeading } from "@/components/ui/page-header";
+import { Hero } from "@/components/ui/hero";
 import { StatCard } from "@/components/ui/stat-card";
 import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
 import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
@@ -37,18 +38,19 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-8">
-      <PageHeader
+      <Hero
+        eyebrow={isAdmin ? "Administrator" : "Instructor"}
         title="Dashboard"
         description={
           isAdmin
-            ? "Real-time system overview and analytics"
-            : "Overview of the classes you teach"
+            ? "Everything across every class — students, tasks, attendance and requests."
+            : "Your classes at a glance — the students you teach, the tasks you have set, and anything waiting on you."
         }
-      />
-
-      {/* The four figures. One tone each, so none of them shouts. */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
+      >
+        {/* The figures sit INSIDE the hero band so the page opens with one
+            composed region rather than a heading floating above four cards. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
           icon={<Users size={18} />}
           label={isAdmin ? "Total Users" : "My Students"}
           value={users.toLocaleString()}
@@ -66,8 +68,9 @@ export default async function AdminDashboardPage() {
           value={sections.toLocaleString()}
           tone="success"
         />
-        <PendingRequestsCard />
-      </div>
+          <PendingRequestsCard />
+        </div>
+      </Hero>
 
       {/* System Health — ADMIN-only endpoint, so only rendered for admins. */}
       {isAdmin && (

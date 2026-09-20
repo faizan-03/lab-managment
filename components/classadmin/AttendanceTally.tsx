@@ -4,6 +4,7 @@ import * as React from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { pop } from "@/lib/ui/motion";
 import { cn } from "@/lib/utils";
+import { SegmentedProgress } from "@/components/ui/progress";
 import type { AttendanceStatus } from "./AttendanceStatusToggle";
 
 /**
@@ -63,7 +64,6 @@ export function AttendanceTally({
 }) {
   const reduce = useReducedMotion();
   const counted = tally.PRESENT + tally.LATE + tally.ABSENT;
-  const pct = (n: number) => (total > 0 ? (n / total) * 100 : 0);
 
   return (
     <div className={cn("min-w-0 flex-1", className)}>
@@ -91,18 +91,15 @@ export function AttendanceTally({
         ))}
       </div>
 
-      <div
-        aria-hidden
-        className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]"
-      >
-        {PARTS.map((p) => (
-          <span
-            key={p.key}
-            className={cn("h-full transition-[width] duration-200", p.dot)}
-            style={{ width: `${pct(tally[p.key])}%` }}
-          />
-        ))}
-      </div>
+      <SegmentedProgress
+        className="mt-2"
+        size="sm"
+        segments={[
+          { value: tally.PRESENT, tone: "success", label: "Present" },
+          { value: tally.LATE, tone: "warning", label: "Late" },
+          { value: tally.ABSENT, tone: "danger", label: "Absent" },
+        ]}
+      />
     </div>
   );
 }

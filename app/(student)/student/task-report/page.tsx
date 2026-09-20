@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { SegmentedProgress } from "@/components/ui/progress";
 import { StatSkeleton, TableSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
@@ -176,11 +177,14 @@ export default function StudentTaskReportPage() {
       {/* Segmented progress bar */}
       {total > 0 && (
         <div className="space-y-2.5">
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
-            {complete   > 0 && <div style={{ width: `${(complete   / total) * 100}%` }} className="bg-[hsl(var(--success))] transition-all duration-700" />}
-            {pending    > 0 && <div style={{ width: `${(pending    / total) * 100}%` }} className="bg-[hsl(var(--warning))] transition-all duration-700" />}
-            {incomplete > 0 && <div style={{ width: `${(incomplete / total) * 100}%` }} className="bg-[hsl(var(--destructive))] transition-all duration-700" />}
-          </div>
+          <SegmentedProgress
+            size="lg"
+            segments={[
+              { value: complete,   tone: "success", label: "Complete" },
+              { value: pending,    tone: "warning", label: "Pending" },
+              { value: incomplete, tone: "danger",  label: "Incomplete" },
+            ]}
+          />
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <span className="t-caption flex items-center gap-1.5"><StatusDot tone="success" />Complete</span>
             <span className="t-caption flex items-center gap-1.5"><StatusDot tone="warning" />Pending</span>

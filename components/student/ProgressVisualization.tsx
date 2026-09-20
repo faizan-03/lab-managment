@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { CheckCircle2, Circle } from "lucide-react";
 import type { Task } from "@/hooks/useStudentData";
 
@@ -73,12 +74,13 @@ export function ProgressVisualization({ tasks }: ProgressVisualizationProps) {
                     )}
                 </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
-                    <div
-                        className="h-full rounded-full bg-[hsl(var(--accent-role))] transition-[width] duration-700 ease-out"
-                        style={{ width: `${overallStats.percentage}%` }}
-                    />
-                </div>
+                <Progress
+                    value={overallStats.percentage}
+                    tone={overallStats.percentage === 100 ? "success" : "accent"}
+                    size="lg"
+                    showSheen={overallStats.percentage > 0 && overallStats.percentage < 100}
+                    label={`${overallStats.completed} of ${overallStats.total} tasks complete`}
+                />
 
                 {progressData.length === 0 ? (
                     <div className="py-6 text-center">
@@ -114,17 +116,12 @@ export function ProgressVisualization({ tasks }: ProgressVisualizationProps) {
                                         </span>
                                     </div>
 
-                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
-                                        <div
-                                            className={[
-                                                "h-full rounded-full transition-[width] duration-700 ease-out",
-                                                isComplete
-                                                    ? "bg-[hsl(var(--success))]"
-                                                    : "bg-[hsl(var(--accent-role)/0.75)]",
-                                            ].join(" ")}
-                                            style={{ width: `${data.percentage}%` }}
-                                        />
-                                    </div>
+                                    <Progress
+                                        value={data.percentage}
+                                        tone={isComplete ? "success" : "accent"}
+                                        size="sm"
+                                        label={`${data.month}: ${data.completed} of ${data.total} complete`}
+                                    />
                                 </div>
                             );
                         })}

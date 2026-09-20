@@ -96,6 +96,21 @@
   --role-student: 160 62% 48%;
   --accent-role: var(--role-admin);
 
+  /* Each accent also has a second hue to gradient toward. A flat fill reads as
+   * a block of colour; a gradient reads as a surface with light on it, which is
+   * the whole difference between a progress bar that looks drawn and one that
+   * looks rendered. --accent-to is set alongside --accent-role by the layout. */
+  --role-admin-to: 268 74% 63%;
+  --role-instructor-to: 14 88% 57%;
+  --role-classadmin-to: 217 88% 62%;
+  --role-student-to: 174 66% 44%;
+  --accent-to: var(--role-admin-to);
+
+  --success-to: 168 60% 45%;
+  --warning-to: 24 90% 56%;
+  --danger-to: 348 72% 56%;
+  --info-to: 220 85% 62%;
+
   /* ── Type scale ─────────────────────────────────────────────────────────
    * Headings and body previously sat at similar weights, so pages read as one
    * undifferentiated wall. Real contrast in size AND weight is what creates a
@@ -349,15 +364,64 @@
   /* ── Accent, driven by whichever role's shell is rendering ──────────── */
   .accent-admin {
     --accent-role: var(--role-admin);
+    --accent-to: var(--role-admin-to);
   }
   .accent-instructor {
     --accent-role: var(--role-instructor);
+    --accent-to: var(--role-instructor-to);
   }
   .accent-classadmin {
     --accent-role: var(--role-classadmin);
+    --accent-to: var(--role-classadmin-to);
   }
   .accent-student {
     --accent-role: var(--role-student);
+    --accent-to: var(--role-student-to);
+  }
+
+  /* ── Gradients ──────────────────────────────────────────────────────── */
+  .grad-accent {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--accent-role)),
+      hsl(var(--accent-to))
+    );
+  }
+  .grad-success {
+    background-image: linear-gradient(100deg, hsl(var(--success)), hsl(var(--success-to)));
+  }
+  .grad-warning {
+    background-image: linear-gradient(100deg, hsl(var(--warning)), hsl(var(--warning-to)));
+  }
+  .grad-danger {
+    background-image: linear-gradient(100deg, hsl(var(--destructive)), hsl(var(--danger-to)));
+  }
+  .grad-info {
+    background-image: linear-gradient(100deg, hsl(var(--info)), hsl(var(--info-to)));
+  }
+
+  /* A wide, very low-opacity wash for the top of a dashboard. Gives the page a
+   * light source instead of a flat field. */
+  .wash-accent {
+    background-image: radial-gradient(
+      120% 100% at 0% 0%,
+      hsl(var(--accent-role) / 0.16),
+      hsl(var(--accent-to) / 0.06) 45%,
+      transparent 70%
+    );
+  }
+
+  /* Slow sheen that travels across a filled bar. Purely decorative, so it is
+   * dropped entirely under reduced motion. */
+  @keyframes sheen {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(320%); }
+  }
+  .animate-sheen {
+    animation: sheen 2.8s var(--ease-in-out) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-sheen { animation: none; }
   }
 
   /* A hairline gradient rule — used to separate page regions without the

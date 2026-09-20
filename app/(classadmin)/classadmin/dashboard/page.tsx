@@ -7,7 +7,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { SectionHeading } from "@/components/ui/page-header";
+import { Hero } from "@/components/ui/hero";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
@@ -79,7 +80,8 @@ export default function ClassAdminDashboardPage() {
       className="max-w-4xl space-y-6"
     >
       <motion.div variants={reduce ? undefined : rise}>
-        <PageHeader
+        <Hero
+          eyebrow="Class admin"
           title="Class admin"
           description="The duties you carry for your section — sessions, attendance and the requests you send the admin. Your own student record lives under Student View."
           actions={

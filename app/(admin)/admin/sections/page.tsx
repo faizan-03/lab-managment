@@ -33,6 +33,7 @@ import { AlertDialog } from "@/components/ui/alert-dialog";
 import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { clearApiCache } from "@/hooks/useApi";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -89,6 +90,8 @@ export default function ClassesPage() {
   const [batch, setBatch] = useState("");
   const [newCourse, setNewCourse] = useState("");
   const [newSemester, setNewSemester] = useState("1");
+  /** Admin may assign while creating, or leave it and assign later. */
+  const [newInstructor, setNewInstructor] = useState("");
   const [creating, setCreating] = useState(false);
 
   // Dialogs
@@ -117,7 +120,15 @@ export default function ClassesPage() {
   const [gLetter, setGLetter] = useState(true);
 
   // ── Load ────────────────────────────────────────────────────────────────────
+  /**
+   * Other screens read the section list through useSections(), which caches it
+   * under "admin-sections". This page writes to that list, so it has to drop
+   * the cache — otherwise a class created here never appears in the Students
+   * tab and there is no way to add anyone to it.
+   */
   const load = useCallback(async () => {
+    clearApiCache("admin-sections");
+
     let who: { id: string; role: string } | null = null;
     try {
       const r = await fetch("/api/auth/me");
@@ -194,25 +205,22 @@ export default function ClassesPage() {
       toast.error("Name and batch are required");
       return;
     }
-    // An instructor's new class is theirs immediately, so it needs a course and
-    // a semester now. An admin's starts unassigned and is assigned afterwards.
+    // An instructor's class is theirs immediately, so it needs a course now.
+    // An admin may assign at the same time or leave it for later — both forms
+    // offer the same fields so the two sides do not behave differently.
     if (!isAdmin && !newCourse) {
       toast.error("Pick the course you will teach");
+      return;
+    }
+    const assignNow = isAdmin ? Boolean(newInstructor && newCourse) : true;
+    if (isAdmin && newInstructor && !newCourse) {
+      toast.error("Pick a course as well, or clear the instructor to assign later");
       return;
     }
 
     setCreating(true);
     try {
-      if (isAdmin) {
-        await jsonOrThrow(
-          await fetch("/api/admin/sections", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: name.trim(), batch: batch.trim() }),
-          }),
-        );
-        toast.success(`${name.trim()} created — assign an instructor when you're ready`);
-      } else {
+      if (assignNow) {
         await jsonOrThrow(
           await fetch("/api/admin/offerings", {
             method: "POST",
@@ -222,13 +230,29 @@ export default function ClassesPage() {
               batch: batch.trim(),
               courseId: newCourse,
               semester: Number(newSemester),
+              ...(isAdmin && newInstructor ? { instructorId: newInstructor } : {}),
             }),
           }),
         );
-        toast.success(`${name.trim()} created and assigned to you`);
+        toast.success(
+          isAdmin
+            ? `${name.trim()} created and assigned`
+            : `${name.trim()} created and assigned to you`,
+        );
+      } else {
+        await jsonOrThrow(
+          await fetch("/api/admin/sections", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: name.trim(), batch: batch.trim() }),
+          }),
+        );
+        toast.success(`${name.trim()} created — add students, then assign an instructor`);
       }
       setName("");
       setBatch("");
+      setNewCourse("");
+      setNewInstructor("");
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create");
@@ -492,30 +516,57 @@ export default function ClassesPage() {
                 <Input id="cbatch" value={batch} onChange={(e) => setBatch(e.target.value)} placeholder="2026" />
               </div>
 
-              {!isAdmin && (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ccourse">Course</Label>
-                    <Select id="ccourse" value={newCourse} onChange={(e) => setNewCourse(e.target.value)}>
-                      <option value="">Select a course</option>
-                      {myCourses.map((c) => (
-                        <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
-                      ))}
-                    </Select>
-                    {myCourses.length === 0 && (
-                      <p className="text-xs text-[--color-destructive]">
-                        No courses assigned to you yet. Ask an admin to add one.
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="csem">Semester</Label>
-                    <Select id="csem" value={newSemester} onChange={(e) => setNewSemester(e.target.value)}>
-                      {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
-                    </Select>
-                  </div>
-                </>
+              {isAdmin && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cinstr">Instructor (optional)</Label>
+                  <Select
+                    id="cinstr"
+                    value={newInstructor}
+                    onChange={(e) => { setNewInstructor(e.target.value); setNewCourse(""); }}
+                  >
+                    <option value="">Assign later</option>
+                    {attendants.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.courses.length} course{a.courses.length === 1 ? "" : "s"})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="ccourse">Course{isAdmin ? " (optional)" : ""}</Label>
+                <Select
+                  id="ccourse"
+                  value={newCourse}
+                  onChange={(e) => setNewCourse(e.target.value)}
+                  disabled={isAdmin && !newInstructor}
+                >
+                  <option value="">
+                    {isAdmin && !newInstructor ? "Pick an instructor first" : "Select a course"}
+                  </option>
+                  {(isAdmin ? coursesFor(newInstructor) : myCourses).map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+                  ))}
+                </Select>
+                {!isAdmin && myCourses.length === 0 && (
+                  <p className="text-xs text-[--color-destructive]">
+                    No courses assigned to you yet. Ask an admin to add one.
+                  </p>
+                )}
+                {isAdmin && newInstructor && coursesFor(newInstructor).length === 0 && (
+                  <p className="text-xs text-[--color-destructive]">
+                    This instructor has no courses. Add some on the Instructors page first.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="csem">Semester</Label>
+                <Select id="csem" value={newSemester} onChange={(e) => setNewSemester(e.target.value)}>
+                  {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
+                </Select>
+              </div>
 
               <div className="sm:col-span-2">
                 <LoadingButton type="submit" loading={creating} className="w-full sm:w-auto">
@@ -523,7 +574,8 @@ export default function ClassesPage() {
                 </LoadingButton>
                 {isAdmin && (
                   <p className="mt-2 text-xs text-[--color-muted-foreground]">
-                    Starts unassigned. Add students from the class, then assign an instructor.
+                    Leave the instructor blank to create it now and assign later — it will appear in
+                    the Students tab either way so you can add students to it.
                   </p>
                 )}
               </div>

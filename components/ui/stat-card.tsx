@@ -115,9 +115,12 @@ export function StatCard({
         )}
         <div className="min-w-0">
           <p className="t-caption truncate">{label}</p>
-          <p className="mt-0.5 text-2xl font-semibold leading-none tabular-nums text-[--color-foreground]">
+          {/* A div, not a p: callers legitimately pass an element as the value
+              (a Skeleton while the figure loads), and a div inside a p is
+              invalid HTML — React bails out and re-renders the whole tree. */}
+          <div className="mt-0.5 text-2xl font-semibold leading-none tabular-nums text-[--color-foreground]">
             <CountUp value={value} />
-          </p>
+          </div>
           {hint && <p className="t-caption mt-1 truncate">{hint}</p>}
         </div>
       </div>

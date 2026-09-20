@@ -37,6 +37,7 @@ export function Hero({
 
   return (
     <section
+      data-tour="hero"
       className={cn(
         "relative overflow-hidden rounded-2xl border border-[--color-border]",
         "bg-[hsl(var(--surface-1))] px-5 py-6 sm:px-7 sm:py-8",

@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
+import { useTour } from "@/components/tour/TourProvider";
+import { roleAccentClass } from "@/lib/ui/roles";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -24,6 +26,7 @@ import {
   PartyPopper,
   Menu,
   X as XIcon,
+  Compass,
   School,
   UserCog,
   History,
@@ -239,16 +242,11 @@ const roleLabel: Record<SidebarProps["role"], string> = {
 
 
 /**
- * The utility that sets --accent-role for a portal. Exported so layouts can put
- * it on the page root: the sidebar alone would tint only itself, leaving every
- * button and focus ring in the content indigo.
+ * Re-exported from lib/ui/roles so layouts can keep importing it from here.
+ * Layouts must put it on the page root: the sidebar alone would tint only
+ * itself, leaving every button and focus ring in the content indigo.
  */
-export const roleAccentClass: Record<SidebarProps["role"], string> = {
-  ADMIN: "accent-admin",
-  LAB_ATTENDANT: "accent-instructor",
-  CLASSADMIN: "accent-classadmin",
-  STUDENT: "accent-student",
-};
+export { roleAccentClass };
 
 /**
  * A single navigation entry.
@@ -328,6 +326,9 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
 
   const [me, setMe] = useState<MeData | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The walkthrough is offered once on first login; this is how anyone finds it
+  // again afterwards, which is the difference between a tour and a nag.
+  const { start: startTour, available: tourAvailable } = useTour();
 
   // "New" badges already seen (persisted), initialized once from localStorage.
   const [dismissed, setDismissed] = useState<Set<string>>(() => {
@@ -405,6 +406,7 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
     >
       {/* ── Brand ────────────────────────────────────────────────────────── */}
       <div
+        data-tour="brand"
         className="flex items-center gap-3 px-4 py-5"
         style={{ borderBottom: "1px solid var(--sidebar-border)" }}
       >
@@ -542,6 +544,20 @@ export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: Sideb
               </p>
             </div>
           </div>
+        )}
+
+        {tourAvailable && (
+          <button
+            onClick={() => {
+              setMobileOpen(false);
+              startTour();
+            }}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-[hsl(var(--accent-role)/0.12)] hover:text-[hsl(var(--accent-role))]"
+            style={{ color: "var(--sidebar-text)" }}
+          >
+            <Compass size={16} />
+            <span>Take the tour</span>
+          </button>
         )}
 
         <Link

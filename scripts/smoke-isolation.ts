@@ -328,6 +328,19 @@ async function main() {
   check("B's task list omits the task A set in the old term",
     !bSeesTasks.some((t) => t.id === taskA.id), `${bSeesTasks.length} task(s)`);
 
+  // A finished term's tasks leave the working list for EVERYONE, including the
+  // instructor who set them — they belong to a semester nobody is teaching now.
+  const aSeesTasks = await getAllTasks(scopeA2, A.id);
+  check("A's task list also drops it once the term ended",
+    !aSeesTasks.some((t) => t.id === taskA.id), `${aSeesTasks.length} task(s)`);
+  const adminSeesTasks = await getAllTasks({ kind: "all" }, admin.id);
+  check("and it is off the admin's working list too",
+    !adminSeesTasks.some((t) => t.id === taskA.id));
+
+  // Gone from the list, not gone from the record.
+  const stillOnRecord = await db.taskAssignment.count({ where: { task_id: taskA.id } });
+  check("but the task is still on the closed term's record", stillOnRecord === 1);
+
   const bSeesEvaluations = await db.studentTaskEvaluation.count({ where: offeringWhere(scopeB2) });
   const bSeesOfferings = await listOfferings(scopeB2);
   check("B's class list omits A's finished term",

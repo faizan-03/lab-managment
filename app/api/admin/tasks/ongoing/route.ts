@@ -24,7 +24,7 @@ export async function GET(_request: Request): Promise<Response> {
 
     // Tasks with at least one assignment, narrowed to the caller's classes.
     const tasks = await db.task.findMany({
-      where:   { assignments: { some: offeringWhere(scope) } },
+      where:   { assignments: { some: { offering: { is_active: true }, ...offeringWhere(scope) } } },
       orderBy: { created_at: "desc" },
       select: {
         id:                    true,
@@ -35,7 +35,7 @@ export async function GET(_request: Request): Promise<Response> {
         assignments: {
           // Only the caller's own classes appear under each task, so an
           // attendant never sees which other sections it was also set for.
-          where: offeringWhere(scope),
+          where: { offering: { is_active: true }, ...offeringWhere(scope) },
           select: {
             section: {
               select: { id: true, name: true, batch: true },

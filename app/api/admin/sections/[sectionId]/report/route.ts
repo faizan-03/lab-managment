@@ -10,7 +10,7 @@
 
 import { NextResponse }    from "next/server";
 import { requireSession }  from "@/lib/auth/session";
-import { assertSectionAccess } from "@/lib/auth/scope";
+import { assertSectionAccess, activeOfferingForSection } from "@/lib/auth/scope";
 import { db }              from "@/lib/db/prisma";
 import { calcGrade }       from "@/lib/grading";
 import { getQuizStatusFor } from "@/lib/services/quizService";
@@ -38,6 +38,18 @@ export async function GET(
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
     }
 
+    // Everything below is scoped to the term the class is CURRENTLY in.
+    // Reading by section_id instead would merge every semester it has ever had
+    // into one report — last term's tasks and sessions counted against this
+    // term's students, under an instructor who never set them.
+    const offering = await activeOfferingForSection(sectionId);
+    if (!offering) {
+      return NextResponse.json(
+        { error: "This class is not currently being taught, so there is no report for it yet." },
+        { status: 409 },
+      );
+    }
+
     // ── 2. All active members of the section ───────────────────────────────
     const members = await db.user.findMany({
       where:   { section_id: sectionId, is_active: true, role: { in: ["STUDENT", "CLASSADMIN"] } },
@@ -47,9 +59,9 @@ export async function GET(
 
     const memberIds = members.map((m) => m.id);
 
-    // ── 3. Lab sessions for section ────────────────────────────────────────
+    // ── 3. Lab sessions for this term ──────────────────────────────────────
     const sessions = await db.labSession.findMany({
-      where:   { section_id: sectionId },
+      where:   { offering_id: offering.id },
       select:  { id: true, session_date: true, session_number: true, is_locked: true },
       orderBy: [{ session_date: "asc" }, { session_number: "asc" }],
     });
@@ -78,24 +90,28 @@ export async function GET(
 
     // ── 5. Tasks assigned to section ──────────────────────────────────────
     const taskAssignments = await db.taskAssignment.findMany({
-      where:   { section_id: sectionId },
+      where:   { offering_id: offering.id },
       include: { task: { select: { id: true, title: true, deadline: true, total_marks: true } } },
       orderBy: { task: { deadline: "asc" } },
     });
     const totalTasks = taskAssignments.length;
     const taskIds    = taskAssignments.map((a) => a.task.id);
 
-    // ── 6. Grade settings (for attendanceMaxPts) ───────────────────────────
-    const gradeSettings = await db.gradeSettings.upsert({
-      where:  { id: "singleton" },
-      update: {},
-      create: { id: "singleton" },
-    });
+    // ── 6. Grading config — the offering's own, not the global default ─────
+    // These are the weights the students' grades are actually computed with, so
+    // reading the singleton here would let the report disagree with what they
+    // see on their dashboard.
+    const gradeSettings = {
+      attendance_max_pts: offering.attendance_max_pts,
+      attendance_weight:  offering.attendance_weight,
+      task_weight:        offering.task_weight,
+      quiz_weight:        offering.quiz_weight,
+    };
 
     // ── 7. Evaluations for all members across section tasks ────────────────
     const evalRows = memberIds.length > 0 && taskIds.length > 0
       ? await db.studentTaskEvaluation.findMany({
-          where:  { student_id: { in: memberIds }, task_id: { in: taskIds } },
+          where:  { student_id: { in: memberIds }, task_id: { in: taskIds }, offering_id: offering.id },
           select: { student_id: true, task_id: true, status: true, score: true },
         })
       : [];
@@ -158,7 +174,12 @@ export async function GET(
         attStatusMap[m.id] ?? [],
         totalSessions,
         gradeSettings.attendance_max_pts,
-        quizByStudent.get(m.id) ?? null,
+        offering.wrapup_enabled ? quizByStudent.get(m.id) ?? null : null,
+        {
+          attendance: gradeSettings.attendance_weight,
+          task:       gradeSettings.task_weight,
+          quiz:       gradeSettings.quiz_weight,
+        },
       );
       return {
         id:          m.id,

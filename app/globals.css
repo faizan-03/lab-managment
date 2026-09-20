@@ -44,6 +44,80 @@
   --ring: 245 73% 66%;
   --radius: 0.5rem;
 
+  /* ── Elevation ──────────────────────────────────────────────────────────
+   * A dark interface cannot lift a surface with shadow alone — shadow on near
+   * black is invisible. Depth comes from the surface getting LIGHTER as it
+   * rises, with shadow only reinforcing it. Four steps is enough: page, card,
+   * raised card, overlay.
+   */
+  --surface-1: 220 18% 12%; /* resting card                */
+  --surface-2: 220 17% 15%; /* hovered / raised card       */
+  --surface-3: 220 16% 18%; /* popover, modal, dropdown    */
+  --surface-4: 220 16% 22%; /* tooltip — the top of the stack */
+
+  --shadow-1: 0 1px 2px 0 rgb(0 0 0 / 0.30);
+  --shadow-2: 0 2px 10px -2px rgb(0 0 0 / 0.40);
+  --shadow-3: 0 10px 30px -8px rgb(0 0 0 / 0.55);
+  --shadow-4: 0 20px 56px -16px rgb(0 0 0 / 0.65);
+
+  /* A one-pixel top highlight. This is what actually reads as "raised" in a
+   * dark UI — it mimics light catching the leading edge. */
+  --hairline: inset 0 1px 0 0 hsl(0 0% 100% / 0.05);
+
+  /* ── Semantic roles ─────────────────────────────────────────────────────
+   * Status was previously indigo-or-red, so "complete", "pending" and
+   * "overdue" all looked equally important. Each role now carries a text
+   * colour, a tinted surface and a border, so meaning is readable at a glance
+   * without relying on the label.
+   */
+  --success: 152 58% 52%;
+  --success-surface: 152 45% 14%;
+  --success-border: 152 40% 26%;
+
+  --warning: 38 92% 58%;
+  --warning-surface: 38 60% 14%;
+  --warning-border: 38 50% 28%;
+
+  --info: 200 85% 60%;
+  --info-surface: 200 60% 14%;
+  --info-border: 200 45% 28%;
+
+  --danger-surface: 0 50% 15%;
+  --danger-border: 0 45% 30%;
+
+  /* ── Per-role accent ────────────────────────────────────────────────────
+   * Each portal gets its own hue so a glance at the screen says which role you
+   * are in. Layouts set --accent-role; components read that rather than
+   * hard-coding a colour, so one assignment re-tints the whole shell.
+   */
+  --role-admin: 245 73% 66%;
+  --role-instructor: 28 90% 60%;
+  --role-classadmin: 199 89% 58%;
+  --role-student: 160 62% 48%;
+  --accent-role: var(--role-admin);
+
+  /* ── Type scale ─────────────────────────────────────────────────────────
+   * Headings and body previously sat at similar weights, so pages read as one
+   * undifferentiated wall. Real contrast in size AND weight is what creates a
+   * reading order.
+   */
+  --text-display: 1.875rem;
+  --text-h1: 1.5rem;
+  --text-h2: 1.125rem;
+  --text-body: 0.875rem;
+  --text-caption: 0.75rem;
+  --tracking-tight: -0.02em;
+
+  /* ── Motion ─────────────────────────────────────────────────────────────
+   * Shared durations and easings so animation feels like one system. The
+   * out-easing decelerates hard, which reads as responsive rather than floaty.
+   */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 320ms;
+
   /* ── Colour aliases used by bg-[--color-*] in JSX ───────────────────── */
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -64,6 +138,25 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+
+  --color-surface-1: hsl(var(--surface-1));
+  --color-surface-2: hsl(var(--surface-2));
+  --color-surface-3: hsl(var(--surface-3));
+  --color-surface-4: hsl(var(--surface-4));
+
+  --color-success: hsl(var(--success));
+  --color-success-surface: hsl(var(--success-surface));
+  --color-success-border: hsl(var(--success-border));
+  --color-warning: hsl(var(--warning));
+  --color-warning-surface: hsl(var(--warning-surface));
+  --color-warning-border: hsl(var(--warning-border));
+  --color-info: hsl(var(--info));
+  --color-info-surface: hsl(var(--info-surface));
+  --color-info-border: hsl(var(--info-border));
+  --color-danger-surface: hsl(var(--danger-surface));
+  --color-danger-border: hsl(var(--danger-border));
+
+  --color-accent-role: hsl(var(--accent-role));
 
   /* ── Sidebar-specific tokens ─────────────────────────────────────────── */
   --sidebar-bg: hsl(220 22% 7%); /* darker than page bg    */
@@ -96,6 +189,16 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+
+  --color-surface-1: hsl(var(--surface-1));
+  --color-surface-2: hsl(var(--surface-2));
+  --color-surface-3: hsl(var(--surface-3));
+  --color-surface-4: hsl(var(--surface-4));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+  --color-info: hsl(var(--info));
+  --color-accent-role: hsl(var(--accent-role));
+
   --radius: var(--radius);
 }
 
@@ -140,4 +243,133 @@
 
 .animate-shimmer {
   animation: shimmer 2s infinite;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Foundation utilities
+ *
+ * These are the vocabulary the component layer is built from. Pages should
+ * reach for a component first; these exist so components stay consistent.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+@layer base {
+  /* A visible, consistent focus ring. The previous outline-only treatment
+   * disappeared against dark surfaces, which makes keyboard navigation guesswork. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--accent-role));
+    outline-offset: 2px;
+    border-radius: calc(var(--radius) - 2px);
+  }
+
+  ::selection {
+    background: hsl(var(--accent-role) / 0.3);
+    color: hsl(var(--foreground));
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Honour the system setting. Motion that cannot be turned off is an
+   * accessibility failure, not a flourish. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* ── Elevation ──────────────────────────────────────────────────────── */
+  .elev-1 {
+    background-color: hsl(var(--surface-1));
+    box-shadow: var(--shadow-1), var(--hairline);
+  }
+  .elev-2 {
+    background-color: hsl(var(--surface-2));
+    box-shadow: var(--shadow-2), var(--hairline);
+  }
+  .elev-3 {
+    background-color: hsl(var(--surface-3));
+    box-shadow: var(--shadow-3), var(--hairline);
+  }
+  .elev-4 {
+    background-color: hsl(var(--surface-4));
+    box-shadow: var(--shadow-4), var(--hairline);
+  }
+
+  /* Lifts a card on hover without shifting layout. */
+  .elev-hover {
+    transition:
+      background-color var(--dur) var(--ease-out),
+      box-shadow var(--dur) var(--ease-out),
+      transform var(--dur) var(--ease-out);
+  }
+  .elev-hover:hover {
+    background-color: hsl(var(--surface-2));
+    box-shadow: var(--shadow-2), var(--hairline);
+    transform: translateY(-1px);
+  }
+
+  /* ── Type ───────────────────────────────────────────────────────────── */
+  .t-display {
+    font-size: var(--text-display);
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: var(--tracking-tight);
+  }
+  .t-h1 {
+    font-size: var(--text-h1);
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: var(--tracking-tight);
+  }
+  .t-h2 {
+    font-size: var(--text-h2);
+    line-height: 1.35;
+    font-weight: 600;
+  }
+  .t-body {
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .t-caption {
+    font-size: var(--text-caption);
+    line-height: 1.5;
+    color: hsl(var(--muted-foreground));
+  }
+
+  /* ── Accent, driven by whichever role's shell is rendering ──────────── */
+  .accent-admin {
+    --accent-role: var(--role-admin);
+  }
+  .accent-instructor {
+    --accent-role: var(--role-instructor);
+  }
+  .accent-classadmin {
+    --accent-role: var(--role-classadmin);
+  }
+  .accent-student {
+    --accent-role: var(--role-student);
+  }
+
+  /* A hairline gradient rule — used to separate page regions without the
+   * heaviness of a full-width border. */
+  .rule-fade {
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      hsl(var(--border)) 15%,
+      hsl(var(--border)) 85%,
+      transparent
+    );
+  }
 }

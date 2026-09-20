@@ -188,6 +188,16 @@ function AdminTasksPageContent() {
   const [guidelines, setGuidelines] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+
+  /**
+   * A task is graded by its course's rubric for its marks scheme, so both are
+   * required. The marks options are exactly the rubrics the admin has written —
+   * no rubric, no option, so a task can never exist the evaluator cannot grade.
+   */
+  const [courses, setCourses] = useState<{ id: string; code: string; name: string; marksOptions: number[] }[]>([]);
+  const [courseBySection, setCourseBySection] = useState<Record<string, string>>({});
+  const [courseId, setCourseId] = useState("");
+  const [totalMarks, setTotalMarks] = useState<number | "">("");
   const [submitting, setSubmitting] = useState(false);
 
   // ── Data loading with caching (lazy load per tab) ──────────────────────────
@@ -206,6 +216,48 @@ function AdminTasksPageContent() {
   } = useTasks("expired");
 
   const sections = sectionsData?.sections ?? [];
+
+  // Courses come from the classes the caller actually teaches — for an
+  // instructor that is usually one, which is then chosen for them.
+  useEffect(() => {
+    let cancelled = false;
+    type OfferingLite = { is_active: boolean; section: { id: string }; course: { id: string } };
+    Promise.all([
+      fetch("/api/admin/courses").then((r) => (r.ok ? r.json() : { courses: [] })),
+      fetch("/api/admin/offerings?activeOnly=true").then((r) => (r.ok ? r.json() : { offerings: [] })),
+    ])
+      .then(([c, o]: [{ courses?: typeof courses }, { offerings?: OfferingLite[] }]) => {
+        if (cancelled) return;
+        const mine = (o.offerings ?? []).filter((x) => x.is_active);
+        setCourseBySection(Object.fromEntries(mine.map((x) => [x.section.id, x.course.id])));
+        const taught = new Set(mine.map((x) => x.course.id));
+        const all = c.courses ?? [];
+        const usable = all.filter((x) => taught.has(x.id));
+        setCourses(usable.length > 0 ? usable : all);
+        if (usable.length === 1) setCourseId(usable[0].id);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load courses");
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const selectedCourse = courses.find((c) => c.id === courseId) ?? null;
+
+  /** Only classes studying the chosen course can receive this task. */
+  const eligibleSections = courseId
+    ? sections.filter((s) => courseBySection[s.id] === courseId)
+    : [];
+
+  // Changing course invalidates both the marks and any class that no longer fits.
+  useEffect(() => {
+    setTotalMarks((cur) =>
+      selectedCourse && typeof cur === "number" && selectedCourse.marksOptions.includes(cur)
+        ? cur
+        : selectedCourse?.marksOptions[0] ?? "",
+    );
+    setSelected((prev) => prev.filter((id) => courseBySection[id] === courseId));
+  }, [courseId, selectedCourse, courseBySection]);
   const activeTasks = activeTasksData?.tasks ?? [];
   const expiredTasks = expiredTasksData?.tasks ?? [];
 
@@ -717,8 +769,16 @@ function AdminTasksPageContent() {
       return;
     }
 
+    if (!courseId) {
+      toast.error("Select a course — it decides how the AI grades this task");
+      return;
+    }
+    if (typeof totalMarks !== "number") {
+      toast.error("Select the marks this task is out of");
+      return;
+    }
     if (selected.length === 0) {
-      toast.error("Select at least one section");
+      toast.error("Select at least one class");
       return;
     }
 
@@ -735,6 +795,8 @@ function AdminTasksPageContent() {
       fd.append("description", trimmedDescription);
       fd.append("deadline", deadlineDate.toISOString());
       if (trimmedGuidelines) fd.append("guidelines", trimmedGuidelines);
+      fd.append("courseId", courseId);
+      fd.append("totalMarks", String(totalMarks));
       if (pdfFile) fd.append("pdf", pdfFile);
       selected.forEach((id) => fd.append("sectionIds", id));
 
@@ -1418,20 +1480,83 @@ function AdminTasksPageContent() {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="taskCourse">Course</Label>
+                  <select
+                    id="taskCourse"
+                    value={courseId}
+                    onChange={(e) => setCourseId(e.target.value)}
+                    disabled={courses.length <= 1}
+                    className="h-9 w-full appearance-none rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-3 text-sm text-[--color-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring] disabled:opacity-60"
+                    style={{ colorScheme: "dark" }}
+                  >
+                    <option value="">Select a course</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+                    ))}
+                  </select>
+                  {courses.length === 1 && (
+                    <p className="text-xs text-[--color-muted-foreground]">
+                      Picked automatically — the course your class is studying.
+                    </p>
+                  )}
+                  {courses.length === 0 && (
+                    <p className="text-xs text-[--color-destructive]">
+                      No course available. You can only set tasks for a course one of your classes
+                      is studying.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="taskMarks">Total marks</Label>
+                  <select
+                    id="taskMarks"
+                    value={totalMarks === "" ? "" : String(totalMarks)}
+                    onChange={(e) => setTotalMarks(Number(e.target.value))}
+                    disabled={!selectedCourse}
+                    className="h-9 w-full appearance-none rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-3 text-sm text-[--color-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring] disabled:opacity-60"
+                    style={{ colorScheme: "dark" }}
+                  >
+                    {!selectedCourse && <option value="">Select a course first</option>}
+                    {selectedCourse?.marksOptions.map((m) => (
+                      <option key={m} value={m}>Out of {m}</option>
+                    ))}
+                  </select>
+                  {selectedCourse && selectedCourse.marksOptions.length === 0 && (
+                    <p className="text-xs text-[--color-destructive]">
+                      {selectedCourse.code} has no rubric yet. An admin must add one before tasks
+                      can be set for it.
+                    </p>
+                  )}
+                  {selectedCourse && selectedCourse.marksOptions.length > 0 && (
+                    <p className="text-xs text-[--color-muted-foreground]">
+                      Only marks with a rubric are offered. The AI grades against the{" "}
+                      {selectedCourse.code} rubric for this scale.
+                    </p>
+                  )}
+                </div>
+              </div>
+
               <div className="space-y-3">
-                <Label>Assign to Sections</Label>
+                <Label>Assign to classes</Label>
                 {sectionsLoading ? (
                   <div className="flex items-center text-sm text-[--color-muted-foreground]">
                     <Loader2 size={14} className="animate-spin mr-2" />
-                    Loading sections…
+                    Loading classes…
                   </div>
-                ) : sections.length === 0 ? (
+                ) : !courseId ? (
+                  <p className="text-sm text-[--color-muted-foreground]">
+                    Pick a course first — only classes studying it can be given this task.
+                  </p>
+                ) : eligibleSections.length === 0 ? (
                   <p className="text-sm text-[--color-destructive]">
-                    No sections found. Create sections first.
+                    No class of yours is studying {selectedCourse?.code ?? "this course"}.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border border-[--color-border] rounded-md bg-[--color-muted]/10">
-                    {sections.map((s) => (
+                    {eligibleSections.map((s) => (
                       <button
                         key={s.id}
                         type="button"
@@ -1466,7 +1591,7 @@ function AdminTasksPageContent() {
                   </div>
                 )}
                 <p className="text-[10px] text-[--color-muted-foreground]">
-                  {selected.length} section(s) selected. Evaluations will be
+                  {selected.length} class(es) selected. Evaluations will be
                   created for all students in these sections.
                 </p>
               </div>

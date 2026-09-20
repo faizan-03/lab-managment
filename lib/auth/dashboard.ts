@@ -23,7 +23,7 @@ export function dashboardPathFor(role: Role): string {
     case "LAB_ATTENDANT":
       // Classes, not the dashboard: it is the page they actually work from, and
       // a new instructor's dashboard is empty until they are assigned one.
-      return "/admin/classes";
+      return "/admin/sections";
     case "CLASSADMIN":
       return "/classadmin/dashboard";
     case "STUDENT":

@@ -2,9 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StatSkeleton, CardSkeleton } from "@/components/ui/skeleton";
-import { TrendingUp, AlertTriangle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { StatSkeleton, CardSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { SectionHeading } from "@/components/ui/page-header";
+import { Hero } from "@/components/ui/hero";
+import { StatCard } from "@/components/ui/stat-card";
+import {
+    AlertTriangle,
+    CalendarClock,
+    CheckCircle2,
+    CircleDashed,
+    EyeOff,
+    ListChecks,
+    Percent,
+} from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { rise, stagger } from "@/lib/ui/motion";
 import Confetti from "react-confetti";
 import { useTasks, useAttendance, useGrade } from "@/hooks/useStudentData";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
@@ -12,11 +24,18 @@ import { ErrorState } from "@/components/student/ErrorState";
 import { GradeCalculator } from "@/components/student/GradeCalculator";
 import { ProgressVisualization } from "@/components/student/ProgressVisualization";
 import { DailyQuiz } from "@/components/student/DailyQuiz";
-import { useCountUp } from "@/hooks/useCountUp";
 import { RingGrade } from "@/components/student/RingGrade";
 import { QuoteCard } from "@/components/student/QuoteCard";
 import { AdviceCard } from "@/components/student/AdviceCard";
-import { StatCard } from "@/components/student/StatCard";
+
+/** How far away a deadline is, said the way a person would say it. */
+function timeUntil(ms: number) {
+    const hours = Math.floor(ms / (60 * 60 * 1000));
+    if (hours < 1) return "under an hour";
+    if (hours < 24) return `${hours}h`;
+    const days = Math.round(hours / 24);
+    return `${days} day${days === 1 ? "" : "s"}`;
+}
 
 export default function StudentDashboardPage() {
     // Use custom hooks with caching
@@ -27,6 +46,8 @@ export default function StudentDashboardPage() {
     const tasks = tasksData?.tasks ?? [];
     const attendance = attendanceData?.records ?? [];
     const gradeInfo = gradeData;
+
+    const reduce = useReducedMotion();
 
     // Confetti state
     const [showConfetti, setShowConfetti] = useState(false);
@@ -60,20 +81,47 @@ export default function StudentDashboardPage() {
         return diff > 0 && diff < 24 * 60 * 60 * 1000;
     });
 
+    // The soonest deadline still ahead of you — display only, derived from the
+    // tasks already loaded above. This is the first question a student opens the
+    // dashboard to answer, so it leads the page.
+    const nowTs = new Date().getTime();
+    const nextDue = tasks
+        .filter((t) => t.status === "PENDING" && t.deadline)
+        .map((t) => ({ task: t, at: new Date(t.deadline as string).getTime() }))
+        .filter((d) => d.at > nowTs)
+        .sort((a, b) => a.at - b.at)[0];
+
     const loading = tasksLoading || attendanceLoading || gradeLoading;
+
+    // Two presentational shapes for the same grade payload: blurred placeholder
+    // when the instructor has hidden it, rings when they have not.
+    const gradeHidden =
+        !!gradeInfo?.visible && !gradeInfo.showPercentage && !gradeInfo.showLetterGrade;
+    const gradeShown =
+        !!gradeInfo?.visible &&
+        !!gradeInfo.grade &&
+        (gradeInfo.showPercentage || gradeInfo.showLetterGrade);
 
     if (loading)
         return (
-            <div className="space-y-6 max-w-4xl animate-in fade-in duration-300">
-                <div className="h-8 w-36 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+            <div className="max-w-4xl space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-2">
+                    <Skeleton className="h-7 w-36" />
+                    <Skeleton className="h-4 w-64" />
+                </div>
                 <StatSkeleton count={3} />
                 <CardSkeleton rows={5} />
             </div>
         );
 
+    const motionList = reduce
+        ? {}
+        : { variants: stagger, initial: "hidden" as const, animate: "show" as const };
+    const motionItem = reduce ? {} : { variants: rise };
+
     return (
         <ErrorBoundary>
-            <div className="space-y-6 max-w-4xl">
+            <div className="max-w-4xl space-y-8">
                 {/* Confetti burst (grade A only) */}
                 {showConfetti && (
                     <Confetti
@@ -94,37 +142,33 @@ export default function StudentDashboardPage() {
                     />
                 )}
 
-                {/* Title */}
-                <div>
-                    <h1 className="text-2xl font-bold text-[--color-foreground]">
-                        Dashboard
-                    </h1>
-                    <p className="text-sm text-[--color-muted-foreground] mt-1">
-                        Your lab overview
-                    </p>
-                </div>
+                <Hero
+                    eyebrow="Student"
+                    title="Dashboard"
+                    description="What's due, where your grade stands, and how your attendance is tracking."
+                />
 
                 {/* Deadline today banner */}
                 <AnimatePresence>
                     {urgentTasks.length > 0 && (
                         <motion.div
-                            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                            transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-                            className="flex items-start gap-3 rounded-lg border border-[hsl(0,72%,38%)] bg-[hsl(0,40%,11%)] px-4 py-3"
+                            variants={reduce ? undefined : rise}
+                            initial={reduce ? undefined : "hidden"}
+                            animate={reduce ? undefined : "show"}
+                            exit={reduce ? undefined : "hidden"}
+                            className="flex items-start gap-3 rounded-xl border border-[hsl(var(--danger-border))] bg-[hsl(var(--danger-surface))] px-4 py-3.5"
                         >
                             <AlertTriangle
-                                size={15}
-                                className="mt-0.5 shrink-0 text-[hsl(0,72%,65%)] animate-pulse"
+                                size={16}
+                                className="mt-0.5 shrink-0 text-[hsl(var(--destructive))]"
                             />
-                            <div>
-                                <p className="text-sm font-semibold text-[hsl(0,72%,65%)]">
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-[hsl(var(--destructive))]">
                                     {urgentTasks.length === 1
-                                        ? "Task deadline within 24 hours!"
-                                        : `${urgentTasks.length} task deadlines within 24 hours!`}
+                                        ? "One task is due within 24 hours"
+                                        : `${urgentTasks.length} tasks are due within 24 hours`}
                                 </p>
-                                <p className="text-xs text-[hsl(0,72%,50%)] mt-0.5 leading-snug">
+                                <p className="t-caption mt-0.5 leading-snug text-[hsl(var(--destructive)/0.85)]">
                                     {urgentTasks.map((t) => t.title).join(" · ")}
                                 </p>
                             </div>
@@ -132,118 +176,178 @@ export default function StudentDashboardPage() {
                     )}
                 </AnimatePresence>
 
-                {/* Stats */}
-                <div
-                    className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3"
+                {/* ── The figures, in the order they get asked about ──────────── */}
+                <motion.div
+                    {...motionList}
+                    className="grid grid-cols-2 gap-3 lg:grid-cols-3"
                     data-onboarding="stats"
                 >
-                    {!tasksError && <StatCard label="Tasks Assigned" value={tasks.length} />}
-                    {!tasksError && <StatCard
-                        label="Tasks Pending"
-                        value={pendingTasks}
-                        color="text-yellow-600"
-                        glowColor={pendingTasks > 0 ? "hsl(38,92%,55%)" : undefined}
-                    />}
-                    {!tasksError && <StatCard
-                        label="Tasks Completed"
-                        value={completedTasks}
-                        color="text-green-600"
-                        glowColor={completedTasks > 0 ? "hsl(152,60%,50%)" : undefined}
-                    />}
-                    {!attendanceError && <StatCard label="Sessions" value={totalSessions} />}
-                    {!attendanceError && attendancePct !== null && (
-                        <StatCard
-                            label="Attendance"
-                            value={`${attendancePct}%`}
-                            color={attendancePct >= 75 ? "text-green-600" : "text-red-600"}
-                            glowColor={
-                                attendancePct >= 75 ? "hsl(152,60%,50%)" : "hsl(0,72%,55%)"
-                            }
-                        />
+                    {!tasksError && (
+                        <motion.div {...motionItem} className="col-span-2 lg:col-span-1">
+                            <StatCard
+                                icon={<CalendarClock size={17} />}
+                                label="Next deadline"
+                                value={nextDue ? timeUntil(nextDue.at - nowTs) : "Nothing due"}
+                                hint={nextDue ? nextDue.task.title : "Nothing outstanding"}
+                                tone={nextDue ? "accent" : "neutral"}
+                                className="h-full"
+                            />
+                        </motion.div>
                     )}
-                </div>
+
+                    {!attendanceError && attendancePct !== null && (
+                        <motion.div {...motionItem}>
+                            <StatCard
+                                icon={<Percent size={17} />}
+                                label="Attendance"
+                                value={`${attendancePct}%`}
+                                hint={`${presentCount} of ${totalSessions} sessions`}
+                                tone={attendancePct >= 75 ? "success" : "warning"}
+                                className="h-full"
+                            />
+                        </motion.div>
+                    )}
+
+                    {!tasksError && (
+                        <motion.div {...motionItem}>
+                            <StatCard
+                                icon={<CircleDashed size={17} />}
+                                label="Pending"
+                                value={pendingTasks}
+                                hint={pendingTasks === 0 ? "All handed in" : "still to hand in"}
+                                tone={pendingTasks > 0 ? "warning" : "neutral"}
+                                className="h-full"
+                            />
+                        </motion.div>
+                    )}
+
+                    {!tasksError && (
+                        <motion.div {...motionItem}>
+                            <StatCard
+                                icon={<CheckCircle2 size={17} />}
+                                label="Completed"
+                                value={completedTasks}
+                                hint={`of ${tasks.length} assigned`}
+                                tone={completedTasks > 0 ? "success" : "neutral"}
+                                className="h-full"
+                            />
+                        </motion.div>
+                    )}
+
+                    {!attendanceError && (
+                        <motion.div {...motionItem}>
+                            <StatCard
+                                icon={<ListChecks size={17} />}
+                                label="Sessions"
+                                value={totalSessions}
+                                hint="held so far"
+                                tone="neutral"
+                                className="h-full"
+                            />
+                        </motion.div>
+                    )}
+                </motion.div>
 
                 {/* Error states with retry */}
-                {tasksError && (
-                    <ErrorState
-                        error={tasksError}
-                        onRetry={refetchTasks}
-                        type="network"
-                    />
-                )}
-                {attendanceError && (
-                    <ErrorState
-                        error={attendanceError}
-                        onRetry={refetchAttendance}
-                        type="network"
-                    />
-                )}
-                {gradeError && (
-                    <ErrorState error={gradeError} onRetry={refetchGrade} type="server" />
-                )}
-
-                {/* Locked grade card */}
-                {gradeInfo?.visible &&
-                    !gradeInfo.showPercentage &&
-                    !gradeInfo.showLetterGrade && (
-                        <Card className="relative overflow-hidden">
-                            <CardHeader className="pb-2 pt-4">
-                                <CardTitle className="text-sm text-[--color-muted-foreground] font-medium uppercase tracking-wide">
-                                    Lab Grade
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="pb-4">
-                                <div className="flex items-center justify-between gap-4 select-none pointer-events-none">
-                                    <div className="flex items-baseline gap-3 blur-sm opacity-40">
-                                        <span className="text-3xl font-bold">—%</span>
-                                        <span className="text-2xl font-bold text-[--color-muted-foreground]">
-                                            —
-                                        </span>
-                                    </div>
-                                    <div className="text-right text-xs text-[--color-muted-foreground]/40 space-y-0.5 blur-sm">
-                                        <div>Tasks: —%</div>
-                                        <div>Attendance: —%</div>
-                                    </div>
-                                </div>
-                                <div className="mt-3 h-1.5 w-full rounded-full bg-[hsl(220_16%_20%)] overflow-hidden blur-sm opacity-40">
-                                    <div className="h-full w-1/2 rounded-full bg-[hsl(220_16%_40%)]" />
-                                </div>
-                                <p className="mt-3 text-center text-xs text-[--color-muted-foreground]">
-                                    Grade details are currently hidden by your instructor.
-                                </p>
-                            </CardContent>
-                        </Card>
-                    )}
-
-                {/* Triple-Ring Grade Chart */}
-                {gradeInfo?.visible && gradeInfo.grade && (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
-                    <div data-onboarding="grade">
-                        <RingGrade
-                            g={gradeInfo.grade}
-                            showPercentage={gradeInfo.showPercentage}
-                            showLetterGrade={gradeInfo.showLetterGrade}
-                        />
+                {(tasksError || attendanceError || gradeError) && (
+                    <div className="space-y-4">
+                        {tasksError && (
+                            <ErrorState
+                                error={tasksError}
+                                onRetry={refetchTasks}
+                                type="network"
+                            />
+                        )}
+                        {attendanceError && (
+                            <ErrorState
+                                error={attendanceError}
+                                onRetry={refetchAttendance}
+                                type="network"
+                            />
+                        )}
+                        {gradeError && (
+                            <ErrorState error={gradeError} onRetry={refetchGrade} type="server" />
+                        )}
                     </div>
                 )}
 
-                {/* Grade Target Calculator - All possibilities */}
-                {gradeInfo?.visible && gradeInfo.grade && (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
-                    <GradeCalculator grade={gradeInfo.grade} />
+                {/* ── Grade ───────────────────────────────────────────────────── */}
+                {gradeInfo?.visible && (gradeHidden || gradeShown) && (
+                    <section className="space-y-3">
+                        <SectionHeading>Your grade</SectionHeading>
+
+                        {/* Locked grade card */}
+                        {gradeHidden && (
+                            <Card className="relative overflow-hidden">
+                                <CardHeader className="pb-2 pt-4">
+                                    <CardTitle className="flex items-center gap-2 text-sm font-medium uppercase tracking-wide text-[--color-muted-foreground]">
+                                        <EyeOff size={14} />
+                                        Lab Grade
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="pb-5">
+                                    <div className="pointer-events-none flex select-none items-center justify-between gap-4">
+                                        <div className="flex items-baseline gap-3 opacity-40 blur-sm">
+                                            <span className="t-display">—%</span>
+                                            <span className="t-h1 text-[--color-muted-foreground]">
+                                                —
+                                            </span>
+                                        </div>
+                                        <div className="space-y-0.5 text-right text-xs text-[--color-muted-foreground]/40 blur-sm">
+                                            <div>Tasks: —%</div>
+                                            <div>Attendance: —%</div>
+                                        </div>
+                                    </div>
+                                    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))] opacity-40 blur-sm">
+                                        <div className="h-full w-1/2 rounded-full bg-[hsl(var(--surface-4))]" />
+                                    </div>
+                                    <p className="t-caption mt-4 text-center">
+                                        Grade details are hidden by your instructor. They appear
+                                        here once released — nothing is wrong.
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {/* Triple-Ring Grade Chart */}
+                        {gradeInfo.grade &&
+                            (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
+                                <div data-onboarding="grade">
+                                    <RingGrade
+                                        g={gradeInfo.grade}
+                                        showPercentage={gradeInfo.showPercentage}
+                                        showLetterGrade={gradeInfo.showLetterGrade}
+                                    />
+                                </div>
+                            )}
+
+                        {/* Grade Target Calculator - All possibilities */}
+                        {gradeInfo.grade &&
+                            (gradeInfo.showPercentage || gradeInfo.showLetterGrade) && (
+                                <GradeCalculator grade={gradeInfo.grade} />
+                            )}
+                    </section>
                 )}
 
-                {/* Progress Visualization */}
-                {tasks.length > 0 && <ProgressVisualization tasks={tasks} />}
+                {/* ── Progress ────────────────────────────────────────────────── */}
+                {tasks.length > 0 && (
+                    <section className="space-y-3">
+                        <SectionHeading count={tasks.length}>Task progress</SectionHeading>
+                        <ProgressVisualization tasks={tasks} />
+                    </section>
+                )}
 
-                {/* Daily CS Quiz */}
-                <div data-onboarding="quiz">
-                    <DailyQuiz />
-                </div>
-
-                {/* Quote + Advice */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <QuoteCard />
-                    <AdviceCard />
-                </div>
+                {/* ── A breather ──────────────────────────────────────────────── */}
+                <section className="space-y-3">
+                    <SectionHeading>Take a breather</SectionHeading>
+                    <div data-onboarding="quiz">
+                        <DailyQuiz />
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <QuoteCard />
+                        <AdviceCard />
+                    </div>
+                </section>
             </div>
         </ErrorBoundary>
     );

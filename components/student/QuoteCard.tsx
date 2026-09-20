@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Quote, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { rise } from "@/lib/ui/motion";
 
 const QUOTES = [
     {
@@ -40,6 +41,7 @@ const QUOTES = [
 ] as const;
 
 export function QuoteCard() {
+    const reduce = useReducedMotion();
     const [quote, setQuote] = useState(
         () => QUOTES[Math.floor(Math.random() * QUOTES.length)]!
     );
@@ -55,26 +57,26 @@ export function QuoteCard() {
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.08, ease: [0.4, 0, 0.2, 1] }}
+            variants={reduce ? undefined : rise}
+            initial={reduce ? undefined : "hidden"}
+            animate={reduce ? undefined : "show"}
             className="h-full"
         >
             <Card className="h-full">
                 <CardHeader className="pb-2 pt-4">
                     <div className="flex items-center justify-between">
                         <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                            <Quote size={14} className="text-[hsl(38,92%,60%)]" />
+                            <Quote size={14} className="text-[hsl(var(--accent-role))]" />
                             Quote
                         </CardTitle>
                         <button
                             onClick={nextQuote}
-                            className="rounded p-1 text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
+                            className="flex h-8 w-8 items-center justify-center rounded-md text-[--color-muted-foreground] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[--color-foreground]"
                             aria-label="Next quote"
                         >
                             <motion.span
                                 animate={{ rotate: rotDeg }}
-                                transition={{ duration: 0.55, ease: "easeInOut" }}
+                                transition={{ duration: reduce ? 0 : 0.55, ease: "easeInOut" }}
                                 style={{ display: "inline-flex" }}
                             >
                                 <RefreshCw size={13} />
@@ -90,18 +92,18 @@ export function QuoteCard() {
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -6 }}
-                            transition={{ duration: 0.28 }}
+                            transition={{ duration: reduce ? 0 : 0.28 }}
                         >
                             <p className="text-sm leading-relaxed text-[--color-foreground]">
-                                <span className="text-[hsl(38,92%,55%)] font-serif text-base mr-0.5">
+                                <span className="mr-0.5 font-serif text-base text-[hsl(var(--accent-role))]">
                                     &ldquo;
                                 </span>
                                 {quote.q}
-                                <span className="text-[hsl(38,92%,55%)] font-serif text-base ml-0.5">
+                                <span className="ml-0.5 font-serif text-base text-[hsl(var(--accent-role))]">
                                     &rdquo;
                                 </span>
                             </p>
-                            <p className="mt-2 text-xs font-medium text-[hsl(38,92%,55%)]">
+                            <p className="mt-2 text-xs font-medium text-[hsl(var(--accent-role))]">
                                 — {quote.a}
                             </p>
                         </motion.div>

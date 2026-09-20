@@ -6,22 +6,20 @@
 import { NextResponse }          from "next/server";
 import { requireRole }           from "@/lib/auth/session";
 import { db }                    from "@/lib/db/prisma";
+import { resolveTargetSection, activeOfferingForSection } from "@/lib/auth/scope";
 
 // ── GET — list sessions ───────────────────────────────────────────────────────
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("CLASSADMIN");
-
-    if (!session.sectionId) {
-      return NextResponse.json(
-        { error: "Class admin has no section assigned" },
-        { status: 400 },
-      );
-    }
+    const session = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
+    const sectionId = await resolveTargetSection(
+      session,
+      new URL(request.url).searchParams.get("sectionId"),
+    );
 
     const sessions = await db.labSession.findMany({
-      where:   { section_id: session.sectionId },
+      where:   { section_id: sectionId },
       orderBy: [{ session_date: "desc" }, { session_number: "asc" }],
       select: {
         id:             true,
@@ -48,21 +46,16 @@ export async function GET(): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("CLASSADMIN");
+    const session = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
 
-    if (!session.sectionId) {
-      return NextResponse.json(
-        { error: "Class admin has no section assigned" },
-        { status: 400 },
-      );
-    }
-
-    let body: { sessionDate?: string; sessionNumber?: number };
+    let body: { sessionDate?: string; sessionNumber?: number; sectionId?: string };
     try {
-      body = (await request.json()) as { sessionDate?: string; sessionNumber?: number };
+      body = (await request.json()) as { sessionDate?: string; sessionNumber?: number; sectionId?: string };
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
+
+    const sectionId = await resolveTargetSection(session, body.sectionId);
 
     if (!body.sessionDate || !body.sessionNumber) {
       return NextResponse.json({ error: "sessionDate and sessionNumber are required" }, { status: 400 });
@@ -80,11 +73,22 @@ export async function POST(request: Request): Promise<Response> {
       Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()),
     );
 
+    // A session belongs to a term, not just a section — without the offering
+    // it would never appear in any grade or attendance calculation.
+    const offering = await activeOfferingForSection(sectionId);
+    if (!offering) {
+      return NextResponse.json(
+        { error: "This class is not currently being taught, so attendance cannot be recorded for it." },
+        { status: 409 },
+      );
+    }
+
     // Insert unlocked session — duplicate check handled by unique constraint
     try {
       const labSession = await db.labSession.create({
         data: {
-          section_id:     session.sectionId,
+          section_id:     sectionId,
+          offering_id:    offering.id,
           session_date:   sessionDate,
           session_number: body.sessionNumber,
         },

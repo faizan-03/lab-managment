@@ -14,7 +14,7 @@ import { hashPassword }     from "@/lib/auth/password";
 import { writeAuditLog, getIpAddress } from "@/lib/db/audit";
 
 const bodySchema = z.object({
-  email:           z.string().trim().email(),
+  email:           z.string().trim().toLowerCase().email(),
   code:            z.string().trim().length(6).regex(/^\d{6}$/),
   newPassword:     z.string().min(8, "Password must be at least 8 characters").max(100),
   confirmPassword: z.string(),

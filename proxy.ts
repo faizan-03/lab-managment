@@ -13,8 +13,13 @@
  * RBAC table (API routes — enforced here):
  *   /api/auth/*         → public  (login, refresh, OTP)
  *   /api/student/*      → STUDENT | CLASSADMIN | ADMIN
- *   /api/classadmin/*   → CLASSADMIN | ADMIN
- *   /api/admin/*        → ADMIN
+ *   /api/classadmin/*   → CLASSADMIN | LAB_ATTENDANT | ADMIN
+ *   /api/admin/*        → ADMIN | LAB_ATTENDANT
+ *
+ * The admin prefix grants REACHABILITY, not authority. Every route beneath it
+ * either scopes its data to the offerings the caller instructs (lib/auth/scope)
+ * or re-asserts ADMIN itself. An attendant hitting an admin-only route gets a
+ * 403 from the route, not from here.
  *
  * Page routes /(auth)/* are public; all others require authentication.
  * Role-specific page rendering is handled by layout.tsx guards, not middleware.
@@ -64,11 +69,15 @@ const PRE_VERIFIED_ALLOWED = new Set([
 
 /** API route → minimum required roles. */
 const API_ROLE_MAP: Array<{ prefix: string; roles: Role[] }> = [
-  { prefix: "/api/admin",      roles: ["ADMIN"] },
-  { prefix: "/api/classadmin", roles: ["CLASSADMIN", "ADMIN"] },
+  // LAB_ATTENDANT reaches the admin surface, but every route under it either
+  // scopes its data to the classes he teaches or re-asserts ADMIN on its own.
+  // This prefix grants reachability, not authority.
+  { prefix: "/api/admin",      roles: ["ADMIN", "LAB_ATTENDANT"] },
+  { prefix: "/api/classadmin", roles: ["CLASSADMIN", "LAB_ATTENDANT", "ADMIN"] },
   { prefix: "/api/student",    roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
-  // Chat presence heartbeat — any authenticated, verified user
-  { prefix: "/api/chat",       roles: ["STUDENT", "CLASSADMIN", "ADMIN"] },
+  // Chat presence heartbeat — any authenticated, verified user. Instructors
+  // included: their online state is what suppresses the offline e-mail.
+  { prefix: "/api/chat",       roles: ["STUDENT", "CLASSADMIN", "LAB_ATTENDANT", "ADMIN"] },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
+import { resolveScope, offeringWhere } from "@/lib/auth/scope";
 import { db } from "@/lib/db/prisma";
 
 export async function GET(request: Request) {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
+  if (!session || (session.role !== "ADMIN" && session.role !== "LAB_ATTENDANT")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const scope = await resolveScope(session);
 
   const { searchParams } = new URL(request.url);
   const now = new Date();
@@ -29,9 +31,12 @@ export async function GET(request: Request) {
           gte: startDate,
           lte: endDate,
         },
+        assignments: { some: offeringWhere(scope) },
       },
       include: {
         assignments: {
+          // Only the caller's own classes are listed under each deadline.
+          where: offeringWhere(scope),
           include: {
             section: {
               select: { name: true },

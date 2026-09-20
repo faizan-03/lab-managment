@@ -11,7 +11,7 @@ import { apiError } from "@/lib/api/errors";
 export async function GET(): Promise<Response> {
   try {
     const session = await requireRole("STUDENT", "CLASSADMIN");
-    const [wrapped, open] = await Promise.all([getStudentWrapped(session.userId), isWrapUpOpen()]);
+    const [wrapped, open] = await Promise.all([getStudentWrapped(session.userId), isWrapUpOpen(session.userId)]);
     return NextResponse.json({ wrapped, open });
   } catch (error) {
     return apiError(error, "[student/wrapped GET]");

@@ -2,18 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { dashboardPathForUnknown } from "@/lib/auth/dashboard";
 import { toast } from "sonner";
-import { Loader2, Mail } from "lucide-react";
+import { Loader2, Mail, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SetupScreen } from "@/components/auth/SetupScreen";
 
 export default function VerifyOtpPage() {
   const router = useRouter();
@@ -61,13 +56,7 @@ export default function VerifyOtpPage() {
       } else {
         toast.success("Email verified!");
 
-        const role = data.user?.role ?? "STUDENT";
-        const dashMap: Record<string, string> = {
-          ADMIN: "/admin/dashboard",
-          CLASSADMIN: "/classadmin/dashboard",
-          STUDENT: "/student/dashboard",
-        };
-        router.push(dashMap[role] ?? "/student/dashboard");
+        router.push(dashboardPathForUnknown(data.user?.role));
       }
     } catch {
       toast.error("Network error");
@@ -77,29 +66,34 @@ export default function VerifyOtpPage() {
   }
 
   return (
-    <div className="flex justify-center">
-    <Card className="w-full max-w-sm">
-      <CardHeader className="text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[--color-primary]/10">
-          <Mail className="text-[--color-primary]" size={24} />
+    <SetupScreen
+      step={3}
+      icon={<Mail size={18} />}
+      title="Verify your email"
+      description="The last step. Send yourself a 6-digit code and enter it below."
+    >
+      <div className="space-y-5">
+        {/* Nothing can be typed below until a code has been asked for, so this
+            comes first — and stays, because codes get lost. */}
+        <div className="space-y-2">
+          <Button
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={sendOtp}
+            disabled={sending}
+          >
+            {sending ? <Loader2 className="animate-spin" size={16} /> : <Send size={16} />}
+            {sending ? "Sending…" : "Send code to my email"}
+          </Button>
+          <p className="t-caption text-center">
+            Nothing in your inbox? Send it again.
+          </p>
         </div>
-        <CardTitle>Verify your email</CardTitle>
-        <CardDescription>
-          Enter the 6-digit code sent to your university email
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={sendOtp}
-          disabled={sending}
-        >
-          {sending && <Loader2 className="animate-spin" size={16} />}
-          {sending ? "Sending…" : "Send OTP"}
-        </Button>
 
-        <form onSubmit={handleVerify} className="space-y-4">
+        <div className="rule-fade" />
+
+        <form onSubmit={handleVerify} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="code">Verification Code</Label>
             <Input
@@ -111,17 +105,16 @@ export default function VerifyOtpPage() {
               placeholder="000000"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              className="text-center tracking-widest text-lg"
+              className="h-14 text-center text-2xl tracking-[0.4em]"
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading && <Loader2 className="animate-spin" size={16} />}
             {loading ? "Verifying…" : "Verify"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
-    </div>
+      </div>
+    </SetupScreen>
   );
 }

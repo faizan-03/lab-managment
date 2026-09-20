@@ -9,20 +9,12 @@
  */
 
 import { NextResponse } from "next/server";
+import { apiError } from "@/lib/api/errors";
 import { requireRole } from "@/lib/auth/session";
 import { getIpAddress } from "@/lib/db/audit";
 import { parseBody } from "@/lib/validations/auth";
 import { sendMessageSchema } from "@/lib/validations/chat";
 import { getStudentThread, sendMessage } from "@/lib/services/chatService";
-
-function handleError(error: unknown, tag: string): Response {
-  if (error instanceof Error) {
-    if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });
-    if (error.name === "ForbiddenError") return NextResponse.json({ error: error.message }, { status: 403 });
-  }
-  console.error(tag, error);
-  return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-}
 
 export async function GET(): Promise<Response> {
   try {
@@ -30,7 +22,7 @@ export async function GET(): Promise<Response> {
     const thread = await getStudentThread(session.userId);
     return NextResponse.json(thread);
   } catch (error) {
-    return handleError(error, "[student/chat GET]");
+    return apiError(error, "[student/chat GET]");
   }
 }
 
@@ -50,6 +42,6 @@ export async function POST(request: Request): Promise<Response> {
 
     return NextResponse.json({ message }, { status: 201 });
   } catch (error) {
-    return handleError(error, "[student/chat POST]");
+    return apiError(error, "[student/chat POST]");
   }
 }

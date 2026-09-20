@@ -6,6 +6,7 @@
 
 import { NextResponse }      from "next/server";
 import { requireRole }       from "@/lib/auth/session";
+import { requireScopedStaff, assertSectionAccess } from "@/lib/auth/scope";
 import { getIpAddress }      from "@/lib/db/audit";
 import { getAllTasks }        from "@/lib/db/tasks";
 import { createTask, assignTaskToSections } from "@/lib/services/taskService";
@@ -19,6 +20,9 @@ const createTaskBodySchema = z.object({
   description: z.string().min(1).max(5000),
   deadline:    z.string().datetime({ message: "deadline must be an ISO 8601 datetime" }),
   guidelines:  z.string().max(5000).optional(),
+  courseId:    z.string().min(1, "A course is required"),
+  // Coerced because multipart form fields always arrive as strings.
+  totalMarks:  z.coerce.number().int().min(1).max(100),
 });
 
 const assignBodySchema = z.object({
@@ -30,8 +34,8 @@ const assignBodySchema = z.object({
 
 export async function GET(_request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
-    const tasks = await getAllTasks();
+    const { session, scope } = await requireScopedStaff();
+    const tasks = await getAllTasks(scope, session.userId);
     return NextResponse.json({ tasks });
   } catch (error) {
     if (error instanceof Error) {
@@ -47,7 +51,7 @@ export async function GET(_request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const ip      = getIpAddress(request);
     const { searchParams } = new URL(request.url);
     const action  = searchParams.get("action");
@@ -61,6 +65,10 @@ export async function POST(request: Request): Promise<Response> {
       const parsed = assignBodySchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, { status: 400 });
+      }
+      // A task may only be assigned to classes the caller actually teaches.
+      for (const sectionId of parsed.data.sectionIds) {
+        await assertSectionAccess(session, sectionId);
       }
       const result = await assignTaskToSections({
         taskId:     parsed.data.taskId,
@@ -89,6 +97,8 @@ export async function POST(request: Request): Promise<Response> {
         description: formData.get("description"),
         deadline:    formData.get("deadline"),
         guidelines:  formData.get("guidelines") ?? undefined,
+        courseId:    formData.get("courseId"),
+        totalMarks:  formData.get("totalMarks"),
       };
 
       const parsed = createTaskBodySchema.safeParse(rawBody);
@@ -136,12 +146,17 @@ export async function POST(request: Request): Promise<Response> {
       description:     taskData.description,
       deadline:        new Date(taskData.deadline),
       guidelines:      taskData.guidelines,
+      courseId:        taskData.courseId,
+      totalMarks:      taskData.totalMarks,
       pdfStoragePath,
       createdBy:       session.userId,
       ipAddress:       ip,
     });
 
     // Assign to sections if provided
+    for (const sectionId of sectionIds) {
+      await assertSectionAccess(session, sectionId);
+    }
     if (sectionIds.length > 0) {
       await assignTaskToSections({
         taskId: task.id,

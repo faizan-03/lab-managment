@@ -6,6 +6,10 @@
 
 import { NextResponse }     from "next/server";
 import { requireRole }      from "@/lib/auth/session";
+import {
+  requireScopedStaff, offeringWhere,
+  assertStudentRequestAccess, assertCorrectionRequestAccess,
+} from "@/lib/auth/scope";
 import { getIpAddress }     from "@/lib/db/audit";
 import { db }               from "@/lib/db/prisma";
 import { reviewRequestSchema } from "@/lib/validations/attendance";
@@ -23,11 +27,12 @@ const reviewBodySchema = reviewRequestSchema.extend({
 
 export async function GET(_request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { scope } = await requireScopedStaff();
 
     const [studentRequests, correctionRequests] = await Promise.all([
       db.studentRequest.findMany({
-        where:   { status: "PENDING" },
+        // Requests route to whoever owns the class they were raised in.
+        where:   { status: "PENDING", ...offeringWhere(scope) },
         orderBy: { created_at: "asc" },
         include: {
           submitter: { select: { name: true, email: true } },
@@ -35,7 +40,8 @@ export async function GET(_request: Request): Promise<Response> {
         },
       }),
       db.attendanceUpdateRequest.findMany({
-        where:   { status: "PENDING" },
+        // Corrections reach their term through the session they refer to.
+        where:   { status: "PENDING", lab_session: offeringWhere(scope) },
         orderBy: { created_at: "asc" },
         include: {
           requestor:   { select: { name: true, email: true } },
@@ -60,7 +66,7 @@ export async function GET(_request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const ip      = getIpAddress(request);
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
@@ -87,6 +93,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (type === "attendance") {
+      await assertCorrectionRequestAccess(session, requestId);
       await reviewAttendanceCorrectionRequest({
         requestId,
         reviewedBy: session.userId,
@@ -94,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
         ipAddress:  ip,
       });
     } else {
+      await assertStudentRequestAccess(session, requestId);
       await reviewStudentRequest({
         requestId,
         reviewedBy: session.userId,

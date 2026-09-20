@@ -3,7 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Loader2, Trash2, CalendarDays, Users, Lock, Unlock } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  Plus,
+  Loader2,
+  Trash2,
+  CalendarDays,
+  Users,
+  Lock,
+  Unlock,
+  ChevronRight,
+  X,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +23,11 @@ import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Select } from "@/components/ui/select-dark";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowActions } from "@/components/ui/toolbar";
+import { Tooltip } from "@/components/ui/tooltip";
+import { rise, stagger } from "@/lib/ui/motion";
 
 type Session = {
   id: string;
@@ -30,6 +46,7 @@ export default function ClassAdminSessionsPage() {
   const [showForm, setShowForm] = useState(false);
   const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [sessionNum, setSessionNum] = useState<1 | 2>(1);
+  const reduce = useReducedMotion();
 
   // Deletion state
   const [sessionToDelete, setSessionToDelete] = useState<Session | null>(null);
@@ -104,152 +121,195 @@ export default function ClassAdminSessionsPage() {
   }
 
   return (
-    <div className="max-w-3xl space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Sessions</h1>
-          <p className="text-sm text-[--color-muted-foreground] mt-0.5">Manage lab attendance sessions</p>
-        </div>
-        <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-          <Plus size={14} className="mr-1" /> New Session
-        </Button>
-      </div>
+    <motion.div
+      variants={reduce ? undefined : stagger}
+      initial={reduce ? undefined : "hidden"}
+      animate={reduce ? undefined : "show"}
+      className="max-w-3xl space-y-5"
+    >
+      <motion.div variants={reduce ? undefined : rise}>
+        <PageHeader
+          title="Sessions"
+          description="A class duty: each lab class your section sits is a session. Open one to mark it, then lock it so the record is final."
+          actions={
+            <Button size="sm" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? (
+                <>
+                  <X size={14} /> Close
+                </>
+              ) : (
+                <>
+                  <Plus size={14} /> New session
+                </>
+              )}
+            </Button>
+          }
+        />
+      </motion.div>
 
       {/* Create Form */}
       {showForm && (
-        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-          <CardHeader className="border-b border-[--color-border]/50 pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CalendarDays size={15} className="text-primary" />
-              Create New Session
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleCreate} className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="s-date">Session Date</Label>
-                <Input
-                  id="s-date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="s-num">Session Number</Label>
-                <Select
-                  id="s-num"
-                  value={sessionNum}
-                  onChange={(e) =>
-                    setSessionNum(Number(e.target.value) as 1 | 2)
-                  }
-                >
-                  <option value={1}>Session 1</option>
-                  <option value={2}>Session 2</option>
-                </Select>
-              </div>
-              <div className="col-span-2 flex gap-2">
-                <Button type="submit" disabled={creating} className="flex-1">
-                  {creating && (
-                    <Loader2 size={14} className="animate-spin mr-1" />
-                  )}
-                  {creating ? "Creating…" : "Create & Open"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+        <motion.div
+          variants={reduce ? undefined : rise}
+          initial={reduce ? undefined : "hidden"}
+          animate={reduce ? undefined : "show"}
+        >
+          <Card className="border-[hsl(var(--accent-role)/0.35)]">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-[--color-muted-foreground]">
+                <CalendarDays size={14} aria-hidden />
+                New session
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreate} className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-date">Session date</Label>
+                  <Input
+                    id="s-date"
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-num">Session number</Label>
+                  <Select
+                    id="s-num"
+                    value={sessionNum}
+                    onChange={(e) =>
+                      setSessionNum(Number(e.target.value) as 1 | 2)
+                    }
+                  >
+                    <option value={1}>Session 1</option>
+                    <option value={2}>Session 2</option>
+                  </Select>
+                </div>
+                <div className="flex gap-2 sm:col-span-2">
+                  <Button type="submit" disabled={creating} className="flex-1">
+                    {creating && (
+                      <Loader2 size={14} className="animate-spin" />
+                    )}
+                    {creating ? "Creating…" : "Create & open"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowForm(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </motion.div>
       )}
 
       {/* Sessions List */}
-      <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-        <CardHeader className="border-b border-[--color-border]/50 pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CalendarDays size={15} className="text-primary" />
-            All Sessions
-            <span className="text-xs font-normal text-[--color-muted-foreground]">({sessions.length})</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="p-4">
+      <motion.section variants={reduce ? undefined : rise} className="space-y-3">
+        <SectionHeading count={loading ? undefined : sessions.length}>
+          All sessions
+        </SectionHeading>
+
+        {loading ? (
+          <Card>
+            <CardContent className="p-4">
               <TableSkeleton cols={4} rows={5} />
-            </div>
-          ) : sessions.length === 0 ? (
-            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">
-              No sessions yet. Create one to get started.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-            <div className="min-w-120">
-              {/* Header */}
-              <div className="grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]/50">
-                <span>Date</span>
-                <span>Session</span>
-                <span>Students</span>
-                <span>Status</span>
-                <span />
-              </div>
-              <ul>
-                {sessions.map((s, idx) => (
+            </CardContent>
+          </Card>
+        ) : sessions.length === 0 ? (
+          <EmptyState
+            icon={<CalendarDays size={20} />}
+            title="No sessions yet"
+            hint="Create a session for the lab your section is sitting, then mark attendance against it."
+            action={
+              <Button size="sm" onClick={() => setShowForm(true)}>
+                <Plus size={14} /> New session
+              </Button>
+            }
+          />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              <ul className="divide-y divide-[--color-border]">
+                {sessions.map((s) => (
                   <li
                     key={s.id}
-                    className={`grid grid-cols-[1fr_80px_80px_100px_56px] gap-3 items-center px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
+                    className="group flex items-center gap-2 pr-2 transition-colors hover:bg-[hsl(var(--surface-2))] sm:pr-3"
                   >
-                    {/* Clickable row */}
                     <button
                       type="button"
-                      className="text-left text-sm font-medium hover:text-primary transition-colors flex items-center gap-2 cursor-pointer"
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-3 text-left sm:px-5"
                       onClick={() =>
                         router.push(`/classadmin/attendance/sessions/${s.id}`)
                       }
                     >
-                      <div className={`p-1 rounded ${s.is_locked ? "bg-green-500/10" : "bg-blue-500/10"}`}>
-                        {s.is_locked ? <Lock size={11} className="text-green-400" /> : <Unlock size={11} className="text-blue-400" />}
-                      </div>
-                      {new Date(s.session_date).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
+                      <span
+                        aria-hidden
+                        className={
+                          s.is_locked
+                            ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--success-surface))] text-[hsl(var(--success))]"
+                            : "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent-role)/0.12)] text-[hsl(var(--accent-role))]"
+                        }
+                      >
+                        {s.is_locked ? <Lock size={14} /> : <Unlock size={14} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">
+                          {new Date(s.session_date).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                          <span className="ml-2 font-normal text-[--color-muted-foreground]">
+                            · Session {s.session_number}
+                          </span>
+                        </span>
+                        <span className="t-caption flex items-center gap-1">
+                          <Users size={11} aria-hidden />
+                          {s._count.attendance_records} marked
+                        </span>
+                      </span>
                     </button>
-                    <span className="text-sm text-[--color-muted-foreground] font-medium">
-                      #{s.session_number}
-                    </span>
-                    <span className="text-sm text-[--color-muted-foreground] flex items-center gap-1">
-                      <Users size={11} />{s._count.attendance_records}
-                    </span>
-                    <Badge variant={s.is_locked ? "success" : "secondary"}>
+
+                    <Badge
+                      variant={s.is_locked ? "success" : "info"}
+                      className="shrink-0"
+                    >
                       {s.is_locked ? "Locked" : "Open"}
                     </Badge>
-                    {/* Delete button — triggers AlertDialog */}
-                    <button
-                      type="button"
-                      title="Delete session"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSessionToDelete(s);
-                      }}
-                      className="flex items-center justify-center h-8 w-8 rounded-md transition-colors text-[--color-muted-foreground] hover:bg-red-600/10 hover:text-red-500 cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+
+                    <RowActions>
+                      <Tooltip label="Delete session">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete session ${s.session_number} on ${new Date(s.session_date).toLocaleDateString("en-GB")}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSessionToDelete(s);
+                          }}
+                          className="hover:bg-[hsl(var(--danger-surface))] hover:text-[hsl(var(--destructive))]"
+                        >
+                          <Trash2 size={14} />
+                        </Button>
+                      </Tooltip>
+                    </RowActions>
+
+                    <ChevronRight
+                      size={15}
+                      aria-hidden
+                      className="hidden shrink-0 text-[--color-muted-foreground] sm:block"
+                    />
                   </li>
                 ))}
               </ul>
-            </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+        )}
+      </motion.section>
 
       <AlertDialog
         isOpen={!!sessionToDelete}
@@ -261,6 +321,6 @@ export default function ClassAdminSessionsPage() {
         confirmText="Delete Session"
         isDestructive
       />
-    </div>
+    </motion.div>
   );
 }

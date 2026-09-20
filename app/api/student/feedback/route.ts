@@ -19,7 +19,7 @@ import { apiError } from "@/lib/api/errors";
 export async function GET(): Promise<Response> {
   try {
     const session = await requireRole("STUDENT", "CLASSADMIN");
-    const [feedback, open] = await Promise.all([getOwnFeedback(session.userId), isWrapUpOpen()]);
+    const [feedback, open] = await Promise.all([getOwnFeedback(session.userId), isWrapUpOpen(session.userId)]);
     return NextResponse.json({ feedback, open });
   } catch (error) {
     return apiError(error, "[student/feedback GET]");

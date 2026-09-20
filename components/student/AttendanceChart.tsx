@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatusDot } from "@/components/ui/status-dot";
 import type { AttendanceRecord } from "@/hooks/useStudentData";
 
 type AttendanceChartProps = {
@@ -47,49 +48,46 @@ export function AttendanceChart({ records }: AttendanceChartProps) {
 
     return (
         <Card>
-            <CardHeader>
-                <CardTitle className="text-base">Attendance Trend</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-4">
+            <CardContent className="py-5">
+                <div className="space-y-5">
                     {chartData.map((data) => (
                         <div key={data.month} className="space-y-2">
-                            <div className="flex items-center justify-between text-xs">
-                                <span className="text-[--color-muted-foreground] font-medium">
+                            <div className="flex items-center justify-between gap-3 text-xs">
+                                <span className="font-medium text-[--color-foreground]">
                                     {data.month}
                                 </span>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[--color-muted-foreground]">
+                                <div className="flex items-center gap-2.5">
+                                    <span className="tabular-nums text-[--color-muted-foreground]">
                                         {data.present + data.late}/{data.total}
                                     </span>
                                     <Badge
                                         variant={data.percentage >= 75 ? "success" : "destructive"}
-                                        className="text-[10px] px-1.5 py-0"
+                                        className="tabular-nums"
                                     >
                                         {data.percentage}%
                                     </Badge>
                                 </div>
                             </div>
 
-                            {/* Stacked bar */}
-                            <div className="h-6 w-full rounded-full bg-[hsl(220_16%_16%)] overflow-hidden flex">
+                            {/* Stacked bar — width is relative to the busiest month */}
+                            <div className="flex h-5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
                                 {data.present > 0 && (
                                     <div
-                                        className="bg-[hsl(152_60%_50%)] transition-all duration-500"
+                                        className="bg-[hsl(var(--success))] transition-[width] duration-500"
                                         style={{ width: `${(data.present / maxTotal) * 100}%` }}
                                         title={`Present: ${data.present}`}
                                     />
                                 )}
                                 {data.late > 0 && (
                                     <div
-                                        className="bg-[hsl(38_92%_55%)] transition-all duration-500"
+                                        className="bg-[hsl(var(--warning))] transition-[width] duration-500"
                                         style={{ width: `${(data.late / maxTotal) * 100}%` }}
                                         title={`Late: ${data.late}`}
                                     />
                                 )}
                                 {data.absent > 0 && (
                                     <div
-                                        className="bg-[hsl(0_72%_55%)] transition-all duration-500"
+                                        className="bg-[hsl(var(--destructive))] transition-[width] duration-500"
                                         style={{ width: `${(data.absent / maxTotal) * 100}%` }}
                                         title={`Absent: ${data.absent}`}
                                     />
@@ -100,19 +98,19 @@ export function AttendanceChart({ records }: AttendanceChartProps) {
                 </div>
 
                 {/* Legend */}
-                <div className="flex items-center justify-center gap-4 mt-6 pt-4 border-t border-[--color-border]">
-                    <div className="flex items-center gap-1.5 text-xs">
-                        <div className="h-2 w-2 rounded-full bg-[hsl(152_60%_50%)]" />
-                        <span className="text-[--color-muted-foreground]">Present</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs">
-                        <div className="h-2 w-2 rounded-full bg-[hsl(38_92%_55%)]" />
-                        <span className="text-[--color-muted-foreground]">Late</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs">
-                        <div className="h-2 w-2 rounded-full bg-[hsl(0_72%_55%)]" />
-                        <span className="text-[--color-muted-foreground]">Absent</span>
-                    </div>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[--color-border] pt-4">
+                    <span className="t-caption flex items-center gap-1.5">
+                        <StatusDot tone="success" />
+                        Present
+                    </span>
+                    <span className="t-caption flex items-center gap-1.5">
+                        <StatusDot tone="warning" />
+                        Late
+                    </span>
+                    <span className="t-caption flex items-center gap-1.5">
+                        <StatusDot tone="danger" />
+                        Absent
+                    </span>
                 </div>
             </CardContent>
         </Card>

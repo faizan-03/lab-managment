@@ -21,6 +21,8 @@ import type { AttendanceStatus } from "@prisma/client";
 import { z }                     from "zod";
 import { db }                    from "@/lib/db/prisma";
 import { writeAuditLog }         from "@/lib/db/audit";
+import { syncMemberJoin } from "@/lib/services/offeringService";
+import { activeOfferingForSection } from "@/lib/auth/scope";
 import { hashPassword }          from "@/lib/auth/password";
 import {
   addStudentPayloadSchema,
@@ -67,10 +69,15 @@ export async function submitStudentRequest(
     throw new Error(`Invalid payload for ${params.type} request: ${parseResult.error.message}`);
   }
 
+  // Stamp the term the request belongs to. This is what routes it to the
+  // instructor who owns the class, rather than to every admin.
+  const offering = await activeOfferingForSection(params.sectionId);
+
   const request = await db.studentRequest.create({
     data: {
       type:         params.type,
       section_id:   params.sectionId,
+      offering_id:  offering?.id ?? null,
       requested_by: params.requestedBy,
       payload:      params.payload,
     },
@@ -156,6 +163,8 @@ async function executeStudentRequestApproval(
     const email        = `${payload.roll_number}@uog.edu.pk`;
     const passwordHash = await hashPassword(payload.roll_number);
 
+    const addedStudentIds: string[] = [];
+
     await db.$transaction(async (tx) => {
       const updateResult = await tx.studentRequest.updateMany({
         where: { id: request.id, status: "PENDING" },
@@ -179,6 +188,8 @@ async function executeStudentRequestApproval(
         select: { id: true },
       });
 
+      addedStudentIds.push(newStudent.id);
+
       // Enroll the new student in every task already assigned to this section
       // so they appear in all previous tasks with a default PENDING status.
       const assignedTasks = await tx.taskAssignment.findMany({
@@ -197,6 +208,8 @@ async function executeStudentRequestApproval(
         });
       }
     });
+
+    await syncMemberJoin(request.section_id, addedStudentIds);
 
     await Promise.all([
       writeAuditLog({

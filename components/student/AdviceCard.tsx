@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Lightbulb, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { rise } from "@/lib/ui/motion";
 
 export function AdviceCard() {
+    const reduce = useReducedMotion();
     const [advice, setAdvice] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [rotDeg, setRotDeg] = useState(0);
@@ -36,27 +38,27 @@ export function AdviceCard() {
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.16, ease: [0.4, 0, 0.2, 1] }}
+            variants={reduce ? undefined : rise}
+            initial={reduce ? undefined : "hidden"}
+            animate={reduce ? undefined : "show"}
             className="h-full"
         >
             <Card className="h-full">
                 <CardHeader className="pb-2 pt-4">
                     <div className="flex items-center justify-between">
                         <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                            <Lightbulb size={14} className="text-[hsl(185,70%,55%)]" />
+                            <Lightbulb size={14} className="text-[hsl(var(--info))]" />
                             Advice
                         </CardTitle>
                         <button
                             onClick={fetchAdvice}
                             disabled={loading}
-                            className="rounded p-1 text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-primary] focus-visible:ring-offset-2 focus-visible:ring-offset-[--color-card]"
+                            className="flex h-8 w-8 items-center justify-center rounded-md text-[--color-muted-foreground] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[--color-foreground] disabled:opacity-40"
                             aria-label="Refresh advice"
                         >
                             <motion.span
                                 animate={{ rotate: rotDeg }}
-                                transition={{ duration: 0.55, ease: "easeInOut" }}
+                                transition={{ duration: reduce ? 0 : 0.55, ease: "easeInOut" }}
                                 style={{ display: "inline-flex" }}
                             >
                                 <RefreshCw size={13} />
@@ -76,8 +78,8 @@ export function AdviceCard() {
                                 transition={{ duration: 0.15 }}
                                 className="space-y-2"
                             >
-                                <div className="h-3 w-full rounded bg-[hsl(220_16%_18%)] animate-pulse" />
-                                <div className="h-3 w-4/5 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
+                                <div className="h-3 w-full animate-pulse rounded bg-[hsl(var(--surface-3))]" />
+                                <div className="h-3 w-4/5 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
                             </motion.div>
                         ) : advice ? (
                             <motion.p
@@ -85,7 +87,7 @@ export function AdviceCard() {
                                 initial={{ opacity: 0, y: 8 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -6 }}
-                                transition={{ duration: 0.28 }}
+                                transition={{ duration: reduce ? 0 : 0.28 }}
                                 className="text-sm leading-relaxed text-[--color-foreground]"
                             >
                                 {advice}

@@ -5,6 +5,7 @@
  */
 
 import { db } from "@/lib/db/prisma";
+import { sectionWhere, type OfferingScope } from "@/lib/auth/scope";
 
 export type SectionRecord = {
   id:         string;
@@ -14,8 +15,14 @@ export type SectionRecord = {
   updated_at: Date;
 };
 
-export async function getAllSections(): Promise<SectionRecord[]> {
+/**
+ * Sections the caller may see. `scope` is required rather than optional: an
+ * omitted filter here would list every class in the university, and making it
+ * mandatory turns that mistake into a compile error.
+ */
+export async function getAllSections(scope: OfferingScope): Promise<SectionRecord[]> {
   return db.section.findMany({
+    where: sectionWhere(scope),
     orderBy: { name: "asc" },
   });
 }

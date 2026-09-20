@@ -1,20 +1,26 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/* ── Card ─────────────────────────────────────────────────────────────────── */
+/**
+ * Card
+ *
+ * The surface everything else sits on. Depth comes from `elev-1` — a lighter
+ * surface plus a one-pixel top hairline — rather than shadow, because shadow
+ * against a near-black page is invisible.
+ *
+ * `interactive` opts a card into hover lift. Cards that are not themselves a
+ * target should not move under the cursor: it implies a click that does nothing.
+ */
 const Card = React.forwardRef<
   HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
+  React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }
+>(({ className, interactive, ...props }, ref) => (
   <div
     ref={ref}
     className={cn(
-      // Base surface
-      "rounded-xl border border-[--color-border] bg-[--color-card] text-[--color-card-foreground]",
-      // Depth: a faint glow + inner highlight on top edge
-      "shadow-[0_1px_0_0_hsl(var(--primary)/0.06)_inset,0_4px_24px_-4px_hsl(220_20%_4%/0.7)]",
-      // Hover lift
-      "transition-shadow duration-200 hover:shadow-[0_1px_0_0_hsl(var(--primary)/0.10)_inset,0_8px_32px_-4px_hsl(220_20%_4%/0.8)]",
+      "rounded-xl border border-[--color-border] text-[--color-card-foreground]",
+      "elev-1",
+      interactive && "elev-hover cursor-pointer",
       className,
     )}
     {...props}
@@ -22,58 +28,42 @@ const Card = React.forwardRef<
 ));
 Card.displayName = "Card";
 
-/* ── CardHeader ──────────────────────────────────────────────────────────── */
 const CardHeader = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-6 pb-4", className)}
+    className={cn("flex flex-col space-y-1 p-5 pb-3", className)}
     {...props}
   />
 ));
 CardHeader.displayName = "CardHeader";
 
-/* ── CardTitle ───────────────────────────────────────────────────────────── */
 const CardTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
 >(({ className, ...props }, ref) => (
-  <h3
-    ref={ref}
-    className={cn(
-      "text-lg font-semibold leading-none tracking-tight text-[--color-foreground]",
-      className,
-    )}
-    {...props}
-  />
+  <h3 ref={ref} className={cn("t-h2 text-[--color-foreground]", className)} {...props} />
 ));
 CardTitle.displayName = "CardTitle";
 
-/* ── CardDescription ─────────────────────────────────────────────────────── */
 const CardDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <p
-    ref={ref}
-    className={cn("text-sm text-[--color-muted-foreground]", className)}
-    {...props}
-  />
+  <p ref={ref} className={cn("t-caption", className)} {...props} />
 ));
 CardDescription.displayName = "CardDescription";
 
-/* ── CardContent ─────────────────────────────────────────────────────────── */
 const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("p-5 pt-0", className)} {...props} />
 ));
 CardContent.displayName = "CardContent";
 
-/* ── CardFooter ──────────────────────────────────────────────────────────── */
 const CardFooter = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -81,7 +71,7 @@ const CardFooter = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "flex items-center p-6 pt-0 border-t border-[--color-border] mt-2",
+      "mt-1 flex items-center border-t border-[--color-border] p-5 pt-4",
       className,
     )}
     {...props}
@@ -89,11 +79,4 @@ const CardFooter = React.forwardRef<
 ));
 CardFooter.displayName = "CardFooter";
 
-export {
-  Card,
-  CardHeader,
-  CardFooter,
-  CardTitle,
-  CardDescription,
-  CardContent,
-};
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };

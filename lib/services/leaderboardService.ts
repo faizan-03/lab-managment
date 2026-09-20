@@ -59,21 +59,27 @@ export async function computeRankings(): Promise<RankedStudent[]> {
   // Per-section totals + per-student quiz rank stats.
   const [sessionGroups, taskGroups, attRows, evalRows, quizStats] = await Promise.all([
     db.labSession.groupBy({ by: ["section_id"], where: { section_id: { in: sectionIds } }, _count: { _all: true } }),
-    db.taskAssignment.groupBy({ by: ["section_id"], where: { section_id: { in: sectionIds } }, _count: { _all: true } }),
+    // Each section's assigned tasks with their individual worth — the grade
+    // denominator is the sum of those, not the task count.
+    db.taskAssignment.findMany({
+      where:  { section_id: { in: sectionIds } },
+      select: { section_id: true, task: { select: { id: true, total_marks: true } } },
+    }),
     db.attendance.findMany({ where: { student_id: { in: memberIds } }, select: { student_id: true, status: true } }),
-    db.studentTaskEvaluation.findMany({ where: { student_id: { in: memberIds } }, select: { student_id: true, score: true } }),
+    db.studentTaskEvaluation.findMany({ where: { student_id: { in: memberIds } }, select: { student_id: true, task_id: true, score: true } }),
     getQuizRankStatsFor(memberIds),
   ]);
 
   const sessionsBySection: Record<string, number> = {};
   for (const g of sessionGroups) sessionsBySection[g.section_id] = g._count._all;
-  const tasksBySection: Record<string, number> = {};
-  for (const g of taskGroups) tasksBySection[g.section_id] = g._count._all;
+  const tasksBySection: Record<string, { id: string; total_marks: number }[]> = {};
+  for (const a of taskGroups) (tasksBySection[a.section_id] ??= []).push(a.task);
 
   const attByStudent: Record<string, string[]> = {};
   for (const r of attRows) (attByStudent[r.student_id] ??= []).push(r.status);
-  const evalByStudent: Record<string, { score: number | null }[]> = {};
-  for (const r of evalRows) (evalByStudent[r.student_id] ??= []).push({ score: r.score });
+  // Scores keyed by task so each one can be matched to the task's own worth.
+  const scoreByStudentTask = new Map<string, number | null>();
+  for (const r of evalRows) scoreByStudentTask.set(`${r.student_id}:${r.task_id}`, r.score);
 
   // Only students who SUBMITTED a quiz are ranked (a no-quiz 100% student must
   // not sit on the leaderboard). Grades still use the present formula + best score.
@@ -81,14 +87,16 @@ export async function computeRankings(): Promise<RankedStudent[]> {
     .filter((m) => quizStats.has(m.id))
     .map((m) => {
       const sId = m.section_id!;
-      const totalTasks = tasksBySection[sId] ?? 0;
+      const sectionTasks = tasksBySection[sId] ?? [];
       const totalSessions = sessionsBySection[sId] ?? 0;
       const qs = quizStats.get(m.id)!;
 
-      let evals = evalByStudent[m.id] ?? [];
-      if (evals.length < totalTasks) {
-        evals = [...evals, ...Array(totalTasks - evals.length).fill({ score: null })];
-      }
+      // Every assigned task counts, unmarked ones included — no padding needed
+      // now that the section's task list is the source of truth.
+      const evals = sectionTasks.map((t) => ({
+        score:       scoreByStudentTask.get(`${m.id}:${t.id}`) ?? null,
+        total_marks: t.total_marks,
+      }));
 
       const grade = calcGrade(evals, attByStudent[m.id] ?? [], totalSessions, maxPts, { correct: qs.bestScore, total: qs.total });
 

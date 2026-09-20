@@ -5,6 +5,7 @@ import { getStorageClient, BUCKETS }        from "@/lib/storage/supabase";
 import { selectApiKey, DailyLimitError }    from "@/lib/ai/keyRotation";
 import { uploadPdfToGemini, evaluateSubmission } from "@/lib/ai/gemini";
 import { writeAuditLog }                    from "@/lib/db/audit";
+import { getRubric }                        from "@/lib/services/courseService";
 
 // ── Progress helper ───────────────────────────────────────────────────────────
 
@@ -58,10 +59,34 @@ export async function POST(request: Request): Promise<Response> {
   // ── Fetch task details (needed for Gemini prompt) ─────────────────────────
   const task = await db.task.findUnique({
     where:  { id: taskId },
-    select: { id: true, title: true, description: true, guidelines: true },
+    select: {
+      id: true, title: true, description: true, guidelines: true,
+      course_id: true, total_marks: true,
+    },
   });
   if (!task) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  }
+  if (!task.course_id) {
+    return NextResponse.json(
+      { error: "This task has no course, so no rubric can be selected. Set its course before running AI evaluation." },
+      { status: 409 },
+    );
+  }
+
+  // Resolve the rubric once, before picking anything off the queue. A missing
+  // rubric is a property of the task, not of one student — failing here leaves
+  // the queue untouched instead of burning an API key and marking a student
+  // FAILED for a problem no re-run would fix.
+  let rubric: string;
+  try {
+    rubric = await getRubric(task.course_id, task.total_marks);
+  } catch (err) {
+    const status = (err as { httpStatus?: number }).httpStatus ?? 500;
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Rubric lookup failed" },
+      { status },
+    );
   }
 
   try {
@@ -183,12 +208,14 @@ export async function POST(request: Request): Promise<Response> {
       console.log(`[process-next] Gemini File API upload done — fileUri: ${fileUri}`);
 
       // Step 7: Call Gemini evaluation
-      console.log(`[process-next] Step 7: calling Gemini evaluate (task: "${task.title}")...`);
+      console.log(`[process-next] Step 7: calling Gemini evaluate (task: "${task.title}", out of ${task.total_marks})...`);
       const result = await evaluateSubmission({
         fileUri,
         taskTitle:   task.title,
         description: task.description,
         guidelines:  task.guidelines,
+        rubric,
+        totalMarks:  task.total_marks,
         apiKey:      selectedKey.apiKey,
       });
       console.log(`[process-next] Gemini response — status: ${result.status}, score: ${result.score}`);

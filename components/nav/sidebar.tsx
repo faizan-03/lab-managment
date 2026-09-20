@@ -6,6 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/ui/avatar";
+import { useTour } from "@/components/tour/TourProvider";
+import { roleAccentClass } from "@/lib/ui/roles";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -14,17 +17,19 @@ import {
   BarChart3,
   FileText,
   Users,
-  Settings,
   Settings2,
   LogOut,
   BookOpen,
-  Cpu,
   GraduationCap,
   Info,
   MessageSquare,
   PartyPopper,
   Menu,
   X as XIcon,
+  Compass,
+  School,
+  UserCog,
+  History,
 } from "lucide-react";
 
 type NavItem = {
@@ -41,7 +46,14 @@ const NAV_BADGE_VERSION = "wrapup-v1";
 const seenKey = (href: string) => `labtrack:nav-seen:${href}:${NAV_BADGE_VERSION}`;
 
 interface SidebarProps {
-  role: "STUDENT" | "CLASSADMIN" | "ADMIN";
+  role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
+  /**
+   * Whether this student's current term runs the wrap-up module. Terms created
+   * after the original cohort do not, so the Farewell tab disappears once a
+   * student is promoted rather than offering a quiz for a course they have
+   * finished. Defaults to true so non-student roles are unaffected.
+   */
+  wrapUpEnabled?: boolean;
   isVerified?: boolean;
 }
 
@@ -63,6 +75,7 @@ const studentNav: NavItem[] = [
     icon: <FileText size={16} />,
   },
   { href: "/student/chat", label: "Messages", icon: <MessageSquare size={16} /> },
+  { href: "/student/history", label: "My Record", icon: <History size={16} /> },
   { href: "/student/farewell", label: "Farewell", icon: <PartyPopper size={16} />, badge: "New" },
   { href: "/student/profile", label: "Profile", icon: <User size={16} /> },
 ];
@@ -122,6 +135,11 @@ const classadminNavGroups: NavGroup[] = [
         icon: <FileText size={16} />,
       },
       {
+        href: "/classadmin/student-view/history",
+        label: "My Record",
+        icon: <History size={16} />,
+      },
+      {
         href: "/classadmin/student-view/chat",
         label: "Messages",
         icon: <MessageSquare size={16} />,
@@ -148,7 +166,9 @@ const adminNav: NavItem[] = [
     icon: <LayoutDashboard size={16} />,
   },
   { href: "/admin/students", label: "Students", icon: <Users size={16} /> },
-  { href: "/admin/sections", label: "Sections", icon: <Settings size={16} /> },
+  { href: "/admin/sections", label: "Classes", icon: <School size={16} /> },
+  { href: "/admin/courses", label: "Courses", icon: <GraduationCap size={16} /> },
+  { href: "/admin/attendants", label: "Instructors", icon: <UserCog size={16} /> },
   { href: "/admin/tasks", label: "Tasks", icon: <BookOpen size={16} /> },
   {
     href: "/admin/requests",
@@ -188,42 +208,127 @@ const adminNav: NavItem[] = [
   },
 ];
 
+/**
+ * A lab attendant runs the same screens as the admin, minus everything that is
+ * global rather than per-class: courses and their rubrics, attendant accounts,
+ * the audit log, global grade settings, and the wrap-up module.
+ *
+ * Every omitted route is also refused server-side — this list decides what is
+ * worth showing, never what is permitted.
+ */
+const ATTENDANT_HIDDEN = new Set([
+  "/admin/courses",
+  "/admin/attendants",
+  "/admin/audit-logs",
+  "/admin/settings",
+  "/admin/wrap-up",
+]);
+
+const attendantNav: NavItem[] = adminNav.filter((i) => !ATTENDANT_HIDDEN.has(i.href));
+
 const navByRole: Record<SidebarProps["role"], NavItem[]> = {
   STUDENT: studentNav,
   CLASSADMIN: classadminNavGroups.flatMap((g) => g.items),
+  LAB_ATTENDANT: attendantNav,
   ADMIN: adminNav,
 };
 
 const roleLabel: Record<SidebarProps["role"], string> = {
   STUDENT: "Student",
   CLASSADMIN: "Class Admin",
+  LAB_ATTENDANT: "Lab Attendant",
   ADMIN: "Admin",
 };
 
-const roleAccent: Record<SidebarProps["role"], string> = {
-  ADMIN: "from-indigo-600 to-violet-600",
-  CLASSADMIN: "from-sky-600 to-cyan-500",
-  STUDENT: "from-emerald-600 to-teal-500",
-};
+
+/**
+ * Re-exported from lib/ui/roles so layouts can keep importing it from here.
+ * Layouts must put it on the page root: the sidebar alone would tint only
+ * itself, leaving every button and focus ring in the content indigo.
+ */
+export { roleAccentClass };
+
+/**
+ * A single navigation entry.
+ *
+ * Extracted because the grouped (class admin) and flat (everyone else) branches
+ * each carried their own copy, and they had already drifted. Hover was also
+ * being applied by mutating element.style in onMouseEnter — imperative styling
+ * that fights React and cannot respond to focus, so the sidebar was unusable by
+ * keyboard. It is plain CSS now.
+ *
+ * The active state uses --accent-role, so each portal's navigation is tinted
+ * with its own colour rather than everyone sharing indigo.
+ */
+function NavLink({
+  item,
+  isActive,
+  isLocked,
+  showBadge,
+  onNavigate,
+}: {
+  item: NavItem;
+  isActive: boolean;
+  isLocked?: boolean;
+  showBadge?: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <Link
+      href={isLocked ? "#" : item.href}
+      title={isLocked ? "Email verification required" : undefined}
+      onClick={isLocked ? (e) => e.preventDefault() : onNavigate}
+      aria-current={isActive ? "page" : undefined}
+      aria-disabled={isLocked || undefined}
+      className={cn(
+        "group relative flex items-center gap-3 rounded-lg px-3 py-2",
+        "text-sm font-medium transition-colors duration-150",
+        isActive
+          ? "bg-[hsl(var(--accent-role)/0.14)] text-[--color-foreground]"
+          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text-bright)]",
+        isLocked && "cursor-not-allowed opacity-40",
+      )}
+    >
+      {/* The active marker is its own element so it can animate independently
+          of the label, and so the rounded corners stay clean. */}
+      {isActive && (
+        <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-[hsl(var(--accent-role))]" />
+      )}
+      <span
+        className={cn(
+          "shrink-0 transition-colors",
+          isActive && "text-[hsl(var(--accent-role))]",
+        )}
+      >
+        {item.icon}
+      </span>
+      <span className="flex-1 truncate">{item.label}</span>
+      {showBadge && (
+        <span className="rounded-full bg-[hsl(var(--warning))] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wide text-[hsl(38_90%_12%)]">
+          {item.badge}
+        </span>
+      )}
+      {isLocked && <span className="text-[10px]">🔒</span>}
+    </Link>
+  );
+}
 
 type MeData = { name: string; email: string; avatarUrl: string | null };
 
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
-export function Sidebar({ role, isVerified = true }: SidebarProps) {
+/** Wrap-up entry points, hidden together when the term does not run the module. */
+const WRAPUP_HREFS = new Set(["/student/farewell", "/classadmin/student-view/farewell"]);
+
+export function Sidebar({ role, isVerified = true, wrapUpEnabled = true }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const items = navByRole[role];
+  const items = navByRole[role].filter((i) => wrapUpEnabled || !WRAPUP_HREFS.has(i.href));
 
   const [me, setMe] = useState<MeData | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The walkthrough is offered once on first login; this is how anyone finds it
+  // again afterwards, which is the difference between a tour and a nag.
+  const { start: startTour, available: tourAvailable } = useTour();
 
   // "New" badges already seen (persisted), initialized once from localStorage.
   const [dismissed, setDismissed] = useState<Set<string>>(() => {
@@ -272,7 +377,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
       {/* ── Mobile hamburger button ───────────────────────────────────────── */}
       <button
         onClick={() => setMobileOpen(true)}
-        className="fixed top-3 left-3 z-40 flex h-10 w-10 items-center justify-center rounded-lg border border-[--color-border] bg-[--color-card] text-[--color-foreground] shadow-sm md:hidden"
+        className="elev-2 fixed left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-lg border border-[--color-border] text-[--color-foreground] md:hidden"
         aria-label="Open navigation"
       >
         <Menu size={18} />
@@ -288,6 +393,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
 
     <aside
       className={cn(
+        roleAccentClass[role],
         "flex h-full w-60 shrink-0 flex-col",
         // Mobile: slide-in overlay
         "fixed inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out md:relative md:translate-x-0",
@@ -300,6 +406,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
     >
       {/* ── Brand ────────────────────────────────────────────────────────── */}
       <div
+        data-tour="brand"
         className="flex items-center gap-3 px-4 py-5"
         style={{ borderBottom: "1px solid var(--sidebar-border)" }}
       >
@@ -320,10 +427,7 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
           >
             LabTrack
           </p>
-          <p
-            className="text-[11px] font-medium mt-0.5"
-            style={{ color: "var(--sidebar-text)" }}
-          >
+          <p className="mt-0.5 text-[11px] font-medium text-[hsl(var(--accent-role))]">
             {roleLabel[role]} Portal
           </p>
         </div>
@@ -351,7 +455,12 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
       <nav className="flex-1 overflow-y-auto px-2 pb-2">
         {role === "CLASSADMIN" ? (
           // ClassAdmin: render grouped nav with section labels
-          classadminNavGroups.map((group, gi) => (
+          classadminNavGroups
+            .map((g) => ({
+              ...g,
+              items: g.items.filter((i) => wrapUpEnabled || !WRAPUP_HREFS.has(i.href)),
+            }))
+            .map((group, gi) => (
             <div key={gi} className={gi > 0 ? "mt-3" : ""}>
               {group.label && (
                 <div className="px-3 pt-3 pb-1">
@@ -366,55 +475,15 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const isActive =
-                    pathname === item.href ||
-                    pathname.startsWith(item.href + "/");
+                    pathname === item.href || pathname.startsWith(item.href + "/");
                   return (
-                    <Link
+                    <NavLink
                       key={item.href}
-                      href={item.href}
-                      className="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150"
-                      style={
-                        isActive
-                          ? {
-                              background:
-                                "linear-gradient(90deg, hsl(var(--primary)/0.25), hsl(var(--primary)/0.05))",
-                              color: "hsl(var(--primary-foreground))",
-                              boxShadow: "inset 3px 0 0 hsl(var(--primary))",
-                            }
-                          : { color: "var(--sidebar-text)" }
-                      }
-                      onMouseEnter={(e) => {
-                        if (!isActive) {
-                          (e.currentTarget as HTMLElement).style.background =
-                            "var(--sidebar-hover-bg)";
-                          (e.currentTarget as HTMLElement).style.color =
-                            "var(--sidebar-text-bright)";
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isActive) {
-                          (e.currentTarget as HTMLElement).style.background =
-                            "";
-                          (e.currentTarget as HTMLElement).style.color =
-                            "var(--sidebar-text)";
-                        }
-                      }}
-                    >
-                      <span
-                        className="shrink-0"
-                        style={{
-                          color: isActive ? "hsl(var(--primary))" : undefined,
-                        }}
-                      >
-                        {item.icon}
-                      </span>
-                      <span className="flex-1">{item.label}</span>
-                      {item.badge && !dismissed.has(item.href) && !isActive && (
-                        <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
+                      item={item}
+                      isActive={isActive}
+                      showBadge={Boolean(item.badge) && !dismissed.has(item.href) && !isActive}
+                      onNavigate={() => setMobileOpen(false)}
+                    />
                   );
                 })}
               </div>
@@ -432,57 +501,14 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
                 pathname === item.href || pathname.startsWith(item.href + "/");
 
               return (
-                <Link
+                <NavLink
                   key={item.href}
-                  href={isLocked ? "#" : item.href}
-                  title={isLocked ? "Email verification required" : undefined}
-                  onClick={isLocked ? (e) => e.preventDefault() : undefined}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150",
-                    isLocked && "opacity-40 cursor-not-allowed",
-                  )}
-                  style={
-                    isActive
-                      ? {
-                          background:
-                            "linear-gradient(90deg, hsl(var(--primary)/0.25), hsl(var(--primary)/0.05))",
-                          color: "hsl(var(--primary-foreground))",
-                          boxShadow: "inset 3px 0 0 hsl(var(--primary))",
-                        }
-                      : { color: "var(--sidebar-text)" }
-                  }
-                  onMouseEnter={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background =
-                        "var(--sidebar-hover-bg)";
-                      (e.currentTarget as HTMLElement).style.color =
-                        "var(--sidebar-text-bright)";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background = "";
-                      (e.currentTarget as HTMLElement).style.color =
-                        "var(--sidebar-text)";
-                    }
-                  }}
-                >
-                  <span
-                    className="shrink-0 transition-colors"
-                    style={{
-                      color: isActive ? "hsl(var(--primary))" : undefined,
-                    }}
-                  >
-                    {item.icon}
-                  </span>
-                  <span className="flex-1">{item.label}</span>
-                  {item.badge && !dismissed.has(item.href) && !isActive && (
-                    <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wide text-amber-950 shadow-sm animate-pulse">
-                      {item.badge}
-                    </span>
-                  )}
-                  {isLocked && <span className="text-[10px]">🔒</span>}
-                </Link>
+                  item={item}
+                  isActive={isActive}
+                  isLocked={isLocked}
+                  showBadge={Boolean(item.badge) && !dismissed.has(item.href) && !isActive}
+                  onNavigate={() => setMobileOpen(false)}
+                />
               );
             })}
           </div>
@@ -500,25 +526,9 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
             className="flex items-center gap-3 rounded-lg px-3 py-2"
             style={{ color: "var(--sidebar-text-bright)" }}
           >
-            {/* Avatar or initials */}
-            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[--color-border]">
-              {me.avatarUrl ? (
-                <img
-                  src={me.avatarUrl}
-                  alt={me.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  className={cn(
-                    "flex h-full w-full items-center justify-center text-[11px] font-bold text-white bg-linear-to-br",
-                    roleAccent[role],
-                  )}
-                >
-                  {getInitials(me.name)}
-                </div>
-              )}
-            </div>
+            {/* Shared Avatar: one initials-and-colour rule everywhere a person
+                appears, instead of this strip having its own. */}
+            <Avatar name={me.name} src={me.avatarUrl} size="sm" />
             <div className="min-w-0 flex-1">
               <p
                 className="truncate text-xs font-semibold leading-tight"
@@ -534,6 +544,20 @@ export function Sidebar({ role, isVerified = true }: SidebarProps) {
               </p>
             </div>
           </div>
+        )}
+
+        {tourAvailable && (
+          <button
+            onClick={() => {
+              setMobileOpen(false);
+              startTour();
+            }}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-[hsl(var(--accent-role)/0.12)] hover:text-[hsl(var(--accent-role))]"
+            style={{ color: "var(--sidebar-text)" }}
+          >
+            <Compass size={16} />
+            <span>Take the tour</span>
+          </button>
         )}
 
         <Link

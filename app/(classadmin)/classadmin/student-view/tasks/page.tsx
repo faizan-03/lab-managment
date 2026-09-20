@@ -1,2 +1,13 @@
-// Renders the student tasks page within the ClassAdmin layout.
-export { default } from "@/app/(student)/student/tasks/page";
+// The student portal's own tasks screen, rendered inside the ClassAdmin shell
+// so the sidebar stays put. The frame above it says which of a class admin's
+// two modes this is: their own record, not a duty they perform for the class.
+import StudentTasksPage from "@/app/(student)/student/tasks/page";
+import { StudentViewFrame } from "@/components/classadmin/StudentViewFrame";
+
+export default function ClassAdminStudentTasksPage() {
+  return (
+    <StudentViewFrame>
+      <StudentTasksPage />
+    </StudentViewFrame>
+  );
+}

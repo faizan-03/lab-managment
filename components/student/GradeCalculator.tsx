@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp } from "lucide-react";
+import { Target } from "lucide-react";
 import type { GradeData } from "@/hooks/useStudentData";
 
 type GradeCalculatorProps = {
@@ -9,11 +9,11 @@ type GradeCalculatorProps = {
 };
 
 const GRADE_THRESHOLDS = [
-    { letter: "A", min: 90, color: "hsl(152,60%,60%)" },
-    { letter: "B", min: 80, color: "hsl(200,80%,65%)" },
-    { letter: "C", min: 70, color: "hsl(38,92%,68%)" },
-    { letter: "D", min: 60, color: "hsl(25,85%,65%)" },
-    { letter: "F", min: 0, color: "hsl(0,72%,70%)" },
+    { letter: "A", min: 90, color: "hsl(var(--success))" },
+    { letter: "B", min: 80, color: "hsl(var(--info))" },
+    { letter: "C", min: 70, color: "hsl(var(--warning))" },
+    { letter: "D", min: 60, color: "hsl(var(--warning))" },
+    { letter: "F", min: 0, color: "hsl(var(--destructive))" },
 ];
 
 export function GradeCalculator({ grade }: GradeCalculatorProps) {
@@ -54,49 +54,49 @@ export function GradeCalculator({ grade }: GradeCalculatorProps) {
     }
 
     return (
-        <Card className="border-[hsl(221,83%,40%/0.3)] bg-[hsl(221,30%,13%)]">
+        <Card>
             <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                    <TrendingUp size={14} className="text-[hsl(221,83%,70%)]" />
-                    Grade Targets
+                <CardTitle className="flex items-center gap-2">
+                    <Target size={15} className="text-[hsl(var(--accent-role))]" />
+                    Still within reach
                 </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-2.5">
                 {achievableGrades.map((calc) => (
                     <div
                         key={calc.letter}
-                        className="flex items-center justify-between p-3 rounded-lg bg-[hsl(220_16%_11%)] border border-[hsl(220_16%_22%)]"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-[--color-border] bg-[hsl(var(--surface-2))] p-3.5"
                     >
-                        <div className="flex items-center gap-3">
-                            <div
-                                className="text-xl font-bold"
+                        <div className="flex items-center gap-3.5">
+                            <span
+                                className="w-5 text-xl font-bold leading-none"
                                 style={{ color: calc.color }}
                             >
                                 {calc.letter}
-                            </div>
-                            <div className="text-xs">
-                                <p className="text-[--color-foreground] font-medium">
-                                    Avg {calc.neededPerTask.toFixed(1)}/5 per task
+                            </span>
+                            <div>
+                                <p className="text-sm font-medium text-[--color-foreground]">
+                                    Average {calc.neededPerTask.toFixed(1)}/5 per task
                                 </p>
-                                <p className="text-[--color-muted-foreground]">
-                                    on {unscoredTasks} remaining
+                                <p className="t-caption mt-0.5">
+                                    across the {unscoredTasks} still to be marked
                                 </p>
                             </div>
                         </div>
-                        <div
-                            className="text-xs font-semibold px-2 py-1 rounded"
+                        <span
+                            className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums"
                             style={{
-                                backgroundColor: `${calc.color}20`,
+                                backgroundColor: `color-mix(in srgb, ${calc.color} 14%, transparent)`,
                                 color: calc.color,
                             }}
                         >
                             {calc.min}%+
-                        </div>
+                        </span>
                     </div>
                 ))}
 
-                <p className="text-[10px] text-[--color-muted-foreground] text-center pt-2">
-                    Based on current attendance: {grade.attendancePct}%
+                <p className="t-caption pt-1 text-center">
+                    Assuming your attendance holds at {grade.attendancePct}%.
                 </p>
             </CardContent>
         </Card>

@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useHeartbeat, useRealtimeChannel } from "@/hooks/useChatRealtime";
-import { adminInboxTopic, conversationTopic } from "@/lib/realtime/topics";
+import { adminInboxTopic, conversationTopic, staffInboxTopic } from "@/lib/realtime/topics";
 
 type Conversation = {
   id: string;
@@ -29,7 +29,7 @@ type Message = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  sender_role: "STUDENT" | "CLASSADMIN" | "ADMIN";
+  sender_role: "STUDENT" | "CLASSADMIN" | "LAB_ATTENDANT" | "ADMIN";
   body: string;
   created_at: string;
   /** Local-only flag while an optimistic message is in flight. */
@@ -60,8 +60,21 @@ export default function AdminChatPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** Own identity, needed to subscribe to the right inbox channel. */
+  const [me, setMe] = useState<{ id: string; role: string } | null>(null);
 
   useHeartbeat();
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && d && setMe({ id: d.id, role: d.role }))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadList = useCallback(async () => {
     try {
@@ -80,8 +93,19 @@ export default function AdminChatPage() {
     void loadList();
   }, [loadList]);
 
-  // New activity on any conversation → refresh the list/badges.
-  useRealtimeChannel<{ conversationId: string }>(adminInboxTopic(), "inbox_update", () => {
+  // New activity → refresh the list/badges.
+  //
+  // An admin watches the shared pool channel; an instructor watches only their
+  // own, so they are not woken by — and cannot infer the existence of — another
+  // instructor's conversations. Empty topic until identity resolves, which the
+  // hook treats as "do not subscribe".
+  const inboxTopic = !me
+    ? ""
+    : me.role === "ADMIN"
+      ? adminInboxTopic()
+      : staffInboxTopic(me.id);
+
+  useRealtimeChannel<{ conversationId: string }>(inboxTopic, "inbox_update", () => {
     void loadList();
   });
 
@@ -289,7 +313,7 @@ export default function AdminChatPage() {
               ) : thread && thread.messages.length > 0 ? (
                 <div className="space-y-3">
                   {thread.messages.map((m) => {
-                    const mine = m.sender_role === "ADMIN";
+                    const mine = m.sender_role === "ADMIN" || m.sender_role === "LAB_ATTENDANT";
                     return (
                       <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                         <div

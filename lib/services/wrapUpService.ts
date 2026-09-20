@@ -1,13 +1,22 @@
 /**
  * lib/services/wrapUpService.ts
  *
- * Shared gate for the semester wrap-up / see-off module. A single
- * WrapUpSettings row (id="singleton", mirrors GradeSettings) controls whether
- * students can submit feedback/survey/farewell and see Lab Wrapped.
+ * Shared gate for the semester wrap-up / see-off module.
+ *
+ * Two conditions, both required:
+ *   1. the global WrapUpSettings singleton is open, and
+ *   2. the student's CURRENT term has the module enabled.
+ *
+ * The second is what retires the module per class. Only the original cohort's
+ * backfilled offerings carry wrapup_enabled=true; every term created since has
+ * it off, so the farewell tab simply disappears once a student is promoted
+ * rather than offering a quiz and a certificate for a course they are no longer
+ * taking. The feature is parked, not deleted — re-enabling it is one flag.
  */
 
 import { db } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/db/audit";
+import { activeOfferingForStudent } from "@/lib/auth/scope";
 
 /** Thrown by submit services when the wrap-up window is closed → mapped to 409. */
 export class WrapUpClosedError extends Error {
@@ -35,16 +44,37 @@ export async function getWrapUpSettings() {
   });
 }
 
-export async function isWrapUpOpen(): Promise<boolean> {
+/** The global window, ignoring which class the student is in. */
+export async function isWrapUpWindowOpen(): Promise<boolean> {
   return (await getWrapUpSettings()).is_open;
 }
 
+/** Whether this student's current term runs the wrap-up module at all. */
+export async function isWrapUpEnabledFor(userId: string): Promise<boolean> {
+  const offering = await activeOfferingForStudent(userId);
+  return offering?.wrapup_enabled ?? false;
+}
+
+/**
+ * Whether this student can use the wrap-up module right now — the global window
+ * is open AND their term runs it.
+ */
+export async function isWrapUpOpen(userId: string): Promise<boolean> {
+  const [open, enabled] = await Promise.all([
+    isWrapUpWindowOpen(),
+    isWrapUpEnabledFor(userId),
+  ]);
+  return open && enabled;
+}
+
 /** Throws WrapUpClosedError unless the window is open. Call at the top of submits. */
-export async function assertWrapUpOpen(): Promise<void> {
-  if (!(await isWrapUpOpen())) throw new WrapUpClosedError();
+export async function assertWrapUpOpen(userId: string): Promise<void> {
+  if (!(await isWrapUpOpen(userId))) throw new WrapUpClosedError();
 }
 
 export interface StudentWrapUpStatus {
+  /** False when this student's term does not run the module — hides the tab. */
+  enabled: boolean;
   open: boolean;
   survey: boolean;
   feedback: boolean;
@@ -55,8 +85,9 @@ export interface StudentWrapUpStatus {
 
 /** Per-student completion of each wrap-up step — drives sequential unlock + checklist. */
 export async function getStudentWrapUpStatus(userId: string): Promise<StudentWrapUpStatus> {
-  const [open, feedback, survey, quiz, exemption] = await Promise.all([
-    isWrapUpOpen(),
+  const [windowOpen, enabled, feedback, survey, quiz, exemption] = await Promise.all([
+    isWrapUpWindowOpen(),
+    isWrapUpEnabledFor(userId),
     db.feedback.findUnique({ where: { author_id: userId }, select: { id: true } }),
     db.surveyResponse.findUnique({ where: { author_id: userId }, select: { id: true } }),
     db.quizResponse.findFirst({ where: { author_id: userId, status: "SUBMITTED" }, select: { id: true } }),
@@ -67,7 +98,8 @@ export async function getStudentWrapUpStatus(userId: string): Promise<StudentWra
   const quizDone = Boolean(quiz) || exemption?.status === "APPROVED";
 
   return {
-    open,
+    enabled,
+    open: windowOpen && enabled,
     survey: Boolean(survey),
     feedback: Boolean(feedback),
     quiz: quizDone,

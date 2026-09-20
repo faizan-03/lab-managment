@@ -98,7 +98,7 @@ async function finalize(
  * exhausted. Each new attempt rotates to the next question pool.
  */
 export async function startQuiz(userId: string): Promise<StartQuizResult> {
-  await assertWrapUpOpen();
+  await assertWrapUpOpen(userId);
 
   if (await hasActiveExemption(userId)) {
     const e = new Error("You chose to skip the quiz, so it's locked.") as Error & { httpStatus?: number };

@@ -51,16 +51,16 @@ export async function isOnline(userId: string): Promise<boolean> {
   }
 }
 
-/** True if ANY admin in the pool is currently online. */
-export async function anyAdminOnline(adminIds: string[]): Promise<boolean> {
-  if (adminIds.length === 0) return false;
+/** True if ANY of the given staff members is currently online. */
+export async function anyStaffOnline(staffIds: string[]): Promise<boolean> {
+  if (staffIds.length === 0) return false;
   try {
     const values = await redis.mget<(string | null)[]>(
-      ...adminIds.map(presenceKey),
+      ...staffIds.map(presenceKey),
     );
     return values.some((v) => v !== null);
   } catch (err) {
-    console.warn("[presence] anyAdminOnline error — assuming online:", err);
+    console.warn("[presence] anyStaffOnline error — assuming online:", err);
     return true;
   }
 }

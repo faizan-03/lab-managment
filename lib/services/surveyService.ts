@@ -26,7 +26,7 @@ export interface SubmitSurveyParams {
 }
 
 export async function submitSurvey(params: SubmitSurveyParams): Promise<void> {
-  await assertWrapUpOpen();
+  await assertWrapUpOpen(params.authorId);
 
   const existing = await db.surveyResponse.findUnique({
     where: { author_id: params.authorId },

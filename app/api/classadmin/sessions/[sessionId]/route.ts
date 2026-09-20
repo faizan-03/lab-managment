@@ -6,6 +6,7 @@
 
 import { NextResponse }        from "next/server";
 import { requireRole }         from "@/lib/auth/session";
+import { assertLabSessionAccess } from "@/lib/auth/scope";
 import { db }                  from "@/lib/db/prisma";
 import { getStudentsBySection } from "@/lib/db/users";
 import { writeAuditLog }       from "@/lib/db/audit";
@@ -17,12 +18,9 @@ type RouteContext = { params: Promise<{ sessionId: string }> };
 
 export async function GET(_req: Request, { params }: RouteContext): Promise<Response> {
   try {
-    const session    = await requireRole("CLASSADMIN");
+    const session    = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
     const { sessionId } = await params;
-
-    if (!session.sectionId) {
-      return NextResponse.json({ error: "No section assigned" }, { status: 400 });
-    }
+    const { sectionId } = await assertLabSessionAccess(session, sessionId);
 
     const labSession = await db.labSession.findUnique({
       where:  { id: sessionId },
@@ -42,12 +40,12 @@ export async function GET(_req: Request, { params }: RouteContext): Promise<Resp
       },
     });
 
-    if (!labSession || labSession.section_id !== session.sectionId) {
+    if (!labSession) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
     // Merge section students with existing attendance records
-    const students  = await getStudentsBySection(session.sectionId);
+    const students  = await getStudentsBySection(sectionId);
     const attended  = new Map<string, AttendanceStatus>(
       labSession.attendance_records.map((r) => [r.student_id, r.status]),
     );
@@ -83,12 +81,9 @@ export async function GET(_req: Request, { params }: RouteContext): Promise<Resp
 
 export async function PATCH(request: Request, { params }: RouteContext): Promise<Response> {
   try {
-    const session    = await requireRole("CLASSADMIN");
+    const session    = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
     const { sessionId } = await params;
-
-    if (!session.sectionId) {
-      return NextResponse.json({ error: "No section assigned" }, { status: 400 });
-    }
+    const { sectionId } = await assertLabSessionAccess(session, sessionId);
 
     const body = (await request.json()) as {
       records?: { studentId: string; status: AttendanceStatus }[];
@@ -103,7 +98,7 @@ export async function PATCH(request: Request, { params }: RouteContext): Promise
       select: { id: true, section_id: true, is_locked: true },
     });
 
-    if (!labSession || labSession.section_id !== session.sectionId) {
+    if (!labSession || labSession.section_id !== sectionId) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
     if (labSession.is_locked) {
@@ -114,7 +109,7 @@ export async function PATCH(request: Request, { params }: RouteContext): Promise
     }
 
     // Validate every submitted studentId belongs to this section
-    const sectionStudents = await getStudentsBySection(session.sectionId);
+    const sectionStudents = await getStudentsBySection(sectionId);
     const validStudentIds = new Set(sectionStudents.map((s) => s.id));
     const invalidIds = body.records
       .map((r) => r.studentId)
@@ -176,19 +171,16 @@ export async function PATCH(request: Request, { params }: RouteContext): Promise
 
 export async function DELETE(request: Request, { params }: RouteContext): Promise<Response> {
   try {
-    const session       = await requireRole("CLASSADMIN");
+    const session       = await requireRole("CLASSADMIN", "LAB_ATTENDANT", "ADMIN");
     const { sessionId } = await params;
-
-    if (!session.sectionId) {
-      return NextResponse.json({ error: "No section assigned" }, { status: 400 });
-    }
+    const { sectionId } = await assertLabSessionAccess(session, sessionId);
 
     const labSession = await db.labSession.findUnique({
       where:  { id: sessionId },
       select: { id: true, section_id: true, session_number: true, session_date: true },
     });
 
-    if (!labSession || labSession.section_id !== session.sectionId) {
+    if (!labSession || labSession.section_id !== sectionId) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 

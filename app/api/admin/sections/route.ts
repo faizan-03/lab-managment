@@ -5,6 +5,7 @@
 
 import { NextResponse }     from "next/server";
 import { requireRole }      from "@/lib/auth/session";
+import { requireScopedStaff, resolveScope } from "@/lib/auth/scope";
 import { getIpAddress, writeAuditLog } from "@/lib/db/audit";
 import { getAllSections, createSection } from "@/lib/db/sections";
 import { z } from "zod";
@@ -18,8 +19,14 @@ const createSectionSchema = z.object({
 
 export async function GET(_request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN", "CLASSADMIN");
-    const sections = await getAllSections();
+    // CLASSADMIN still reads the list (it populates their own section pickers);
+    // staff get it filtered to the classes they teach.
+    const session = await requireRole("ADMIN", "LAB_ATTENDANT", "CLASSADMIN");
+    const scope =
+      session.role === "CLASSADMIN"
+        ? ({ kind: "all" } as const)
+        : await resolveScope(session);
+    const sections = await getAllSections(scope);
     return NextResponse.json({ sections });
   } catch (error) {
     if (error instanceof Error) {

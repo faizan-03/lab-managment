@@ -18,6 +18,7 @@
 
 import type { AttendanceStatus } from "@prisma/client";
 import { db }                    from "@/lib/db/prisma";
+import { activeOfferingForSection } from "@/lib/auth/scope";
 import { writeAuditLog }         from "@/lib/db/audit";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -57,6 +58,15 @@ export interface AttendanceResult {
  * Throws SessionAlreadyLockedError if the session is already locked.
  * Throws if unknown students are submitted.
  */
+/** Thrown when a section has no active term to record attendance against. */
+export class SectionNotTaughtError extends Error {
+  readonly httpStatus = 409;
+  constructor() {
+    super("This class is not currently being taught, so attendance cannot be recorded for it.");
+    this.name = "SectionNotTaughtError";
+  }
+}
+
 export async function markAttendance(
   params: MarkAttendanceParams,
 ): Promise<AttendanceResult> {
@@ -65,6 +75,13 @@ export async function markAttendance(
   const sessionDate = new Date(
     Date.UTC(rawDate.getUTCFullYear(), rawDate.getUTCMonth(), rawDate.getUTCDate()),
   );
+
+  // A session belongs to a term. Without the offering it would exist but never
+  // be counted by any grade or attendance query, which is worse than refusing.
+  const offering = await activeOfferingForSection(params.sectionId);
+  if (!offering) {
+    throw new SectionNotTaughtError();
+  }
 
   // ── 1. Find or create LabSession ──────────────────────────────────────────
   const labSession = await db.labSession.upsert({
@@ -78,6 +95,7 @@ export async function markAttendance(
     update: {}, // no-op if it already exists
     create: {
       section_id:     params.sectionId,
+      offering_id:    offering.id,
       session_date:   sessionDate,
       session_number: params.sessionNumber,
     },
@@ -92,12 +110,13 @@ export async function markAttendance(
     );
   }
 
-  // ── 2. Validate that all submitted students are in the section (students only) ──
-  const sectionStudentIds = await db.user.findMany({
-    where: { section_id: params.sectionId, role: "STUDENT" },
-    select: { id: true },
+  // ── 2. Validate the submitted students against the term's frozen roster ──
+  // Not live section membership: the two diverge as soon as a class is promoted.
+  const members = await db.offeringMember.findMany({
+    where:  { offering_id: offering.id, left_at: null },
+    select: { student_id: true },
   });
-  const validIds = new Set(sectionStudentIds.map((s) => s.id));
+  const validIds = new Set(members.map((m) => m.student_id));
 
   const unknownStudents = params.records.filter((r) => !validIds.has(r.studentId));
   if (unknownStudents.length > 0) {

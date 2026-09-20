@@ -11,7 +11,7 @@ import { z }              from "zod";
 import { checkOtpCode }   from "@/lib/auth/otp";
 
 const bodySchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().toLowerCase().email(),
   code:  z.string().trim().length(6).regex(/^\d{6}$/),
 });
 

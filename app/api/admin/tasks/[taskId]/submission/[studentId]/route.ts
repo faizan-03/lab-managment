@@ -7,6 +7,7 @@
 
 import { NextResponse }    from "next/server";
 import { requireRole }     from "@/lib/auth/session";
+import { requireScopedStaff, assertTaskAccess } from "@/lib/auth/scope";
 import { db }              from "@/lib/db/prisma";
 import { getStorageClient, BUCKETS, SIGNED_URL_EXPIRY } from "@/lib/storage/supabase";
 
@@ -15,8 +16,10 @@ export async function GET(
   { params }: { params: Promise<{ taskId: string; studentId: string }> },
 ): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const { taskId, studentId } = await params;
+    // Ownership: the task must belong to a class the caller teaches.
+    await assertTaskAccess(session, taskId);
 
     const evaluation = await db.studentTaskEvaluation.findUnique({
       where:  { task_id_student_id: { task_id: taskId, student_id: studentId } },

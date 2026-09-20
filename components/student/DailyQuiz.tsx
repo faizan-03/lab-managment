@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Brain, RefreshCw, ChevronRight, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { rise } from "@/lib/ui/motion";
 
 type QuizQuestion = {
     question: string;
@@ -30,34 +32,35 @@ function optionStyle(
 ): React.CSSProperties {
     if (!selected)
         return {
-            backgroundColor: "hsl(220,16%,16%)",
-            borderColor: "hsl(220,16%,23%)",
-            color: "hsl(215,20%,75%)",
+            backgroundColor: "hsl(var(--surface-2))",
+            borderColor: "hsl(var(--border))",
+            color: "hsl(var(--foreground))",
             cursor: "pointer",
         };
     if (opt === correct)
         return {
-            backgroundColor: "hsl(152,40%,14%)",
-            borderColor: "hsl(152,60%,36%)",
-            color: "hsl(152,60%,65%)",
+            backgroundColor: "hsl(var(--success-surface))",
+            borderColor: "hsl(var(--success-border))",
+            color: "hsl(var(--success))",
             cursor: "default",
         };
     if (opt === selected)
         return {
-            backgroundColor: "hsl(0,40%,14%)",
-            borderColor: "hsl(0,60%,36%)",
-            color: "hsl(0,72%,65%)",
+            backgroundColor: "hsl(var(--danger-surface))",
+            borderColor: "hsl(var(--danger-border))",
+            color: "hsl(var(--destructive))",
             cursor: "default",
         };
     return {
-        backgroundColor: "hsl(220,16%,13%)",
-        borderColor: "hsl(220,16%,18%)",
-        color: "hsl(220,10%,40%)",
+        backgroundColor: "hsl(var(--surface-1))",
+        borderColor: "hsl(var(--border))",
+        color: "hsl(var(--muted-foreground))",
         cursor: "default",
     };
 }
 
 export function DailyQuiz() {
+    const reduce = useReducedMotion();
     const [q, setQ] = useState<QuizQuestion | null>(null);
     const [options, setOptions] = useState<string[]>([]);
     const [selected, setSelected] = useState<string | null>(null);
@@ -190,15 +193,15 @@ export function DailyQuiz() {
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+            variants={reduce ? undefined : rise}
+            initial={reduce ? undefined : "hidden"}
+            animate={reduce ? undefined : "show"}
         >
             <Card className="overflow-hidden">
                 <CardHeader className="pb-3 pt-4">
                     <div className="flex items-center justify-between">
                         <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                            <Brain size={15} className="text-[hsl(258,70%,72%)]" />
+                            <Brain size={15} className="text-[hsl(var(--accent-role))]" />
                             Daily CS Quiz
                         </CardTitle>
                         <AnimatePresence>
@@ -208,7 +211,7 @@ export function DailyQuiz() {
                                     initial={{ opacity: 0, scale: 0.75 }}
                                     animate={{ opacity: 1, scale: 1 }}
                                     transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                                    className="text-xs font-mono font-semibold tabular-nums text-[hsl(152,60%,55%)]"
+                                    className="font-mono text-xs font-semibold tabular-nums text-[hsl(var(--success))]"
                                 >
                                     {score.correct}/{score.total} correct
                                 </motion.span>
@@ -228,13 +231,13 @@ export function DailyQuiz() {
                                 transition={{ duration: 0.15 }}
                                 className="space-y-3"
                             >
-                                <div className="h-3.5 w-5/6 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
-                                <div className="h-3.5 w-3/5 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
+                                <div className="h-3.5 w-5/6 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
+                                <div className="h-3.5 w-3/5 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
                                 <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                     {[0, 1, 2, 3].map((i) => (
                                         <div
                                             key={i}
-                                            className="h-10 rounded-lg bg-[hsl(220_16%_15%)] animate-pulse"
+                                            className="h-11 animate-pulse rounded-lg bg-[hsl(var(--surface-2))]"
                                         />
                                     ))}
                                 </div>
@@ -244,37 +247,34 @@ export function DailyQuiz() {
                                 key="quiz-error"
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
-                                className="flex flex-col items-center gap-3 py-6 text-center"
                             >
-                                <div className="rounded-full bg-[hsl(0_72%_58%/0.15)] p-3">
-                                    <AlertTriangle size={20} className="text-[hsl(0_72%_65%)]" />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-medium text-[--color-foreground] mb-1">
-                                        Quiz Unavailable
-                                    </p>
-                                    <p className="text-xs text-[--color-muted-foreground] mb-1">
-                                        {error}
-                                    </p>
-                                    {retryCount > 0 && (
-                                        <p className="text-[10px] text-[--color-muted-foreground]">
-                                            Attempted {retryCount} {retryCount === 1 ? "time" : "times"}
-                                        </p>
-                                    )}
-                                </div>
-                                <Button
-                                    onClick={handleRetry}
-                                    size="sm"
-                                    variant="outline"
-                                    className="gap-1.5"
-                                    disabled={isRetrying}
-                                >
-                                    <RefreshCw size={12} className={isRetrying ? "animate-spin" : ""} />
-                                    {isRetrying ? "Retrying..." : "Try Again"}
-                                </Button>
-                                <p className="text-[10px] text-[--color-muted-foreground] max-w-xs">
-                                    The quiz service may be temporarily unavailable. Please try again in a moment.
-                                </p>
+                                <EmptyState
+                                    icon={<AlertTriangle size={20} />}
+                                    title="Quiz unavailable"
+                                    tone="blocked"
+                                    hint={
+                                        <>
+                                            The question service is not answering right now — nothing
+                                            to do with your work here. {error}
+                                            {retryCount > 0 && (
+                                                <span className="mt-1 block opacity-70">
+                                                    Attempted {retryCount} {retryCount === 1 ? "time" : "times"}
+                                                </span>
+                                            )}
+                                        </>
+                                    }
+                                    action={
+                                        <Button
+                                            onClick={handleRetry}
+                                            variant="outline"
+                                            className="h-10 gap-1.5"
+                                            disabled={isRetrying}
+                                        >
+                                            <RefreshCw size={12} className={isRetrying ? "animate-spin" : ""} />
+                                            {isRetrying ? "Retrying…" : "Try again"}
+                                        </Button>
+                                    }
+                                />
                             </motion.div>
                         ) : q ? (
                             <motion.div
@@ -292,17 +292,16 @@ export function DailyQuiz() {
                                     {options.map((opt, i) => (
                                         <motion.button
                                             key={opt}
-                                            initial={{ opacity: 0, x: -10 }}
-                                            animate={{ opacity: 1, x: 0 }}
+                                            initial={reduce ? undefined : { opacity: 0, y: 6 }}
+                                            animate={reduce ? undefined : { opacity: 1, y: 0 }}
                                             transition={{
-                                                delay: i * 0.07,
-                                                duration: 0.22,
+                                                delay: reduce ? 0 : i * 0.03,
+                                                duration: reduce ? 0 : 0.2,
                                                 ease: "easeOut",
                                             }}
-                                            whileHover={!selected ? { scale: 1.025 } : {}}
-                                            whileTap={!selected ? { scale: 0.975 } : {}}
+                                            whileTap={!selected && !reduce ? { scale: 0.985 } : {}}
                                             onClick={() => handleSelect(opt)}
-                                            className="flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors duration-300"
+                                            className="flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors duration-300"
                                             style={optionStyle(opt, selected, q.correct_answer)}
                                         >
                                             <span className="shrink-0 flex h-5 w-5 items-center justify-center rounded-full border border-current text-[10px] font-bold opacity-60">
@@ -312,7 +311,7 @@ export function DailyQuiz() {
                                             {selected && opt === q.correct_answer && (
                                                 <CheckCircle2
                                                     size={13}
-                                                    className="shrink-0 text-[hsl(152,60%,55%)]"
+                                                    className="shrink-0 text-[hsl(var(--success))]"
                                                 />
                                             )}
                                             {selected &&
@@ -320,7 +319,7 @@ export function DailyQuiz() {
                                                 opt !== q.correct_answer && (
                                                     <XCircle
                                                         size={13}
-                                                        className="shrink-0 text-[hsl(0,72%,60%)]"
+                                                        className="shrink-0 text-[hsl(var(--destructive))]"
                                                     />
                                                 )}
                                         </motion.button>
@@ -336,7 +335,7 @@ export function DailyQuiz() {
                                     >
                                         <button
                                             onClick={() => fetchQ()}
-                                            className="flex items-center gap-1.5 text-xs font-medium text-[hsl(258,70%,72%)] hover:text-[hsl(258,70%,84%)] transition-colors"
+                                            className="flex h-10 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[hsl(var(--accent-role))] transition-colors hover:bg-[hsl(var(--surface-2))]"
                                         >
                                             Next question <ChevronRight size={13} />
                                         </button>

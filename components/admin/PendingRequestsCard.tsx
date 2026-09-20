@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, RefreshCw } from "lucide-react";
+import { StatCard } from "@/components/ui/stat-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
 
+/**
+ * The one figure on the dashboard that is a queue rather than a total, so it
+ * carries a refresh of its own and turns warning-coloured while anything is
+ * waiting — a number that means "somebody is blocked" should not look like a
+ * number that means "we have 300 users".
+ */
 export function PendingRequestsCard() {
     const [count, setCount] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
@@ -31,55 +40,36 @@ export function PendingRequestsCard() {
     const highlight = (count ?? 0) > 0;
 
     return (
-        <div
-            className={`
-                relative overflow-hidden rounded-xl border border-[--color-border]
-                bg-gradient-to-br from-amber-500/10 to-amber-600/5
-                p-6 transition-all duration-300 hover:shadow-lg hover:shadow-black/20
-                hover:border-[hsl(var(--primary)/0.5)] group
-            `}
-        >
-            {/* Background decoration */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-white/5 to-transparent rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500" />
-
-            <div className="relative">
-                <div className="flex items-start justify-between mb-4">
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-white/10 to-white/5 backdrop-blur-sm border border-white/10 text-amber-500 group-hover:scale-110 transition-transform duration-300">
-                        <ClipboardList size={22} />
-                    </div>
-                    <button
-                        onClick={() => fetchCount(true)}
-                        disabled={refreshing || loading}
-                        className="p-1.5 rounded-md hover:bg-[hsl(220_16%_18%)] transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                        aria-label="Refresh pending requests count"
-                    >
-                        <RefreshCw
-                            size={13}
-                            className={`text-[--color-muted-foreground] ${refreshing ? "animate-spin" : ""}`}
-                        />
-                    </button>
-                </div>
-
-                <div className="space-y-1">
-                    {loading ? (
-                        <div className="h-9 w-16 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <div className="relative">
+            <StatCard
+                icon={<ClipboardList size={18} />}
+                label="Pending Requests"
+                tone={highlight ? "warning" : "neutral"}
+                value={
+                    loading ? (
+                        <Skeleton className="h-7 w-12" />
                     ) : (
-                        <p
-                            className={`text-3xl font-bold tracking-tight ${highlight ? "text-amber-400" : "text-[--color-foreground]"}`}
-                        >
+                        <span className={highlight ? "text-[hsl(var(--warning))]" : undefined}>
                             {(count ?? 0).toLocaleString()}
-                        </p>
-                    )}
-                    <p className="text-sm text-[--color-muted-foreground] font-medium">
-                        Pending Requests
-                    </p>
-                </div>
-            </div>
-
-            {/* Highlight pulse when there are pending items */}
-            {highlight && !loading && (
-                <div className="absolute inset-0 bg-amber-500/5 animate-pulse pointer-events-none" />
-            )}
+                        </span>
+                    )
+                }
+                hint={highlight ? "Waiting on a decision" : "Nothing waiting"}
+            />
+            <Tooltip label="Refresh" side="bottom" className="absolute right-2 top-2">
+                <button
+                    type="button"
+                    onClick={() => fetchCount(true)}
+                    disabled={refreshing || loading}
+                    className="rounded-md p-1.5 transition-colors hover:bg-[hsl(var(--surface-3))] disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label="Refresh pending requests count"
+                >
+                    <RefreshCw
+                        size={13}
+                        className={`text-[--color-muted-foreground] ${refreshing ? "animate-spin" : ""}`}
+                    />
+                </button>
+            </Tooltip>
         </div>
     );
 }

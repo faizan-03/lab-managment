@@ -2,54 +2,47 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/**
+ * Badge
+ *
+ * Status, at a glance. Each variant draws from the semantic tokens rather than
+ * a hand-picked colour, so "complete" reads as complete in every place it
+ * appears — and changing what success looks like is one edit, not forty.
+ */
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-[--color-ring] focus:ring-offset-2",
+  [
+    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
+    "text-[11px] font-medium leading-5 tracking-wide",
+    "transition-colors",
+  ].join(" "),
   {
     variants: {
       variant: {
-        /* Indigo — primary */
         default:
-          "border-[hsl(var(--primary)/0.4)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary)/1)] shadow-[0_0_8px_hsl(var(--primary)/0.2)]",
-
-        /* Neutral */
+          "border-[hsl(var(--accent-role)/0.35)] bg-[hsl(var(--accent-role)/0.14)] text-[hsl(var(--accent-role))]",
         secondary:
-          "border-[--color-border] bg-[--color-secondary] text-[--color-secondary-foreground]",
-
-        /* Danger */
+          "border-[--color-border] bg-[hsl(var(--surface-3))] text-[--color-muted-foreground]",
         destructive:
-          "border-[hsl(0_72%_58%/0.4)] bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)]",
-
-        /* Outlined only */
-        outline:
-          "border-[--color-border] text-[--color-foreground] bg-transparent",
-
-        /* Success / green */
+          "border-[hsl(var(--danger-border))] bg-[hsl(var(--danger-surface))] text-[hsl(var(--destructive))]",
+        outline: "border-[--color-border] bg-transparent text-[--color-foreground]",
         success:
-          "border-[hsl(152_60%_40%/0.45)] bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)]",
-
-        /* Warning / amber */
+          "border-[hsl(var(--success-border))] bg-[hsl(var(--success-surface))] text-[hsl(var(--success))]",
         warning:
-          "border-[hsl(38_92%_50%/0.4)] bg-[hsl(38_92%_50%/0.13)] text-[hsl(38_92%_68%)]",
-
-        /* Info / sky */
-        info: "border-[hsl(200_80%_50%/0.4)] bg-[hsl(200_80%_50%/0.13)] text-[hsl(200_80%_70%)]",
+          "border-[hsl(var(--warning-border))] bg-[hsl(var(--warning-surface))] text-[hsl(var(--warning))]",
+        info:
+          "border-[hsl(var(--info-border))] bg-[hsl(var(--info-surface))] text-[hsl(var(--info))]",
       },
     },
-    defaultVariants: {
-      variant: "default",
-    },
+    defaultVariants: { variant: "default" },
   },
 );
 
 export interface BadgeProps
-  extends
-    React.HTMLAttributes<HTMLDivElement>,
+  extends React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
-  );
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

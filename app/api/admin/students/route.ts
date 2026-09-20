@@ -8,6 +8,7 @@
 
 import { NextResponse }        from "next/server";
 import { requireRole }         from "@/lib/auth/session";
+import { requireScopedStaff, assertSectionAccess, assertStudentWritable } from "@/lib/auth/scope";
 import { getIpAddress }        from "@/lib/db/audit";
 import { getAllUsers, getUsersBySection } from "@/lib/db/users";
 import {
@@ -34,16 +35,19 @@ const restoreSchema = z.object({ studentId: z.string().min(1) });
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    await requireRole("ADMIN");
+    const { session, scope } = await requireScopedStaff();
 
     const { searchParams } = new URL(request.url);
     const sectionId = searchParams.get("sectionId");
 
-    const users = sectionId
-      ? await getUsersBySection(sectionId)
-      : await getAllUsers();
+    // A section filter is only honoured for a class the caller actually teaches,
+    // otherwise ?sectionId= would be a way to read any roster in the system.
+    if (sectionId) {
+      await assertSectionAccess(session, sectionId);
+      return NextResponse.json({ users: await getUsersBySection(sectionId) });
+    }
 
-    return NextResponse.json({ users });
+    return NextResponse.json({ users: await getAllUsers(scope) });
   } catch (error) {
     if (error instanceof Error) {
       if (error.name === "UnauthenticatedError") return NextResponse.json({ error: error.message }, { status: 401 });
@@ -58,7 +62,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const session = await requireRole("ADMIN");
+    const { session } = await requireScopedStaff();
     const ip      = getIpAddress(request);
     const { searchParams } = new URL(request.url);
     const action  = searchParams.get("action");
@@ -73,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     if (action === "promote") {
       const parsed = promoteSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+      await assertStudentWritable(session, parsed.data.studentId);
       await promoteToClassAdmin({ studentId: parsed.data.studentId, promotedBy: session.userId, ipAddress: ip });
       return NextResponse.json({ success: true });
     }
@@ -80,6 +85,7 @@ export async function POST(request: Request): Promise<Response> {
     if (action === "demote") {
       const parsed = demoteSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+      await assertStudentWritable(session, parsed.data.studentId);
       await demoteToStudent({ studentId: parsed.data.studentId, demotedBy: session.userId, ipAddress: ip });
       return NextResponse.json({ success: true });
     }
@@ -87,6 +93,7 @@ export async function POST(request: Request): Promise<Response> {
     if (action === "delete") {
       const parsed = deleteSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+      await assertStudentWritable(session, parsed.data.studentId);
       await softDeleteStudent({ studentId: parsed.data.studentId, deletedBy: session.userId, ipAddress: ip });
       return NextResponse.json({ success: true });
     }
@@ -94,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
     if (action === "restore") {
       const parsed = restoreSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+      await assertStudentWritable(session, parsed.data.studentId);
       await restoreStudent({ studentId: parsed.data.studentId, restoredBy: session.userId, ipAddress: ip });
       return NextResponse.json({ success: true });
     }
@@ -103,6 +111,9 @@ export async function POST(request: Request): Promise<Response> {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, { status: 400 });
     }
+
+    // Students may only be added to a class the caller actually teaches.
+    await assertSectionAccess(session, parsed.data.sectionId);
 
     const result = await bulkCreateStudents({
       sectionId: parsed.data.sectionId,

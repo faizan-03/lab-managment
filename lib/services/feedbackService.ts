@@ -36,7 +36,7 @@ export async function getOwnFeedback(authorId: string): Promise<OwnFeedback | nu
 }
 
 export async function submitFeedback(params: SubmitFeedbackParams): Promise<OwnFeedback> {
-  await assertWrapUpOpen();
+  await assertWrapUpOpen(params.authorId);
 
   const existing = await db.feedback.findUnique({
     where: { author_id: params.authorId },

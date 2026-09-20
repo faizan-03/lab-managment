@@ -5,6 +5,7 @@
  */
 
 import { db } from "@/lib/db/prisma";
+import { offeringWhere, type OfferingScope } from "@/lib/auth/scope";
 
 export type TaskRecord = {
   id:                    string;
@@ -27,8 +28,34 @@ export type TaskWithAssignments = TaskRecord & {
   }>;
 };
 
-export async function getAllTasks(): Promise<TaskRecord[]> {
+/**
+ * Tasks on the caller's working list: those set for a class that is currently
+ * running, and which they teach.
+ *
+ * Finished terms are excluded deliberately. Their tasks are not gone — the
+ * class report and the student's own record still show them — but a promoted
+ * class starts clean, so last semester's work does not belong in the list of
+ * things to grade now. Without this filter an instructor keeps seeing tasks
+ * from a term they no longer teach.
+ *
+ * An unassigned task belongs to nobody yet, so it stays visible to its creator;
+ * otherwise a draft would vanish the moment it was saved.
+ */
+export async function getAllTasks(
+  scope: OfferingScope,
+  creatorId?: string,
+): Promise<TaskRecord[]> {
+  const runningAndInScope = {
+    some: { offering: { is_active: true }, ...offeringWhere(scope) },
+  };
+
   return db.task.findMany({
+    where: {
+      OR: [
+        { assignments: runningAndInScope },
+        ...(creatorId ? [{ created_by: creatorId, assignments: { none: {} } }] : []),
+      ],
+    },
     orderBy: { created_at: "desc" },
   });
 }

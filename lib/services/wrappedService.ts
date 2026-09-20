@@ -37,15 +37,20 @@ export async function getStudentWrapped(userId: string): Promise<WrappedData | n
   const sectionId = user.section_id;
   const [sessions, taskAssignments, attRows, evalRows, quizMap] = await Promise.all([
     sectionId ? db.labSession.count({ where: { section_id: sectionId } }) : Promise.resolve(0),
-    sectionId ? db.taskAssignment.count({ where: { section_id: sectionId } }) : Promise.resolve(0),
+    sectionId
+      ? db.taskAssignment.findMany({
+          where:  { section_id: sectionId },
+          select: { task: { select: { id: true, total_marks: true } } },
+        })
+      : Promise.resolve([] as { task: { id: string; total_marks: number } }[]),
     db.attendance.findMany({ where: { student_id: userId }, select: { status: true } }),
-    db.studentTaskEvaluation.findMany({ where: { student_id: userId }, select: { status: true, score: true } }),
+    db.studentTaskEvaluation.findMany({ where: { student_id: userId }, select: { task_id: true, status: true, score: true } }),
     getQuizStatusFor([userId]),
   ]);
   const quiz = quizMap.get(userId) ?? null;
 
   const totalSessions = sessions;
-  const totalTasks = taskAssignments;
+  const totalTasks = taskAssignments.length;
 
   // Attendance counts.
   let present = 0, late = 0, absent = 0;
@@ -68,11 +73,13 @@ export async function getStudentWrapped(userId: string): Promise<WrappedData | n
     }
   }
 
-  // Grade (padded to section task count, like the report route).
-  let evals = evalRows.map((r) => ({ score: r.score }));
-  if (evals.length < totalTasks) {
-    evals = [...evals, ...Array(totalTasks - evals.length).fill({ score: null })];
-  }
+  // Grade: one entry per assigned task, carrying that task's own worth. No
+  // padding needed now that the assignment list is the source of truth.
+  const scoreByTask = new Map(evalRows.map((r) => [r.task_id, r.score]));
+  const evals = taskAssignments.map((a) => ({
+    score:       scoreByTask.get(a.task.id) ?? null,
+    total_marks: a.task.total_marks,
+  }));
   const g: GradeResult = calcGrade(evals, attRows.map((r) => r.status), totalSessions, settings.attendance_max_pts, quiz);
 
   const gradesVisible = settings.is_visible;

@@ -1,18 +1,20 @@
 /**
  * GET /api/admin/chat
  *
- * Admin inbox — all conversations ordered by most recent activity, with the
- * student's name/roll/section and the admin unread count.
+ * Staff inbox — threads ordered by most recent activity, with the student's
+ * name/roll/section and the unread count.
+ *
+ * An attendant sees only threads from terms they teach; admin sees every one.
  */
 
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth/session";
+import { requireScopedStaff } from "@/lib/auth/scope";
 import { listConversations } from "@/lib/services/chatService";
 
 export async function GET(): Promise<Response> {
   try {
-    await requireRole("ADMIN");
-    const conversations = await listConversations();
+    const { scope } = await requireScopedStaff();
+    const conversations = await listConversations(scope);
     return NextResponse.json({ conversations });
   } catch (error) {
     if (error instanceof Error) {

@@ -14,7 +14,9 @@ export const gradeStudentsSchema = z.object({
       z.object({
         studentId: z.string().min(1, "studentId is required"),
         status:    z.enum(["COMPLETE", "INCOMPLETE", "PENDING"]),
-        score:     z.number().min(0).max(5).optional(),
+        // Upper bound is the task's own total_marks, which this schema cannot
+        // see — the route re-checks it against the task before saving.
+        score:     z.number().min(0).optional(),
         feedback: z.string().max(2000, "Feedback must be at most 2000 characters").optional(),
       }),
     )
@@ -30,6 +32,10 @@ export const createTaskSchema = z.object({
   description: z.string().min(1).max(5000),
   deadline:    z.string().datetime({ message: "deadline must be an ISO 8601 datetime string" }),
   guidelines:  z.string().max(5000).optional(),
+  courseId:    z.string().min(1, "A course is required"),
+  // Must match an active CoursePrompt for the course — checked in createTask,
+  // so a task can never exist that the evaluator has no scale to grade.
+  totalMarks:  z.number().int().min(1).max(100),
 });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;

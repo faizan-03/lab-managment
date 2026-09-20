@@ -10,7 +10,11 @@ import { z } from "zod";
 // ── Login ─────────────────────────────────────────────────────────────────────
 
 export const loginSchema = z.object({
-  email:    z.string().trim().email("Invalid email address"),
+  // Lower-cased, not just trimmed: e-mail addresses are case-insensitive in
+  // practice, but the lookup is `where: { email }` against a case-sensitive
+  // column. Without this, a browser autocapitalising the first letter produces
+  // "Invalid email or password" for an entirely correct login.
+  email:    z.string().trim().toLowerCase().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
 

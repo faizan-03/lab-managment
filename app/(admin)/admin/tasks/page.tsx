@@ -1,180 +1,40 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+/**
+ * Admin / Instructor → Tasks
+ *
+ * Three jobs on one screen — set a task, mark the ones running, revisit the
+ * ones that have closed — so it is three tabs, and this file owns the state
+ * they share. The rendering lives in components/admin/tasks: the page decides
+ * what is true, those components decide what it looks like.
+ */
+
+import { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
-import {
-  Loader2,
-  CheckSquare,
-  Square,
-  Calendar,
-  Clock,
-  ChevronDown,
-  ChevronUp,
-  Users,
-  ClipboardCheck,
-  Trash2,
-  History,
-  Save,
-  Search,
-  Bot,
-  FileText,
-  ExternalLink,
-  AlertTriangle,
-  CheckCheck,
-  Download,
-} from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select-dark";
-import { CardSkeleton } from "@/components/ui/skeleton";
+import { History } from "lucide-react";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
 import { compareRollNumbers } from "@/lib/utils";
 import {
   useSections,
   useTasks,
-  type Section,
   type TaskWithSections,
 } from "@/hooks/useAdminData";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { LoadingButton } from "@/components/admin/LoadingButton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { AiReportModal } from "@/components/admin/tasks/AiReportModal";
+import { EvaluationPanel } from "@/components/admin/tasks/EvaluationPanel";
+import { TaskCreateForm } from "@/components/admin/tasks/TaskCreateForm";
+import { OngoingTaskList, PreviousTaskList } from "@/components/admin/tasks/TaskLists";
+import type {
+  CourseOption,
+  EvalRow,
+  EvalStatus,
+  QueueStatus,
+  TabKey,
+} from "@/components/admin/tasks/types";
 import type { EvaluationProgress } from "@/types/entities";
-
-// ── Simple Markdown renderer (no extra dependency) ──────────────────────────
-
-function renderInline(text: string): React.ReactNode[] {
-  // Split on **bold** and *italic*
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**"))
-      return <strong key={i} className="text-[--color-foreground] font-semibold">{part.slice(2, -2)}</strong>;
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2)
-      return <em key={i}>{part.slice(1, -1)}</em>;
-    return part;
-  });
-}
-
-function SimpleMarkdown({ text }: { text: string }) {
-  const lines = text.split("\n");
-  const nodes: React.ReactNode[] = [];
-  let listItems: React.ReactNode[] = [];
-
-  const flushList = () => {
-    if (listItems.length === 0) return;
-    nodes.push(
-      <ul key={`ul-${nodes.length}`} className="my-2 space-y-1 pl-4">
-        {listItems}
-      </ul>
-    );
-    listItems = [];
-  };
-
-  lines.forEach((line, i) => {
-    // ## Heading
-    if (line.startsWith("## ")) {
-      flushList();
-      nodes.push(
-        <h2 key={i} className="mt-5 mb-2 text-sm font-bold text-[--color-foreground] uppercase tracking-wide border-b border-[hsl(220_16%_22%)] pb-1">
-          {line.slice(3)}
-        </h2>
-      );
-      return;
-    }
-    // ### Heading
-    if (line.startsWith("### ")) {
-      flushList();
-      nodes.push(
-        <h3 key={i} className="mt-3 mb-1 text-sm font-semibold text-[--color-foreground]">
-          {line.slice(4)}
-        </h3>
-      );
-      return;
-    }
-    // Bullet: * or -
-    const bulletMatch = line.match(/^[\s]*[\*\-]\s+(.+)$/);
-    if (bulletMatch) {
-      listItems.push(
-        <li key={i} className="flex gap-2 text-sm text-[--color-muted-foreground] leading-relaxed">
-          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-          <span>{renderInline(bulletMatch[1])}</span>
-        </li>
-      );
-      return;
-    }
-    // Empty line
-    if (line.trim() === "") {
-      flushList();
-      return;
-    }
-    // Normal paragraph
-    flushList();
-    nodes.push(
-      <p key={i} className="text-sm text-[--color-muted-foreground] leading-relaxed mb-1">
-        {renderInline(line)}
-      </p>
-    );
-  });
-  flushList();
-  return <div className="py-1">{nodes}</div>;
-}
-
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-type EvalStatus = "COMPLETE" | "INCOMPLETE" | "PENDING" | "REVIEW1" | "REVIEW2";
-type QueueStatus = "PENDING" | "PROCESSING" | "DONE" | "FAILED" | null;
-
-type EvalRow = {
-  evalId: string;
-  studentId: string;
-  name: string;
-  rollNumber: string | null;
-  status: EvalStatus;
-  score: string;
-  feedback: string;
-  // AI fields
-  aiSuggestedStatus: EvalStatus | null;
-  aiSuggestedScore: string;
-  aiFeedback: string | null;
-  aiReport: string | null;
-  aiEvaluatedAt: string | null;
-  queueStatus: QueueStatus;
-  queueError: string | null;
-  submissionPath: string | null;
-};
-
-type TabKey = "create" | "ongoing" | "previous";
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const EVAL_STATUSES: { value: EvalStatus; label: string }[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "REVIEW1", label: "Submitted" },
-  { value: "REVIEW2", label: "Under Review" },
-  { value: "COMPLETE", label: "Complete" },
-  { value: "INCOMPLETE", label: "Incomplete" },
-];
-
-const QUEUE_STATUS_COLORS: Record<NonNullable<QueueStatus>, string> = {
-  PENDING: "bg-[hsl(38_92%_50%/0.15)] text-[hsl(38_92%_68%)]",
-  PROCESSING: "bg-[hsl(210_80%_50%/0.15)] text-[hsl(210_80%_70%)]",
-  DONE: "bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)]",
-  FAILED: "bg-[hsl(0_72%_50%/0.15)] text-[hsl(0_72%_70%)]",
-};
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function fmtDateTime(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -188,6 +48,16 @@ function AdminTasksPageContent() {
   const [guidelines, setGuidelines] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+
+  /**
+   * A task is graded by its course's rubric for its marks scheme, so both are
+   * required. The marks options are exactly the rubrics the admin has written —
+   * no rubric, no option, so a task can never exist the evaluator cannot grade.
+   */
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [courseBySection, setCourseBySection] = useState<Record<string, string>>({});
+  const [courseId, setCourseId] = useState("");
+  const [totalMarks, setTotalMarks] = useState<number | "">("");
   const [submitting, setSubmitting] = useState(false);
 
   // ── Data loading with caching (lazy load per tab) ──────────────────────────
@@ -206,6 +76,48 @@ function AdminTasksPageContent() {
   } = useTasks("expired");
 
   const sections = sectionsData?.sections ?? [];
+
+  // Courses come from the classes the caller actually teaches — for an
+  // instructor that is usually one, which is then chosen for them.
+  useEffect(() => {
+    let cancelled = false;
+    type OfferingLite = { is_active: boolean; section: { id: string }; course: { id: string } };
+    Promise.all([
+      fetch("/api/admin/courses").then((r) => (r.ok ? r.json() : { courses: [] })),
+      fetch("/api/admin/offerings?activeOnly=true").then((r) => (r.ok ? r.json() : { offerings: [] })),
+    ])
+      .then(([c, o]: [{ courses?: typeof courses }, { offerings?: OfferingLite[] }]) => {
+        if (cancelled) return;
+        const mine = (o.offerings ?? []).filter((x) => x.is_active);
+        setCourseBySection(Object.fromEntries(mine.map((x) => [x.section.id, x.course.id])));
+        const taught = new Set(mine.map((x) => x.course.id));
+        const all = c.courses ?? [];
+        const usable = all.filter((x) => taught.has(x.id));
+        setCourses(usable.length > 0 ? usable : all);
+        if (usable.length === 1) setCourseId(usable[0].id);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load courses");
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const selectedCourse = courses.find((c) => c.id === courseId) ?? null;
+
+  /** Only classes studying the chosen course can receive this task. */
+  const eligibleSections = courseId
+    ? sections.filter((s) => courseBySection[s.id] === courseId)
+    : [];
+
+  // Changing course invalidates both the marks and any class that no longer fits.
+  useEffect(() => {
+    setTotalMarks((cur) =>
+      selectedCourse && typeof cur === "number" && selectedCourse.marksOptions.includes(cur)
+        ? cur
+        : selectedCourse?.marksOptions[0] ?? "",
+    );
+    setSelected((prev) => prev.filter((id) => courseBySection[id] === courseId));
+  }, [courseId, selectedCourse, courseBySection]);
   const activeTasks = activeTasksData?.tasks ?? [];
   const expiredTasks = expiredTasksData?.tasks ?? [];
 
@@ -266,6 +178,15 @@ function AdminTasksPageContent() {
 
   function markAllPanel(status: EvalStatus) {
     setPanelEvals((prev) => prev.map((r) => ({ ...r, status })));
+  }
+
+  /** Ticking a class on the create form. */
+  function toggleSection(sectionId: string) {
+    setSelected((prev) =>
+      prev.includes(sectionId)
+        ? prev.filter((x) => x !== sectionId)
+        : [...prev, sectionId],
+    );
   }
 
   // ── Open / close section eval panel (lazy load) ───────────────────────────
@@ -412,7 +333,7 @@ function AdminTasksPageContent() {
   }
 
   async function handleRunAiEvaluation() {
-    const [taskId, sectionId] = (openKey ?? ":").split(":");
+    const [taskId] = (openKey ?? ":").split(":");
     if (!taskId) return;
     setAiRunning(true);
     setLimitReached(false);
@@ -717,8 +638,16 @@ function AdminTasksPageContent() {
       return;
     }
 
+    if (!courseId) {
+      toast.error("Select a course — it decides how the AI grades this task");
+      return;
+    }
+    if (typeof totalMarks !== "number") {
+      toast.error("Select the marks this task is out of");
+      return;
+    }
     if (selected.length === 0) {
-      toast.error("Select at least one section");
+      toast.error("Select at least one class");
       return;
     }
 
@@ -735,6 +664,8 @@ function AdminTasksPageContent() {
       fd.append("description", trimmedDescription);
       fd.append("deadline", deadlineDate.toISOString());
       if (trimmedGuidelines) fd.append("guidelines", trimmedGuidelines);
+      fd.append("courseId", courseId);
+      fd.append("totalMarks", String(totalMarks));
       if (pdfFile) fd.append("pdf", pdfFile);
       selected.forEach((id) => fd.append("sectionIds", id));
 
@@ -765,486 +696,115 @@ function AdminTasksPageContent() {
     }
   }
 
-  // ── Shared task card renderer ──────────────────────────────────────────────
-  function renderTaskCard(task: TaskWithSections, isPast: boolean) {
-    void task.sections; // sections counts shown in pill badges
-
-    return (
-      <Card key={task.id} className="overflow-hidden">
-        <div
-          className={
-            isPast
-              ? "h-1 bg-[hsl(38_92%_50%/0.55)]"
-              : "h-1 bg-[hsl(var(--primary)/0.65)]"
-          }
-        />
-
-        <CardHeader className="pb-2 pt-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex-1 min-w-0">
-              <CardTitle className="text-base leading-snug">
-                {task.title}
-              </CardTitle>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
-                <span className="flex items-center gap-1 text-xs text-[--color-muted-foreground]">
-                  <Clock size={11} />
-                  Created {fmtDateTime(task.created_at)}
-                </span>
-                <span
-                  className={[
-                    "flex items-center gap-1 text-xs",
-                    isPast
-                      ? "text-[hsl(38_92%_68%)]"
-                      : "text-[--color-muted-foreground]",
-                  ].join(" ")}
-                >
-                  <Calendar size={11} />
-                  {isPast ? "Expired" : "Due"} {fmtDateTime(task.deadline)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <Badge variant={isPast ? "warning" : "info"}>
-                {isPast ? "Expired" : "Active"}
-              </Badge>
-              <Button
-                size="xs"
-                variant={task.allow_late_submission ? "default" : "secondary"}
-                onClick={() => handleToggleLateSubmission(task.id, task.allow_late_submission)}
-                title={task.allow_late_submission ? "Late submission is ON — click to disable" : "Allow late submission"}
-              >
-                <History size={12} />
-                {task.allow_late_submission ? "Late ON" : "Late OFF"}
-              </Button>
-              <Button
-                size="xs"
-                variant="destructive"
-                onClick={() =>
-                  setDeleteTask({ id: task.id, title: task.title })
-                }
-                title="Delete task"
-              >
-                <Trash2 size={12} />
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pb-4 space-y-3">
-          <p className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-            Assigned Sections — click to manage evaluations
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            {task.sections.map((sec) => {
-              const key = `${task.id}:${sec.sectionId}`;
-              const isOpen = openKey === key;
-              return (
-                <button
-                  key={sec.sectionId}
-                  onClick={() => handleOpenSection(task.id, sec.sectionId)}
-                  className={[
-                    "flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-all",
-                    isOpen
-                      ? "border-[hsl(var(--primary)/0.55)] bg-[hsl(var(--primary)/0.09)]"
-                      : "border-[--color-border] bg-[hsl(220_16%_11%)] hover:border-[hsl(var(--primary)/0.4)] hover:bg-[hsl(var(--primary)/0.05)]",
-                  ].join(" ")}
-                >
-                  <Users
-                    size={14}
-                    className="text-[--color-muted-foreground] shrink-0"
-                  />
-                  <div className="leading-none">
-                    <p className="font-medium">{sec.name}</p>
-                    <p className="text-[10px] text-[--color-muted-foreground] mt-0.5">
-                      {sec.batch}
-                    </p>
-                  </div>
-                  <div className="flex gap-1 ml-1">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(152_60%_40%/0.15)] text-[hsl(152_60%_65%)] font-medium">
-                      {sec.complete}✓
-                    </span>
-                    {sec.incomplete > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(0_72%_58%/0.15)] text-[hsl(0_72%_70%)] font-medium">
-                        {sec.incomplete}✗
-                      </span>
-                    )}
-                    {sec.pending > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(38_92%_50%/0.13)] text-[hsl(38_92%_68%)] font-medium">
-                        {sec.pending}⏳
-                      </span>
-                    )}
-                  </div>
-                  {isOpen ? (
-                    <ChevronUp
-                      size={14}
-                      className="text-[--color-muted-foreground] shrink-0"
-                    />
-                  ) : (
-                    <ChevronDown
-                      size={14}
-                      className="text-[--color-muted-foreground] shrink-0"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Evaluation panel (lazy loaded) */}
-          {task.sections.some(
-            (sec) => openKey === `${task.id}:${sec.sectionId}`,
-          ) && (
-            <div className="mt-1 rounded-lg border border-[--color-border] overflow-hidden">
-              {panelLoading ? (
-                <div className="flex items-center gap-2 p-4 text-sm text-[--color-muted-foreground]">
-                  <Loader2 size={14} className="animate-spin" />
-                  Loading students…
-                </div>
-              ) : panelEvals.length === 0 ? (
-                <p className="p-4 text-sm text-[--color-muted-foreground]">
-                  No students found in this section for this task.
-                </p>
-              ) : (
-                <>
-                  {/* AI toolbar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_9%)]">
-                    <div className="flex items-center gap-2">
-                      <Bot
-                        size={14}
-                        className="text-[--color-muted-foreground]"
-                      />
-                      <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                        AI Evaluation
-                      </span>
-                      {limitReached && (
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-[hsl(38_92%_50%/0.15)] text-[hsl(38_92%_68%)]">
-                          Daily limit reached — resumes tomorrow
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {/* Approve All */}
-                      {panelEvals.some(
-                        (r) => r.aiEvaluatedAt && r.queueStatus !== "FAILED",
-                      ) && (
-                        <LoadingButton
-                          size="xs"
-                          variant="outline"
-                          onClick={() => setApproveConfirm(true)}
-                          loading={approvingAll}
-                          loadingText="Approving…"
-                          icon={<CheckCheck size={11} />}
-                        >
-                          Approve All AI
-                        </LoadingButton>
-                      )}
-                      <LoadingButton
-                        size="xs"
-                        onClick={handleRunAiEvaluation}
-                        loading={aiRunning}
-                        loadingText="Running…"
-                        icon={<Bot size={11} />}
-                      >
-                        Run AI Evaluation
-                      </LoadingButton>
-                    </div>
-                  </div>
-
-                  {/* Progress bar */}
-                  {aiProgress && aiProgress.total > 0 && (
-                    <div className="px-4 py-2 border-b border-[--color-border] bg-[hsl(220_16%_9%)]">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs text-[--color-muted-foreground]">
-                          {aiProgress.done} / {aiProgress.total} evaluated
-                          {aiProgress.failed > 0 &&
-                            ` · ${aiProgress.failed} failed`}
-                          {aiProgress.processing > 0 &&
-                            ` · ${aiProgress.processing} processing`}
-                        </span>
-                        <span className="text-xs text-[--color-muted-foreground]">
-                          {Math.round(
-                            (aiProgress.done / aiProgress.total) * 100,
-                          )}
-                          %
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-[hsl(220_16%_18%)]">
-                        <div
-                          className="h-1.5 rounded-full bg-[hsl(var(--primary))] transition-all duration-700"
-                          style={{
-                            width: `${(aiProgress.done / aiProgress.total) * 100}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Header row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
-                    <div className="flex items-center gap-2">
-                      <ClipboardCheck
-                        size={14}
-                        className="text-[--color-muted-foreground]"
-                      />
-                      <span className="text-xs font-semibold text-[--color-muted-foreground] uppercase tracking-wide">
-                        Student Evaluations —{" "}
-                        {debouncedPanelSearch
-                          ? `${visibleEvals.length} / ${panelEvals.length}`
-                          : panelEvals.length}{" "}
-                        student{panelEvals.length !== 1 ? "s" : ""}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={handleDownloadTaskReport}
-                        disabled={panelEvals.length === 0 || pdfDownloading}
-                        title="Download task report as PDF"
-                      >
-                        <Download size={12} /> PDF
-                      </Button>
-                      {EVAL_STATUSES.map(({ value, label }) => (
-                        <Button
-                          key={value}
-                          size="xs"
-                          variant="outline"
-                          type="button"
-                          onClick={() => markAllPanel(value)}
-                        >
-                          All {label}
-                        </Button>
-                      ))}
-                      <LoadingButton
-                        size="sm"
-                        onClick={saveAllEvals}
-                        loading={panelSaving}
-                        loadingText="Saving…"
-                        disabled={panelEvals.length === 0}
-                      >
-                        Save All
-                      </LoadingButton>
-                    </div>
-                  </div>
-
-                  {/* Search row */}
-                  <div className="px-4 py-2 border-b border-[--color-border] bg-[hsl(220_16%_11%)]">
-                    <div className="relative">
-                      <Search
-                        size={13}
-                        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]"
-                      />
-                      <Input
-                        placeholder="Search students by name or roll number…"
-                        value={panelSearch}
-                        onChange={(e) => setPanelSearch(e.target.value)}
-                        className="h-8 pl-7 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Student evaluation cards */}
-                  <div className="divide-y divide-[--color-border]">
-                    {visibleEvals.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-[--color-muted-foreground]">
-                        No students match &ldquo;{panelSearch}&rdquo;
-                      </div>
-                    ) : (
-                      visibleEvals.map((row) => (
-                        <div
-                          key={row.evalId}
-                          className={[
-                            "px-4 py-3 hover:bg-[hsl(220_16%_12%)] transition-colors space-y-2",
-                            row.queueStatus === "FAILED"
-                              ? "bg-[hsl(0_72%_50%/0.04)]"
-                              : "",
-                          ].join(" ")}
-                        >
-                          {/* Row 1: Student info + Status + Score + Actions */}
-                          <div className="flex items-center gap-3 flex-wrap">
-                            {/* Name + Roll */}
-                            <div className="min-w-0 flex-1">
-                              <span className="font-medium text-sm block truncate">
-                                {row.name}
-                              </span>
-                              <span className="text-xs text-[--color-muted-foreground]">
-                                {row.rollNumber ?? "—"}
-                              </span>
-                            </div>
-
-                            {/* AI badge */}
-                            <div className="flex flex-col items-center gap-0.5 w-16 shrink-0">
-                              {row.queueStatus ? (
-                                <>
-                                  <span
-                                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${QUEUE_STATUS_COLORS[row.queueStatus]}`}
-                                  >
-                                    {row.queueStatus}
-                                  </span>
-                                  {row.queueStatus === "FAILED" &&
-                                    row.queueError && (
-                                      <span
-                                        className="text-[10px] text-[hsl(38_92%_68%)]"
-                                        title={row.queueError}
-                                      >
-                                        <AlertTriangle size={9} />
-                                      </span>
-                                    )}
-                                  {row.aiEvaluatedAt && (
-                                    <span className="text-[10px] text-[--color-muted-foreground]">
-                                      AI ✓
-                                    </span>
-                                  )}
-                                </>
-                              ) : (
-                                <span className="text-[10px] text-[--color-muted-foreground]">
-                                  —
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Status dropdown */}
-                            <div className="w-32 shrink-0">
-                              <Select
-                                value={row.status}
-                                onChange={(e) =>
-                                  updateRow(row.evalId, {
-                                    status: e.target.value as EvalStatus,
-                                  })
-                                }
-                              >
-                                {EVAL_STATUSES.map(({ value, label }) => (
-                                  <option key={value} value={value}>
-                                    {label}
-                                  </option>
-                                ))}
-                              </Select>
-                            </div>
-
-                            {/* Score */}
-                            <input
-                              type="number"
-                              min="0"
-                              max="5"
-                              step="0.5"
-                              className="w-16 shrink-0 rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-2 py-1.5 text-sm text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring]"
-                              value={row.score}
-                              onChange={(e) =>
-                                updateRow(row.evalId, {
-                                  score: e.target.value,
-                                })
-                              }
-                              placeholder="—"
-                            />
-
-                            {/* Action buttons */}
-                            <div className="flex items-center gap-1 shrink-0">
-                              <LoadingButton
-                                size="xs"
-                                variant="outline"
-                                loading={savingRowIds.has(row.evalId)}
-                                onClick={() => saveSingleEval(row)}
-                                title={`Save ${row.name}`}
-                                icon={<Save size={11} />}
-                              >
-                                {savingRowIds.has(row.evalId) ? "" : "Save"}
-                              </LoadingButton>
-                              {row.submissionPath && (
-                                <Button
-                                  size="xs"
-                                  variant="ghost"
-                                  title="View student PDF"
-                                  onClick={() =>
-                                    handleViewPdf(row.studentId)
-                                  }
-                                >
-                                  <ExternalLink size={11} />
-                                </Button>
-                              )}
-                              {row.aiReport && (
-                                <Button
-                                  size="xs"
-                                  variant="ghost"
-                                  title="View AI report"
-                                  onClick={() =>
-                                    setAiReport({
-                                      name: row.name,
-                                      report: row.aiReport!,
-                                    })
-                                  }
-                                >
-                                  <FileText size={11} />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Row 2: Feedback (full width) */}
-                          <textarea
-                            className="w-full rounded-md border border-[--color-input] bg-[hsl(220_16%_10%)] px-2.5 py-1.5 text-sm text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:ring-1 focus:ring-[--color-ring] resize-none leading-relaxed"
-                            value={row.feedback}
-                            onChange={(e) =>
-                              updateRow(row.evalId, {
-                                feedback: e.target.value,
-                              })
-                            }
-                            placeholder="Add feedback…"
-                            maxLength={2000}
-                            rows={2}
-                          />
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
-
-  // ── Shared task list renderer ──────────────────────────────────────────────
-  function renderTaskList(
-    tasks: TaskWithSections[],
-    isPast: boolean,
-    emptyMsg: string,
-    loading: boolean,
-    error?: string | null,
-  ) {
-    if (loading)
-      return (
-        <div className="space-y-4 animate-in fade-in duration-300">
-          <div className="h-5 w-44 rounded bg-[hsl(220_16%_18%)] animate-pulse" />
-          <CardSkeleton rows={3} />
-        </div>
-      );
-
-    if (error)
-      return (
-        <div className="rounded-lg border border-[hsl(0_72%_50%/0.4)] bg-[hsl(0_72%_50%/0.07)] px-4 py-3 text-sm text-[hsl(0_72%_70%)]">
-          Failed to load tasks — {error}
-        </div>
-      );
-
-    if (tasks.length === 0)
-      return (
-        <p className="text-sm text-[--color-muted-foreground]">{emptyMsg}</p>
-      );
-
-    return (
-      <div className="space-y-4">
-        {tasks.map((task) => renderTaskCard(task, isPast))}
-      </div>
-    );
-  }
-
   // ── Render ─────────────────────────────────────────────────────────────────
+
+  /** One panel instance, rendered by whichever card has a class open. */
+  const evaluationPanel = (
+    <EvaluationPanel
+      loading={panelLoading}
+      rows={panelEvals}
+      visibleRows={visibleEvals}
+      search={panelSearch}
+      onSearchChange={setPanelSearch}
+      debouncedSearch={debouncedPanelSearch}
+      savingRowIds={savingRowIds}
+      saving={panelSaving}
+      aiRunning={aiRunning}
+      aiProgress={aiProgress}
+      limitReached={limitReached}
+      approvingAll={approvingAll}
+      pdfDownloading={pdfDownloading}
+      onRunAi={handleRunAiEvaluation}
+      onApproveAll={() => setApproveConfirm(true)}
+      onDownloadPdf={handleDownloadTaskReport}
+      onMarkAll={markAllPanel}
+      onSaveAll={saveAllEvals}
+      onUpdateRow={updateRow}
+      onSaveRow={saveSingleEval}
+      onViewPdf={handleViewPdf}
+      onViewReport={setAiReport}
+    />
+  );
+
+  const listControls = {
+    openKey,
+    onOpenSection: handleOpenSection,
+    onToggleLate: handleToggleLateSubmission,
+    onDelete: (t: { id: string; title: string }) => setDeleteTask(t),
+    panel: evaluationPanel,
+  };
+
   return (
-    <div className="max-w-4xl pb-10">
+    <div className="max-w-5xl space-y-6 pb-10">
+      <PageHeader
+        title="Tasks"
+        description="Set work for your classes, then mark it — on your own or after the AI's first pass."
+      />
+
+      <Tabs
+        value={tab}
+        onChange={(v) => setTab(v as TabKey)}
+        items={[
+          { value: "create", label: "Create task" },
+          {
+            value: "ongoing",
+            label: "Ongoing tasks",
+            badge: !activeLoading && activeTasks.length > 0 ? activeTasks.length : undefined,
+          },
+          {
+            value: "previous",
+            label: "Previous tasks",
+            icon: <History size={13} />,
+            badge: !expiredLoading && expiredTasks.length > 0 ? expiredTasks.length : undefined,
+          },
+        ]}
+      />
+
+      {tab === "create" && (
+        <TaskCreateForm
+          title={title}
+          setTitle={setTitle}
+          description={description}
+          setDescription={setDescription}
+          deadline={deadline}
+          setDeadline={setDeadline}
+          guidelines={guidelines}
+          setGuidelines={setGuidelines}
+          setPdfFile={setPdfFile}
+          courses={courses}
+          courseId={courseId}
+          setCourseId={setCourseId}
+          selectedCourse={selectedCourse}
+          totalMarks={totalMarks}
+          setTotalMarks={setTotalMarks}
+          sectionsLoading={sectionsLoading}
+          eligibleSections={eligibleSections}
+          selected={selected}
+          onToggleSection={toggleSection}
+          submitting={submitting}
+          onSubmit={handleSubmit}
+        />
+      )}
+
+      {tab === "ongoing" && (
+        <OngoingTaskList
+          tasks={activeTasks as TaskWithSections[]}
+          loading={activeLoading}
+          error={activeError}
+          controls={listControls}
+          onCreateTask={() => setTab("create")}
+        />
+      )}
+
+      {tab === "previous" && (
+        <PreviousTaskList
+          tasks={expiredTasks as TaskWithSections[]}
+          loading={expiredLoading}
+          error={expiredError}
+          controls={listControls}
+        />
+      )}
+
       {/* Delete task confirmation */}
       <AlertDialog
         isOpen={!!deleteTask}
@@ -1268,253 +828,7 @@ function AdminTasksPageContent() {
         confirmText="Approve All"
       />
 
-      {/* AI Report modal */}
-      {aiReport && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-          onClick={() => setAiReport(null)}
-        >
-          <div
-            className="relative w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-xl border border-[--color-border] bg-[hsl(220_16%_10%)] p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-base">
-                AI Report — {aiReport.name}
-              </h3>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setAiReport(null)}
-              >
-                ✕
-              </Button>
-            </div>
-            <SimpleMarkdown text={aiReport.report} />
-          </div>
-        </div>
-      )}
-
-      <h1 className="text-2xl font-semibold mb-5">Tasks</h1>
-
-      {/* Tab strip */}
-      <div className="overflow-x-auto -mx-3 sm:mx-0">
-        <div className="flex gap-0 mb-6 border-b border-[--color-border] min-w-max sm:min-w-0 px-3 sm:px-0">
-          {(
-            [
-              {
-                key: "create",
-                label: "Create Task",
-                count: null as number | null,
-                icon: null as React.ReactNode,
-              },
-              {
-                key: "ongoing",
-                label: "Ongoing Tasks",
-                count: activeLoading ? null : activeTasks.length,
-                icon: null as React.ReactNode,
-              },
-              {
-                key: "previous",
-                label: "Previous Tasks",
-                count: expiredLoading ? null : expiredTasks.length,
-                icon: (<History size={13} />) as React.ReactNode,
-              },
-            ] as const
-          ).map(({ key, label, count, icon }) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={[
-                "flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px",
-                tab === key
-                  ? "border-[hsl(var(--primary))] text-[hsl(var(--primary))]"
-                  : "border-transparent text-[--color-muted-foreground] hover:text-[--color-foreground]",
-              ].join(" ")}
-            >
-              {icon}
-              {label}
-              {count !== undefined && count !== null && count > 0 && (
-                <span
-                  className={[
-                    "ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold",
-                    tab === key
-                      ? "bg-[hsl(var(--primary)/0.2)] text-[hsl(var(--primary))]"
-                      : "bg-[--color-secondary] text-[--color-secondary-foreground]",
-                  ].join(" ")}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Create Task ───────────────────────────────────────────────────────── */}
-      {tab === "create" && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle className="text-base">Task Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="title">Title</Label>
-                <Input
-                  id="title"
-                  value={title}
-                  maxLength={200}
-                  required
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Enter task title"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <textarea
-                  id="description"
-                  className="flex min-h-[100px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm placeholder:text-[--color-muted-foreground] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  value={description}
-                  maxLength={5000}
-                  required
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe the task..."
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="deadline">Deadline</Label>
-                  <Input
-                    id="deadline"
-                    type="datetime-local"
-                    value={deadline}
-                    required
-                    onChange={(e) => setDeadline(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="pdf">PDF (optional, max 20 MB)</Label>
-                  <Input
-                    id="pdf"
-                    type="file"
-                    accept="application/pdf"
-                    onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="guidelines">Guidelines (optional)</Label>
-                <textarea
-                  id="guidelines"
-                  className="flex min-h-[80px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 text-sm placeholder:text-[--color-muted-foreground] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  value={guidelines}
-                  maxLength={5000}
-                  onChange={(e) => setGuidelines(e.target.value)}
-                  placeholder="Include any specific instructions..."
-                />
-              </div>
-
-              <div className="space-y-3">
-                <Label>Assign to Sections</Label>
-                {sectionsLoading ? (
-                  <div className="flex items-center text-sm text-[--color-muted-foreground]">
-                    <Loader2 size={14} className="animate-spin mr-2" />
-                    Loading sections…
-                  </div>
-                ) : sections.length === 0 ? (
-                  <p className="text-sm text-[--color-destructive]">
-                    No sections found. Create sections first.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border border-[--color-border] rounded-md bg-[--color-muted]/10">
-                    {sections.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() =>
-                          setSelected((prev) =>
-                            prev.includes(s.id)
-                              ? prev.filter((x) => x !== s.id)
-                              : [...prev, s.id],
-                          )
-                        }
-                        className="flex items-center gap-2 p-2 rounded-md hover:bg-[--color-muted]/20 text-left transition-colors"
-                      >
-                        {selected.includes(s.id) ? (
-                          <CheckSquare
-                            size={16}
-                            className="text-[--color-primary]"
-                          />
-                        ) : (
-                          <Square
-                            size={16}
-                            className="text-[--color-muted-foreground]"
-                          />
-                        )}
-                        <span className="text-sm font-medium">
-                          {s.name}{" "}
-                          <span className="text-[10px] text-[--color-muted-foreground]">
-                            ({s.batch})
-                          </span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <p className="text-[10px] text-[--color-muted-foreground]">
-                  {selected.length} section(s) selected. Evaluations will be
-                  created for all students in these sections.
-                </p>
-              </div>
-
-              <LoadingButton
-                type="submit"
-                className="w-full"
-                loading={submitting}
-                loadingText="Creating & Assigning…"
-                disabled={sectionsLoading}
-              >
-                Create & Deploy Task
-              </LoadingButton>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ── Ongoing Tasks ─────────────────────────────────────────────────────── */}
-      {tab === "ongoing" &&
-        renderTaskList(
-          activeTasks,
-          false,
-          'No active tasks. All assigned tasks have passed their deadline — check "Previous Tasks".',
-          activeLoading,
-          activeError,
-        )}
-
-      {/* ── Previous Tasks ────────────────────────────────────────────────────── */}
-      {tab === "previous" && (
-        <div className="space-y-4">
-          {!expiredLoading && expiredTasks.length > 0 && (
-            <div className="flex items-center gap-2 rounded-lg border border-[hsl(38_92%_50%/0.3)] bg-[hsl(38_92%_50%/0.07)] px-4 py-2.5 text-sm text-[hsl(38_92%_68%)]">
-              <History size={14} className="shrink-0" />
-              Showing {expiredTasks.length} expired task
-              {expiredTasks.length !== 1 ? "s" : ""}. You can still change
-              student statuses and add feedback.
-            </div>
-          )}
-          {renderTaskList(
-            expiredTasks,
-            true,
-            "No previous tasks yet. Tasks will appear here once their deadline passes.",
-            expiredLoading,
-            expiredError,
-          )}
-        </div>
-      )}
+      <AiReportModal report={aiReport} onClose={() => setAiReport(null)} />
     </div>
   );
 }

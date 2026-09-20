@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
     Loader2,
@@ -11,17 +13,25 @@ import {
     ArrowUpCircle,
     ArrowDownCircle,
     Trash2,
-    X,
+    Search,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { TableSkeleton } from "@/components/ui/skeleton";
+import { Select } from "@/components/ui/select-dark";
+import { TableSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { Modal } from "@/components/ui/modal";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Toolbar, RowActions } from "@/components/ui/toolbar";
+import { Avatar } from "@/components/ui/avatar";
+import { Tooltip } from "@/components/ui/tooltip";
 import { compareRollNumbers } from "@/lib/utils";
-import { useSections, useStudents, type User, type Section } from "@/hooks/useAdminData";
+import { rise, stagger } from "@/lib/ui/motion";
+import { useSections, useStudents, type User } from "@/hooks/useAdminData";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Pagination } from "@/components/admin/Pagination";
 import { LoadingButton } from "@/components/admin/LoadingButton";
@@ -41,6 +51,15 @@ const ROLE_CFG: Record<UserRole, { label: string; variant: "secondary" | "defaul
     CLASSADMIN: { label: "Class Admin", variant: "default" },
     ADMIN: { label: "Admin", variant: "info" },
 };
+
+const BULK_TEXTAREA_CLASS = [
+    "flex min-h-22.5 w-full rounded-lg px-3 py-2 font-mono text-sm",
+    "border border-[--color-input] bg-[hsl(var(--background))] text-[--color-foreground]",
+    "shadow-[inset_0_1px_2px_hsl(220_20%_4%/0.45)]",
+    "placeholder:text-[--color-muted-foreground]/70",
+    "focus-visible:outline-none focus-visible:border-[hsl(var(--accent-role)/0.7)]",
+    "focus-visible:ring-2 focus-visible:ring-[hsl(var(--accent-role)/0.25)]",
+].join(" ");
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -63,6 +82,8 @@ function AdminStudentsPageContent() {
     const [dialog, setDialog] = useState<DialogConfig>(null);
     const [dialogLoading, setDialogLoading] = useState(false);
     const [viewUser, setViewUser] = useState<User | null>(null);
+
+    const reduce = useReducedMotion();
 
     // ── Data loading with caching ──────────────────────────────────────────────
     const { data: sectionsData, loading: sectionsLoading, error: sectionsError, refetch: refetchSections } = useSections();
@@ -233,9 +254,12 @@ function AdminStudentsPageContent() {
     // ── Render ──────────────────────────────────────────────────────────────────
     if (loading)
         return (
-            <div className="max-w-5xl space-y-6 animate-in fade-in duration-300">
-                <div className="h-8 w-48 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
-                <div className="h-44 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+            <div className="max-w-5xl space-y-6">
+                <div className="space-y-2">
+                    <Skeleton className="h-8 w-48" />
+                    <Skeleton className="h-4 w-72" />
+                </div>
+                <Skeleton className="h-44 w-full" />
                 <TableSkeleton cols={4} rows={6} />
             </div>
         );
@@ -243,14 +267,16 @@ function AdminStudentsPageContent() {
     if (sectionsError || usersError) {
         return (
             <div className="max-w-5xl">
-                <div className="rounded-lg border border-[hsl(0_72%_58%/0.3)] bg-[hsl(0_72%_58%/0.05)] p-6 text-center">
-                    <p className="text-sm text-[hsl(0_72%_68%)] mb-4">
-                        {sectionsError || usersError}
-                    </p>
-                    <Button onClick={() => { refetchSections(); refetchUsers(); }}>
-                        Retry
-                    </Button>
-                </div>
+                <EmptyState
+                    tone="blocked"
+                    title="Couldn’t load students"
+                    hint={sectionsError || usersError || undefined}
+                    action={
+                        <Button onClick={() => { refetchSections(); refetchUsers(); }}>
+                            Retry
+                        </Button>
+                    }
+                />
             </div>
         );
     }
@@ -286,42 +312,28 @@ function AdminStudentsPageContent() {
 
             {/* ── View user modal ───────────────────────────────────────────────────── */}
             {viewUser && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm animate-in fade-in duration-200 p-4"
-                    onClick={() => setViewUser(null)}
+                <Modal
+                    isOpen
+                    onClose={() => setViewUser(null)}
+                    title={viewUser.name}
+                    description={viewUser.email}
                 >
-                    <div
-                        className="w-full max-w-md rounded-xl border border-[--color-border] bg-[--color-card] p-4 sm:p-6 shadow-2xl animate-in zoom-in-95 duration-200"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {/* Modal header */}
-                        <div className="flex items-start justify-between mb-5">
-                            <div>
-                                <h2 className="text-lg font-semibold">{viewUser.name}</h2>
-                                <p className="text-xs text-[--color-muted-foreground] mt-0.5">{viewUser.email}</p>
+                    <div className="space-y-5">
+                        <div className="flex items-center gap-3">
+                            <Avatar name={viewUser.name} size="lg" />
+                            <div className="flex flex-wrap gap-2">
+                                <Badge variant={ROLE_CFG[viewUser.role].variant}>
+                                    {ROLE_CFG[viewUser.role].label}
+                                </Badge>
+                                <Badge variant={viewUser.is_active ? "success" : "destructive"}>
+                                    {viewUser.is_active ? "Active" : "Inactive"}
+                                </Badge>
+                                <Badge variant={viewUser.is_verified ? "success" : "warning"}>
+                                    {viewUser.is_verified ? "Verified" : "Unverified"}
+                                </Badge>
                             </div>
-                            <button
-                                onClick={() => setViewUser(null)}
-                                className="rounded-md p-1 text-[--color-muted-foreground] hover:text-[--color-foreground] hover:bg-[--color-accent] transition-colors"
-                            >
-                                <X size={16} />
-                            </button>
                         </div>
 
-                        {/* Status badges row */}
-                        <div className="flex flex-wrap gap-2 mb-5">
-                            <Badge variant={ROLE_CFG[viewUser.role].variant}>
-                                {ROLE_CFG[viewUser.role].label}
-                            </Badge>
-                            <Badge variant={viewUser.is_active ? "success" : "destructive"}>
-                                {viewUser.is_active ? "Active" : "Inactive"}
-                            </Badge>
-                            <Badge variant={viewUser.is_verified ? "success" : "warning"}>
-                                {viewUser.is_verified ? "Verified" : "Unverified"}
-                            </Badge>
-                        </div>
-
-                        {/* Detail rows */}
                         <dl className="space-y-3 text-sm">
                             {[
                                 ["Roll No.", viewUser.roll_number ?? "—"],
@@ -344,15 +356,15 @@ function AdminStudentsPageContent() {
                                     })],
                             ].map(([label, value]) => (
                                 <div key={label} className="flex gap-3">
-                                    <dt className="w-24 shrink-0 text-[--color-muted-foreground] text-xs pt-0.5">
+                                    <dt className="w-24 shrink-0 pt-0.5 text-xs text-[--color-muted-foreground]">
                                         {label}
                                     </dt>
-                                    <dd className="font-medium break-all">{value}</dd>
+                                    <dd className="break-all font-medium">{value}</dd>
                                 </div>
                             ))}
                         </dl>
                     </div>
-                </div>
+                </Modal>
             )}
 
             {/* ════════════════════════════════════════════════════════════════════════
@@ -360,52 +372,53 @@ function AdminStudentsPageContent() {
       ════════════════════════════════════════════════════════════════════════ */}
             {view === "sections" && (
                 <>
-                    <div>
-                        <h1 className="text-2xl font-bold">Students</h1>
-                        <p className="text-sm text-[--color-muted-foreground] mt-1">
-                            Select a section to view and manage its students
-                        </p>
-                    </div>
+                    <PageHeader
+                        title="Students"
+                        description="Select a section to view and manage its students"
+                    />
 
                     {/* Bulk create */}
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <UserPlus size={16} className="text-[--color-primary]" />
-                                Bulk Create Students
+                            <CardTitle className="flex items-center gap-2">
+                                <UserPlus size={16} className="text-[hsl(var(--accent-role))]" />
+                                Add students in bulk
                             </CardTitle>
+                            <CardDescription>
+                                One student per line. Existing roll numbers are skipped, not overwritten.
+                            </CardDescription>
                         </CardHeader>
                         <CardContent>
                             <form onSubmit={handleBulkCreate} className="space-y-4">
                                 <div className="space-y-1.5">
-                                    <Label>Section</Label>
+                                    <Label htmlFor="bulkSection">Section</Label>
                                     {sections.length === 0 ? (
-                                        <p className="text-xs text-[--color-muted-foreground] py-2">
+                                        <p className="t-caption py-2">
                                             No sections available.{" "}
-                                            <a href="/admin/sections" className="text-[--color-primary] underline">
+                                            <a href="/admin/sections" className="text-[hsl(var(--accent-role))] underline">
                                                 Create one first →
                                             </a>
                                         </p>
                                     ) : (
-                                        <select
+                                        <Select
+                                            id="bulkSection"
                                             value={bulkSectionId}
                                             onChange={(e) => setBulkSectionId(e.target.value)}
-                                            className="flex h-10 w-full rounded-lg border border-[--color-input] bg-[hsl(220_18%_14%)] px-3 py-2 text-sm text-[--color-foreground] focus:outline-none focus:border-[--color-primary]/70 focus:ring-2 focus:ring-[--color-ring]/40"
-                                            style={{ colorScheme: "dark" }}
                                             required
                                         >
                                             {sections.map((s) => (
-                                                <option key={s.id} value={s.id} style={{ background: "hsl(220 20% 13%)" }}>
+                                                <option key={s.id} value={s.id}>
                                                     {s.name} — {s.batch}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </Select>
                                     )}
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label>Students (one per line: Name, RollNumber)</Label>
+                                    <Label htmlFor="bulkList">Students (one per line: Name, RollNumber)</Label>
                                     <textarea
-                                        className="flex min-h-22.5 w-full rounded-lg border border-[--color-input] bg-[hsl(220_18%_14%)] px-3 py-2 text-sm font-mono text-[--color-foreground] placeholder:text-[--color-muted-foreground] focus:outline-none focus:border-[--color-primary]/70 focus:ring-2 focus:ring-[--color-ring]/40"
+                                        id="bulkList"
+                                        className={BULK_TEXTAREA_CLASS}
                                         value={bulkInput}
                                         onChange={(e) => setBulkInput(e.target.value)}
                                         placeholder={"Ali Khan, 2021-CS-001\nSara Malik, 2021-CS-002"}
@@ -421,7 +434,7 @@ function AdminStudentsPageContent() {
                                     icon={<UserPlus size={14} />}
                                     disabled={sections.length === 0}
                                 >
-                                    Create Students
+                                    Create students
                                 </LoadingButton>
                             </form>
                         </CardContent>
@@ -429,67 +442,72 @@ function AdminStudentsPageContent() {
 
                     {/* Section grid */}
                     {sections.length === 0 ? (
-                        <p className="text-sm text-[--color-muted-foreground]">
-                            No sections found.{" "}
-                            <a href="/admin/sections" className="text-[--color-primary] underline">
-                                Create a section →
-                            </a>
-                        </p>
+                        <EmptyState
+                            icon={<Users size={20} />}
+                            title="No sections found"
+                            hint="Students belong to a section, so make one before adding anybody."
+                            action={
+                                <Button asChild>
+                                    <Link href="/admin/sections">Create a section →</Link>
+                                </Button>
+                            }
+                        />
                     ) : (
-                        <>
-                            <div className="flex items-center gap-2">
-                                <h2 className="text-base font-semibold">Sections</h2>
-                                <span className="text-sm text-[--color-muted-foreground]">({sections.length})</span>
-                            </div>
+                        <section className="space-y-3">
+                            <SectionHeading count={sections.length}>Sections</SectionHeading>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <motion.div
+                                className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                                variants={reduce ? undefined : stagger}
+                                initial={reduce ? undefined : "hidden"}
+                                animate={reduce ? undefined : "show"}
+                            >
                                 {sections.map((sec) => {
                                     const c = sectionCounts[sec.id] ?? { students: 0, admins: 0, inactive: 0 };
                                     const total = c.students + c.admins + c.inactive;
                                     return (
-                                        <button
+                                        <motion.button
                                             key={sec.id}
+                                            variants={reduce ? undefined : rise}
                                             onClick={() => openSection(sec.id)}
-                                            className="group text-left rounded-xl border border-[--color-border] bg-[hsl(220_16%_11%)] p-5 hover:border-[hsl(var(--primary)/0.5)] hover:bg-[hsl(var(--primary)/0.05)] transition-all duration-150"
+                                            className="elev-1 elev-hover group rounded-xl border border-[--color-border] p-5 text-left"
                                         >
-                                            <div className="flex items-start justify-between gap-2 mb-4">
-                                                <div>
-                                                    <p className="font-semibold text-[--color-foreground] group-hover:text-[hsl(var(--primary))] transition-colors">
+                                            <div className="mb-4 flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="font-semibold text-[--color-foreground] transition-colors group-hover:text-[hsl(var(--accent-role))]">
                                                         {sec.name}
                                                     </p>
-                                                    <p className="text-xs text-[--color-muted-foreground] mt-0.5">{sec.batch}</p>
+                                                    <p className="t-caption mt-0.5">{sec.batch}</p>
                                                 </div>
-                                                <div className="h-8 w-8 rounded-lg bg-[hsl(var(--primary)/0.1)] flex items-center justify-center shrink-0">
-                                                    <Users size={15} className="text-[hsl(var(--primary))]" />
-                                                </div>
+                                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent-role)/0.12)]">
+                                                    <Users size={15} className="text-[hsl(var(--accent-role))]" />
+                                                </span>
                                             </div>
 
                                             <div className="flex flex-wrap gap-1.5">
                                                 {total === 0 ? (
-                                                    <span className="text-xs text-[--color-muted-foreground]">No students yet</span>
+                                                    <span className="t-caption">No students yet</span>
                                                 ) : (
                                                     <>
-                                                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[--color-secondary] text-[--color-secondary-foreground] font-medium">
+                                                        <Badge variant="secondary">
                                                             {c.students} student{c.students !== 1 ? "s" : ""}
-                                                        </span>
+                                                        </Badge>
                                                         {c.admins > 0 && (
-                                                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary)/1)] font-medium">
+                                                            <Badge>
                                                                 {c.admins} class admin{c.admins !== 1 ? "s" : ""}
-                                                            </span>
+                                                            </Badge>
                                                         )}
                                                         {c.inactive > 0 && (
-                                                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[hsl(0_72%_58%/0.12)] text-[hsl(0_72%_68%)] font-medium">
-                                                                {c.inactive} inactive
-                                                            </span>
+                                                            <Badge variant="destructive">{c.inactive} inactive</Badge>
                                                         )}
                                                     </>
                                                 )}
                                             </div>
-                                        </button>
+                                        </motion.button>
                                     );
                                 })}
-                            </div>
-                        </>
+                            </motion.div>
+                        </section>
                     )}
                 </>
             )}
@@ -499,168 +517,175 @@ function AdminStudentsPageContent() {
       ════════════════════════════════════════════════════════════════════════ */}
             {view === "students" && activeSection && (
                 <>
-                    {/* Breadcrumb */}
-                    <div className="flex items-center gap-2 text-sm">
-                        <button
-                            onClick={backToSections}
-                            className="flex items-center gap-1 text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors"
-                        >
-                            <ChevronLeft size={15} />
-                            Sections
-                        </button>
-                        <span className="text-[--color-border]">/</span>
-                        <span className="font-semibold text-[--color-foreground]">
-                            {activeSection.name}
-                        </span>
-                        <span className="text-[--color-muted-foreground]">({activeSection.batch})</span>
-                    </div>
+                    <PageHeader
+                        title={activeSection.name}
+                        description={`Batch ${activeSection.batch} · ${sectionUsers.length} on the roll`}
+                        actions={
+                            <Button variant="outline" size="sm" onClick={backToSections}>
+                                <ChevronLeft size={15} /> All sections
+                            </Button>
+                        }
+                    />
 
-                    {/* Search + count bar */}
-                    <div className="flex flex-wrap items-center gap-3">
-                        <Input
-                            placeholder="Search by name, email or roll no…"
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                            className="flex-1 min-w-0 max-w-xs h-8 text-sm"
+                    <Toolbar
+                        end={
+                            <span className="t-caption tabular-nums">
+                                {filteredUsers.length} user{filteredUsers.length !== 1 ? "s" : ""}
+                                {debouncedSearch && debouncedSearch !== search && (
+                                    <Loader2 size={12} className="ml-2 inline animate-spin" />
+                                )}
+                            </span>
+                        }
+                    >
+                        <div className="relative w-full max-w-xs">
+                            <Search
+                                size={13}
+                                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[--color-muted-foreground]"
+                            />
+                            <Input
+                                placeholder="Search by name, email or roll no…"
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                                className="h-8 pl-7 text-sm"
+                                aria-label="Search students by name, email or roll number"
+                            />
+                        </div>
+                    </Toolbar>
+
+                    {/* Student list — a table at desktop width, stacked cards on a phone */}
+                    {filteredUsers.length === 0 ? (
+                        <EmptyState
+                            icon={<Users size={20} />}
+                            title={search ? "No users match your search." : "No students in this section yet."}
+                            hint={
+                                search
+                                    ? "Try a roll number, or clear the search to see everyone."
+                                    : "Add them from the bulk form on the sections view — one line each."
+                            }
+                            action={
+                                search ? (
+                                    <Button variant="outline" onClick={() => { setSearch(""); setPage(1); }}>
+                                        Clear search
+                                    </Button>
+                                ) : undefined
+                            }
                         />
-                        <span className="text-sm text-[--color-muted-foreground] ml-auto">
-                            {filteredUsers.length} user{filteredUsers.length !== 1 ? "s" : ""}
-                            {debouncedSearch && debouncedSearch !== search && (
-                                <Loader2 size={12} className="inline ml-2 animate-spin" />
-                            )}
-                        </span>
-                    </div>
+                    ) : (
+                        <Card>
+                            <CardContent className="p-0">
+                                {/* Column labels, desktop only */}
+                                <div className="hidden border-b border-[--color-border] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] sm:grid sm:grid-cols-[7rem_1fr_9rem_6rem_auto] sm:gap-3">
+                                    <span>Roll No.</span>
+                                    <span>Name</span>
+                                    <span>Role</span>
+                                    <span>Status</span>
+                                    <span className="text-right">Actions</span>
+                                </div>
 
-                    {/* Student table */}
-                    <Card>
-                        <CardContent className="p-0">
-                            {filteredUsers.length === 0 ? (
-                                <p className="px-6 py-10 text-center text-sm text-[--color-muted-foreground]">
-                                    {search ? "No users match your search." : "No students in this section yet."}
-                                </p>
-                            ) : (
-                                <>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
-                                            <thead>
-                                                <tr className="border-b border-[--color-border] bg-[hsl(220_16%_10%)]">
-                                                    {["Roll No.", "Name", "Role", "Status", "Actions"].map((h, i) => (
-                                                        <th
-                                                            key={h}
-                                                            className={[
-                                                                "px-4 py-3 text-xs font-medium text-[--color-muted-foreground] uppercase tracking-wide",
-                                                                i === 4 ? "text-right" : "text-left",
-                                                            ].join(" ")}
-                                                        >
-                                                            {h}
-                                                        </th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-[--color-border]">
-                                                {pageUsers.map((u) => {
-                                                    const roleCfg = ROLE_CFG[u.role];
-                                                    return (
-                                                        <tr
-                                                            key={u.id}
-                                                            className="hover:bg-[hsl(220_16%_12%)] transition-colors"
-                                                        >
-                                                            {/* Roll No. */}
-                                                            <td className="px-4 py-3 font-mono text-xs text-[--color-muted-foreground] whitespace-nowrap">
-                                                                {u.roll_number ?? "—"}
-                                                            </td>
+                                <motion.div
+                                    className="divide-y divide-[--color-border]"
+                                    variants={reduce ? undefined : stagger}
+                                    initial={reduce ? undefined : "hidden"}
+                                    animate={reduce ? undefined : "show"}
+                                >
+                                    {pageUsers.map((u) => {
+                                        const roleCfg = ROLE_CFG[u.role];
+                                        return (
+                                            <motion.div
+                                                key={u.id}
+                                                variants={reduce ? undefined : rise}
+                                                className="group flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-[hsl(var(--surface-2))] sm:grid sm:grid-cols-[7rem_1fr_9rem_6rem_auto] sm:items-center sm:gap-3"
+                                            >
+                                                <span className="order-2 font-mono text-xs text-[--color-muted-foreground] sm:order-none">
+                                                    {u.roll_number ?? "—"}
+                                                </span>
 
-                                                            {/* Name + email */}
-                                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                                <p className="font-medium">{u.name}</p>
-                                                                <p className="text-xs text-[--color-muted-foreground] mt-0.5">{u.email}</p>
-                                                            </td>
+                                                <div className="order-1 flex min-w-0 items-center gap-2.5 sm:order-none">
+                                                    <Avatar name={u.name} size="sm" />
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium">{u.name}</p>
+                                                        <p className="t-caption truncate">{u.email}</p>
+                                                    </div>
+                                                </div>
 
-                                                            {/* Role */}
-                                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                                <Badge variant={roleCfg.variant}>{roleCfg.label}</Badge>
-                                                            </td>
+                                                <div className="order-3 flex items-center gap-2 sm:order-none sm:contents">
+                                                    <Badge variant={roleCfg.variant}>{roleCfg.label}</Badge>
+                                                    <Badge variant={u.is_active ? "success" : "destructive"}>
+                                                        {u.is_active ? "Active" : "Inactive"}
+                                                    </Badge>
+                                                </div>
 
-                                                            {/* Status */}
-                                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                                <Badge variant={u.is_active ? "success" : "destructive"}>
-                                                                    {u.is_active ? "Active" : "Inactive"}
-                                                                </Badge>
-                                                            </td>
+                                                <div className="order-4 sm:order-none sm:justify-self-end">
+                                                    <RowActions>
+                                                        <Tooltip label="View student details">
+                                                            <Button
+                                                                size="xs"
+                                                                variant="ghost"
+                                                                onClick={() => setViewUser(u)}
+                                                                aria-label={`View details for ${u.name}`}
+                                                            >
+                                                                <Eye size={13} />
+                                                                View
+                                                            </Button>
+                                                        </Tooltip>
 
-                                                            {/* Actions */}
-                                                            <td className="px-4 py-3">
-                                                                <div className="flex items-center gap-1.5 justify-end">
-                                                                    {/* View */}
-                                                                    <Button
-                                                                        size="xs"
-                                                                        variant="ghost"
-                                                                        onClick={() => setViewUser(u)}
-                                                                        title="View student details"
-                                                                    >
-                                                                        <Eye size={13} />
-                                                                        View
-                                                                    </Button>
+                                                        {/* Promote (STUDENT → CLASSADMIN) */}
+                                                        {u.role === "STUDENT" && u.is_active && (
+                                                            <Button
+                                                                size="xs"
+                                                                variant="outline"
+                                                                onClick={() => setDialog({ type: "promote", user: u })}
+                                                                aria-label={`Promote ${u.name} to Class Admin`}
+                                                            >
+                                                                <ArrowUpCircle size={13} />
+                                                                Promote
+                                                            </Button>
+                                                        )}
 
-                                                                    {/* Promote (STUDENT → CLASSADMIN) */}
-                                                                    {u.role === "STUDENT" && u.is_active && (
-                                                                        <Button
-                                                                            size="xs"
-                                                                            variant="outline"
-                                                                            onClick={() => setDialog({ type: "promote", user: u })}
-                                                                            title="Promote to Class Admin"
-                                                                        >
-                                                                            <ArrowUpCircle size={13} />
-                                                                            Promote
-                                                                        </Button>
-                                                                    )}
+                                                        {/* Demote (CLASSADMIN → STUDENT) */}
+                                                        {u.role === "CLASSADMIN" && (
+                                                            <Button
+                                                                size="xs"
+                                                                variant="outline"
+                                                                onClick={() => setDialog({ type: "demote", user: u })}
+                                                                aria-label={`Demote ${u.name} to Student`}
+                                                            >
+                                                                <ArrowDownCircle size={13} />
+                                                                Demote
+                                                            </Button>
+                                                        )}
 
-                                                                    {/* Demote (CLASSADMIN → STUDENT) */}
-                                                                    {u.role === "CLASSADMIN" && (
-                                                                        <Button
-                                                                            size="xs"
-                                                                            variant="outline"
-                                                                            onClick={() => setDialog({ type: "demote", user: u })}
-                                                                            title="Demote to Student"
-                                                                        >
-                                                                            <ArrowDownCircle size={13} />
-                                                                            Demote
-                                                                        </Button>
-                                                                    )}
+                                                        {/* Deactivate (not for ADMIN) */}
+                                                        {u.role !== "ADMIN" && u.is_active && (
+                                                            <Tooltip label="Deactivate this user">
+                                                                <Button
+                                                                    size="xs"
+                                                                    variant="destructive"
+                                                                    onClick={() => setDialog({ type: "delete", user: u })}
+                                                                    aria-label={`Deactivate ${u.name}`}
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </Button>
+                                                            </Tooltip>
+                                                        )}
+                                                    </RowActions>
+                                                </div>
+                                            </motion.div>
+                                        );
+                                    })}
+                                </motion.div>
 
-                                                                    {/* Deactivate (not for ADMIN) */}
-                                                                    {u.role !== "ADMIN" && u.is_active && (
-                                                                        <Button
-                                                                            size="xs"
-                                                                            variant="destructive"
-                                                                            onClick={() => setDialog({ type: "delete", user: u })}
-                                                                            title="Deactivate this user"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                            Deactivate
-                                                                        </Button>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {/* Pagination */}
-                                    <Pagination
-                                        currentPage={page}
-                                        totalPages={totalPages}
-                                        onPageChange={setPage}
-                                        totalItems={filteredUsers.length}
-                                        itemsPerPage={PAGE_SIZE}
-                                    />
-                                </>
-                            )}
-                        </CardContent>
-                    </Card>
+                                {/* Pagination */}
+                                <Pagination
+                                    currentPage={page}
+                                    totalPages={totalPages}
+                                    onPageChange={setPage}
+                                    totalItems={filteredUsers.length}
+                                    itemsPerPage={PAGE_SIZE}
+                                />
+                            </CardContent>
+                        </Card>
+                    )}
                 </>
             )}
         </div>

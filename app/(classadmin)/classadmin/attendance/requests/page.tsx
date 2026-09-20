@@ -1,13 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { ChevronRight, ClipboardList, Loader2, Send, CalendarDays, Users, Lock, Unlock } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  ChevronRight,
+  ClipboardList,
+  Loader2,
+  Send,
+  CalendarDays,
+  Users,
+  Lock,
+  Unlock,
+} from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Modal } from "@/components/ui/modal";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { rise, stagger } from "@/lib/ui/motion";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -45,12 +59,70 @@ type SessionDetail = {
   loaded: boolean;
 };
 
+const STATUS_LABEL: Record<AttendanceStatus, string> = {
+  PRESENT: "Present",
+  LATE: "Late",
+  ABSENT: "Absent",
+};
+
+// ── Status, as a colour ────────────────────────────────────────────────────────
+
+/**
+ * Pending is deliberately `warning`, not the accent: these requests sit with
+ * the admin, and a page of neutral badges gives no clue which ones are still
+ * owed an answer.
+ */
+const requestStatusVariant = (
+  s: string,
+): "success" | "destructive" | "secondary" | "warning" =>
+  s === "APPROVED"
+    ? "success"
+    : s === "REJECTED"
+      ? "destructive"
+      : s === "EXPIRED"
+        ? "secondary"
+        : "warning";
+
+function RequestRow({ r }: { r: CorrectionRecord }) {
+  const dateLabel = new Date(r.lab_session.session_date).toLocaleDateString(
+    "en-GB",
+    { day: "numeric", month: "short", year: "numeric" },
+  );
+  return (
+    <li className="flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-[hsl(var(--surface-2))] sm:px-5">
+      <div className="min-w-0 space-y-0.5">
+        <p className="truncate text-sm font-medium">
+          {r.subject.name}
+          <span className="ml-2 font-mono text-xs font-normal text-[--color-muted-foreground]">
+            {r.subject.roll_number}
+          </span>
+        </p>
+        <p className="t-caption">
+          Session {r.lab_session.session_number} · {dateLabel} ·{" "}
+          <span className="font-medium text-[--color-foreground]">
+            → {STATUS_LABEL[r.requested_status]}
+          </span>
+        </p>
+        <p className="t-caption">
+          Sent {new Date(r.created_at).toLocaleString()}
+          {r.reviewed_at &&
+            ` · reviewed ${new Date(r.reviewed_at).toLocaleString()}`}
+        </p>
+      </div>
+      <Badge variant={requestStatusVariant(r.status)} className="shrink-0">
+        {r.status}
+      </Badge>
+    </li>
+  );
+}
+
 // ── Component ──────────────────────────────────────────────────────────────────
 
 export default function SessionRecordPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [myRequests, setMyRequests] = useState<CorrectionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const reduce = useReducedMotion();
 
   // Which session is open in the modal
   const [openId, setOpenId] = useState<string | null>(null);
@@ -206,30 +278,12 @@ export default function SessionRecordPage() {
     }
   }
 
-  // ── Status badge helpers ───────────────────────────────────────────────────
-
-  const statusVariant = (
-    s: AttendanceStatus,
-  ): "success" | "destructive" | "secondary" =>
-    s === "PRESENT" ? "success" : s === "LATE" ? "secondary" : "destructive";
-
-  const requestStatusVariant = (
-    s: string,
-  ): "default" | "success" | "destructive" | "secondary" =>
-    s === "APPROVED"
-      ? "success"
-      : s === "REJECTED"
-        ? "destructive"
-        : s === "EXPIRED"
-          ? "secondary"
-          : "default";
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (loading)
     return (
       <div className="max-w-3xl space-y-4">
-        <div className="h-8 w-48 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <div className="h-8 w-48 animate-pulse rounded-lg bg-[hsl(var(--surface-3))]" />
         <TableSkeleton cols={3} rows={6} />
       </div>
     );
@@ -239,116 +293,153 @@ export default function SessionRecordPage() {
     (s) => s._count.attendance_records > 0 || s.is_locked,
   );
 
-  return (
-    <div className="max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Session Record</h1>
-        <p className="text-sm text-[--color-muted-foreground] mt-0.5">
-          Click a session to review attendance and submit correction requests.
-        </p>
-      </div>
+  const pendingRequests = myRequests.filter((r) => r.status === "PENDING");
+  const resolvedRequests = myRequests.filter((r) => r.status !== "PENDING");
 
-      {markedSessions.length === 0 ? (
-        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-          <CardContent className="py-10 text-center">
-            <CalendarDays size={32} className="mx-auto mb-2 opacity-30 text-[--color-muted-foreground]" />
-            <p className="text-sm text-[--color-muted-foreground]">No sessions have been marked yet.</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-          <CardHeader className="border-b border-[--color-border]/50 pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CalendarDays size={15} className="text-primary" />
-              Sessions
-              <span className="text-xs font-normal text-[--color-muted-foreground]">({markedSessions.length})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <ul>
-              {markedSessions.map((s, idx) => {
-                const dateLabel = new Date(s.session_date).toLocaleDateString("en-GB", {
-                  weekday: "short", day: "numeric", month: "short", year: "numeric",
-                });
-                return (
-                  <li
-                    key={s.id}
-                    className={`flex items-center justify-between px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] cursor-pointer ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
-                    onClick={() => toggleSession(s.id)}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`p-1.5 rounded-md ${ s.is_locked ? "bg-green-500/10" : "bg-blue-500/10" }`}>
-                        {s.is_locked
-                          ? <Lock size={13} className="text-green-400" />
-                          : <Unlock size={13} className="text-blue-400" />}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium">
-                          Session #{s.session_number}
-                          <span className="ml-2 font-normal text-[--color-muted-foreground]">· {dateLabel}</span>
-                        </p>
-                        <p className="text-xs text-[--color-muted-foreground] flex items-center gap-1 mt-0.5">
-                          <Users size={10} /> {s._count.attendance_records} students
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Badge variant={s.is_locked ? "success" : "secondary"}>
-                        {s.is_locked ? "Locked" : "Open"}
-                      </Badge>
-                      <ChevronRight size={15} className="text-[--color-muted-foreground]" />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
+  return (
+    <motion.div
+      variants={reduce ? undefined : stagger}
+      initial={reduce ? undefined : "hidden"}
+      animate={reduce ? undefined : "show"}
+      className="max-w-3xl space-y-6"
+    >
+      <motion.div variants={reduce ? undefined : rise}>
+        <PageHeader
+          title="Session record"
+          description="A class duty: open a marked session to check what it says. You cannot edit a finalised record — changing a status here sends the admin a correction request."
+        />
+      </motion.div>
+
+      <motion.section variants={reduce ? undefined : rise} className="space-y-3">
+        <SectionHeading count={markedSessions.length}>
+          Marked sessions
+        </SectionHeading>
+
+        {markedSessions.length === 0 ? (
+          <EmptyState
+            icon={<CalendarDays size={20} />}
+            title="Nothing has been marked yet"
+            hint="Sessions appear here once attendance has been submitted against them."
+            action={
+              <Button asChild size="sm">
+                <Link href="/classadmin/attendance/mark">Mark attendance</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              <ul className="divide-y divide-[--color-border]">
+                {markedSessions.map((s) => {
+                  const dateLabel = new Date(s.session_date).toLocaleDateString(
+                    "en-GB",
+                    {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    },
+                  );
+                  return (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleSession(s.id)}
+                        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[hsl(var(--surface-2))] sm:px-5"
+                      >
+                        <span
+                          aria-hidden
+                          className={
+                            s.is_locked
+                              ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--success-surface))] text-[hsl(var(--success))]"
+                              : "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent-role)/0.12)] text-[hsl(var(--accent-role))]"
+                          }
+                        >
+                          {s.is_locked ? (
+                            <Lock size={14} />
+                          ) : (
+                            <Unlock size={14} />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">
+                            Session {s.session_number}
+                            <span className="ml-2 font-normal text-[--color-muted-foreground]">
+                              · {dateLabel}
+                            </span>
+                          </span>
+                          <span className="t-caption flex items-center gap-1">
+                            <Users size={11} aria-hidden />
+                            {s._count.attendance_records} students
+                          </span>
+                        </span>
+                        <Badge
+                          variant={s.is_locked ? "success" : "info"}
+                          className="shrink-0"
+                        >
+                          {s.is_locked ? "Locked" : "Open"}
+                        </Badge>
+                        <ChevronRight
+                          size={15}
+                          aria-hidden
+                          className="shrink-0 text-[--color-muted-foreground]"
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+      </motion.section>
 
       {/* ── My Submitted Correction Requests ─────────────────── */}
       {myRequests.length > 0 && (
-        <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-          <CardHeader className="border-b border-[--color-border]/50 pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <ClipboardList size={15} className="text-primary" />
-              My Submitted Correction Requests
-              <span className="text-xs font-normal text-[--color-muted-foreground]">({myRequests.length})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <ul>
-              {myRequests.map((r, idx) => {
-                const dateLabel = new Date(r.lab_session.session_date).toLocaleDateString("en-GB", {
-                  day: "numeric", month: "short", year: "numeric",
-                });
-                return (
-                  <li
-                    key={r.id}
-                    className={`flex items-center justify-between px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
-                  >
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-medium">
-                        {r.subject.name}
-                        <span className="ml-2 text-xs font-mono text-[--color-muted-foreground]">{r.subject.roll_number}</span>
-                      </p>
-                      <p className="text-xs text-[--color-muted-foreground]">
-                        Session #{r.lab_session.session_number} · {dateLabel}
-                        {" · "}
-                        <span className="font-medium">→ {r.requested_status}</span>
-                      </p>
-                      <p className="text-xs text-[--color-muted-foreground]">
-                        Submitted: {new Date(r.created_at).toLocaleString()}
-                        {r.reviewed_at && ` · Reviewed: ${new Date(r.reviewed_at).toLocaleString()}`}
-                      </p>
-                    </div>
-                    <Badge variant={requestStatusVariant(r.status)}>{r.status}</Badge>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+        <motion.section
+          variants={reduce ? undefined : rise}
+          className="space-y-5"
+        >
+          <div className="space-y-3">
+            <SectionHeading count={pendingRequests.length}>
+              Waiting on the admin
+            </SectionHeading>
+            {pendingRequests.length === 0 ? (
+              <EmptyState
+                icon={<ClipboardList size={20} />}
+                title="Nothing outstanding"
+                hint="Every correction you have sent has been reviewed."
+              />
+            ) : (
+              <Card>
+                <CardContent className="p-0">
+                  <ul className="divide-y divide-[--color-border]">
+                    {pendingRequests.map((r) => (
+                      <RequestRow key={r.id} r={r} />
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {resolvedRequests.length > 0 && (
+            <div className="space-y-3">
+              <SectionHeading count={resolvedRequests.length}>
+                Reviewed
+              </SectionHeading>
+              <Card>
+                <CardContent className="p-0">
+                  <ul className="divide-y divide-[--color-border]">
+                    {resolvedRequests.map((r) => (
+                      <RequestRow key={r.id} r={r} />
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </motion.section>
       )}
 
       {/* ── Session Detail Modal ──────────────────────────────── */}
@@ -373,68 +464,89 @@ export default function SessionRecordPage() {
           <Modal
             isOpen={!!openId}
             onClose={() => setOpenId(null)}
-            title={`Session #${s.session_number} Attendance`}
+            title={`Session ${s.session_number} attendance`}
             description={dateLabel}
             maxWidth="max-w-2xl"
           >
-            {/* Stats row */}
-            <div className="flex items-center gap-3 mb-4 flex-wrap">
-              <div className="flex items-center gap-1.5 text-xs text-[--color-muted-foreground] bg-[hsl(220_16%_18%)] px-3 py-1.5 rounded-full">
-                <Users size={11} /> {s._count.attendance_records} students
-              </div>
-              <Badge variant={s.is_locked ? "success" : "secondary"}>
+            {/* What this session is */}
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="t-caption flex items-center gap-1.5 rounded-full bg-[hsl(var(--surface-3))] px-3 py-1">
+                <Users size={11} aria-hidden /> {s._count.attendance_records}{" "}
+                students
+              </span>
+              <Badge variant={s.is_locked ? "success" : "info"}>
                 {s.is_locked ? "Locked" : "Open"}
               </Badge>
               {changedCount > 0 && (
-                <span className="text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
-                  {changedCount} unsaved change{changedCount !== 1 ? "s" : ""}
-                </span>
+                <Badge variant="warning">
+                  {changedCount} unsent change{changedCount !== 1 ? "s" : ""}
+                </Badge>
               )}
             </div>
 
             {!detail?.loaded ? (
               <div className="py-4"><TableSkeleton cols={3} rows={5} /></div>
             ) : detail.rows.length === 0 ? (
-              <p className="py-4 text-sm text-[--color-muted-foreground] text-center">No student records found.</p>
+              <EmptyState
+                icon={<Users size={20} />}
+                title="No student records"
+                hint="This session has no attendance rows to correct."
+                tone="blocked"
+              />
             ) : (
               <>
-                <div className="rounded-lg border border-[--color-border]/60 overflow-hidden">
-                  {/* Column headers */}
-                  <div className="grid grid-cols-[1fr_110px_140px] gap-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] bg-[hsl(220_16%_10%)] border-b border-[--color-border]/60">
-                    <span>Student</span>
-                    <span>Roll No.</span>
-                    <span>Status</span>
-                  </div>
-                  <ul className="max-h-[52vh] overflow-y-auto">
-                    {detail.rows.map((row, ridx) => {
+                <div className="overflow-hidden rounded-lg border border-[--color-border]">
+                  <ul className="max-h-[52vh] divide-y divide-[--color-border] overflow-y-auto">
+                    {detail.rows.map((row) => {
                       const original = row.status;
                       const current = editMap[row.studentId] ?? original;
                       const changed = original !== null && current !== original;
                       return (
                         <li
                           key={row.studentId}
-                          className={`grid grid-cols-[1fr_110px_140px] gap-3 items-center px-4 py-3 transition-colors hover:bg-[hsl(220_16%_16%)] ${ ridx % 2 !== 0 ? "bg-[hsl(220_16%_12%/40%)]" : "" }`}
+                          className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[hsl(var(--surface-2))]"
                         >
-                          <span className="text-sm font-medium truncate">{row.name}</span>
-                          <span className="text-sm text-[--color-muted-foreground]">{row.roll_number ?? "—"}</span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              title={current === null ? "Click to set status" : "Click to cycle: Present → Absent → Late → Present"}
-                              onClick={() => cycleStatus(s.id, row.studentId, current)}
-                            >
-                              <Badge
-                                variant={current === null ? "default" : statusVariant(current)}
-                                className={`cursor-pointer select-none transition-all ${current === null ? "opacity-60" : ""} ${ changed ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-[hsl(220_16%_13%)]" : "" }`}
-                              >
-                                {current ?? "—"}
-                              </Badge>
-                            </button>
+                          <div className="flex min-w-0 items-baseline gap-2">
+                            <span className="truncate text-sm font-medium">
+                              {row.name}
+                            </span>
+                            <span className="shrink-0 font-mono text-xs text-[--color-muted-foreground]">
+                              {row.roll_number ?? "—"}
+                            </span>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
                             {changed && (
-                              <span className="text-[10px] text-amber-500 font-medium whitespace-nowrap">
-                                {original === null ? "new" : `was ${original}`}
+                              <span className="whitespace-nowrap text-[10px] font-medium text-[hsl(var(--warning))]">
+                                {original === null
+                                  ? "new"
+                                  : `was ${STATUS_LABEL[original]}`}
                               </span>
                             )}
+                            <button
+                              type="button"
+                              aria-label={`${row.name} — currently ${
+                                current ? STATUS_LABEL[current] : "unmarked"
+                              }. Change status.`}
+                              onClick={() =>
+                                cycleStatus(s.id, row.studentId, current)
+                              }
+                              className={`flex min-h-11 min-w-[6.5rem] cursor-pointer touch-manipulation items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                                current === null
+                                  ? "border-dashed border-[--color-border] text-[--color-muted-foreground] hover:bg-[hsl(var(--surface-2))]"
+                                  : current === "PRESENT"
+                                    ? "border-[hsl(var(--success-border))] bg-[hsl(var(--success-surface))] text-[hsl(var(--success))]"
+                                    : current === "LATE"
+                                      ? "border-[hsl(var(--warning-border))] bg-[hsl(var(--warning-surface))] text-[hsl(var(--warning))]"
+                                      : "border-[hsl(var(--danger-border))] bg-[hsl(var(--danger-surface))] text-[hsl(var(--destructive))]"
+                              } ${
+                                changed
+                                  ? "ring-2 ring-[hsl(var(--warning))] ring-offset-2 ring-offset-[hsl(var(--surface-3))]"
+                                  : ""
+                              }`}
+                            >
+                              {current ? STATUS_LABEL[current] : "Set status"}
+                            </button>
                           </div>
                         </li>
                       );
@@ -443,11 +555,11 @@ export default function SessionRecordPage() {
                 </div>
 
                 {/* Footer */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[--color-border]/50 mt-4">
-                  <p className="text-xs text-[--color-muted-foreground] flex-1">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[--color-border] pt-4">
+                  <p className="t-caption flex-1">
                     {changedCount === 0
-                      ? "Click any status badge to toggle it."
-                      : `${changedCount} change${changedCount !== 1 ? "s" : ""} ready to submit.`}
+                      ? "Tap a status to cycle it — present, absent, late."
+                      : `${changedCount} change${changedCount !== 1 ? "s" : ""} ready to send for approval.`}
                   </p>
                   <Button
                     size="sm"
@@ -455,9 +567,9 @@ export default function SessionRecordPage() {
                     onClick={() => submitCorrections(s.id)}
                   >
                     {submitting === s.id ? (
-                      <><Loader2 size={14} className="animate-spin mr-1.5" /> Submitting…</>
+                      <><Loader2 size={14} className="animate-spin" /> Sending…</>
                     ) : (
-                      <><Send size={14} className="mr-1.5" /> Submit to Admin</>
+                      <><Send size={14} /> Send to admin</>
                     )}
                   </Button>
                 </div>
@@ -466,6 +578,6 @@ export default function SessionRecordPage() {
           </Modal>
         );
       })()}
-    </div>
+    </motion.div>
   );
 }

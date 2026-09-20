@@ -7,13 +7,7 @@ import { Loader2, UserCircle, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SetupScreen } from "@/components/auth/SetupScreen";
 
 export default function CompleteProfilePage() {
   const router = useRouter();
@@ -69,72 +63,75 @@ export default function CompleteProfilePage() {
   }
 
   return (
-    <div className="flex justify-center">
-    <Card className="w-full max-w-sm">
-      <CardHeader className="text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[--color-primary]/10">
-          <UserCircle className="text-[--color-primary]" size={24} />
-        </div>
-        <CardTitle>Complete Your Profile</CardTitle>
-        <CardDescription>
-          Add your WhatsApp number and an optional profile picture
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Avatar picker */}
-          <div className="flex flex-col items-center gap-3">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              aria-label="Upload profile picture"
-              className="relative h-24 w-24 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-[--color-border] bg-[--color-muted] hover:border-[--color-primary] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-primary]"
-            >
-              {preview ? (
-                <img
-                  src={preview}
-                  alt="Preview"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[--color-muted-foreground]">
-                  <Upload size={20} />
-                  <span className="text-xs">Photo</span>
-                </div>
-              )}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            <p className="text-xs text-[--color-muted-foreground]">
-              Optional · Max 5 MB
+    <SetupScreen
+      step={2}
+      icon={<UserCircle size={18} />}
+      title="Complete your profile"
+      description="A WhatsApp number so you can be reached, and a picture if you want one."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Photo — optional, so it is framed as an offer rather than a field. */}
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Upload profile picture"
+            className="group relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full border border-dashed border-[--color-border] bg-[hsl(var(--surface-2))] transition-colors hover:border-[hsl(var(--accent-role)/0.6)] hover:bg-[hsl(var(--surface-3))]"
+          >
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={preview}
+                alt="Preview"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-[--color-muted-foreground] transition-colors group-hover:text-[hsl(var(--accent-role))]">
+                <Upload size={18} />
+                <span className="text-[11px] leading-none">Photo</span>
+              </span>
+            )}
+          </button>
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+
+          <div className="min-w-0">
+            <p className="t-body font-medium text-[--color-foreground]">
+              Profile picture
+            </p>
+            <p className="t-caption mt-0.5">
+              Optional · JPG or PNG · max 5 MB
             </p>
           </div>
+        </div>
 
-          {/* WhatsApp */}
-          <div className="space-y-2">
-            <Label htmlFor="whatsapp">WhatsApp Number</Label>
-            <Input
-              id="whatsapp"
-              type="tel"
-              placeholder="+92 300 0000000"
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              required
-            />
-          </div>
+        <div className="rule-fade" />
 
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading && <Loader2 className="animate-spin" size={16} />}
-            {loading ? "Saving…" : "Save & Continue"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-    </div>
+        <div className="space-y-2">
+          <Label htmlFor="whatsapp">WhatsApp Number</Label>
+          <Input
+            id="whatsapp"
+            type="tel"
+            placeholder="+92 300 0000000"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            required
+            className="h-11"
+          />
+          <p className="t-caption">Include the country code.</p>
+        </div>
+
+        <Button type="submit" size="lg" className="w-full" disabled={loading}>
+          {loading && <Loader2 className="animate-spin" size={16} />}
+          {loading ? "Saving…" : "Save & Continue"}
+        </Button>
+      </form>
+    </SetupScreen>
   );
 }

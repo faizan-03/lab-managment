@@ -1,9 +1,17 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
+import { StatSkeleton, TableSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Toolbar } from "@/components/ui/toolbar";
+import { Button } from "@/components/ui/button";
+import { motion, useReducedMotion } from "framer-motion";
+import { rise, stagger } from "@/lib/ui/motion";
 import { useAttendance, useProfile } from "@/hooks/useStudentData";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { ErrorState } from "@/components/student/ErrorState";
@@ -15,9 +23,8 @@ import {
   LayoutList,
   CalendarDays,
   Flame,
-  ChevronUp,
-  ChevronDown,
-  SlidersHorizontal,
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
 } from "lucide-react";
 
 type FilterStatus = "ALL" | "PRESENT" | "LATE" | "ABSENT";
@@ -28,41 +35,51 @@ function AttendanceRing({ pct }: { pct: number }) {
   const circ = 2 * Math.PI * r;
   const filled = (pct / 100) * circ;
   const color =
-    pct >= 85 ? "#4ade80" : pct >= 75 ? "#facc15" : "#f87171";
+    pct >= 85
+      ? "hsl(var(--success))"
+      : pct >= 75
+        ? "hsl(var(--warning))"
+        : "hsl(var(--destructive))";
 
   return (
-    <div className="flex flex-col items-center justify-center gap-1">
-      <svg width="128" height="128" viewBox="0 0 128 128">
+    <div className="flex flex-col items-center justify-center gap-2.5">
+      <svg width="128" height="128" viewBox="0 0 128 128" aria-hidden="true">
         {/* Track */}
         <circle
           cx="64" cy="64" r={r}
           fill="none"
-          stroke="hsl(220 16% 18%)"
+          style={{ stroke: "hsl(var(--surface-3))" }}
           strokeWidth="10"
         />
         {/* Fill */}
         <circle
           cx="64" cy="64" r={r}
           fill="none"
-          stroke={color}
+          style={{ stroke: color, transition: "stroke-dasharray 0.8s var(--ease-out)" }}
           strokeWidth="10"
           strokeLinecap="round"
           strokeDasharray={`${filled} ${circ}`}
           strokeDashoffset={circ / 4}
-          style={{ transition: "stroke-dasharray 0.8s ease" }}
         />
-        <text x="64" y="60" textAnchor="middle" dominantBaseline="middle" fill="white" fontSize="22" fontWeight="700">{pct}%</text>
-        <text x="64" y="78" textAnchor="middle" dominantBaseline="middle" fill="hsl(220 10% 55%)" fontSize="10">Attendance</text>
+        <text
+          x="64" y="59" textAnchor="middle" dominantBaseline="middle"
+          style={{ fill: "hsl(var(--foreground))" }}
+          fontSize="24" fontWeight="700"
+        >
+          {pct}%
+        </text>
+        <text
+          x="64" y="79" textAnchor="middle" dominantBaseline="middle"
+          style={{ fill: "hsl(var(--muted-foreground))" }}
+          fontSize="10"
+        >
+          attended
+        </text>
       </svg>
-      <span
-        className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-          pct >= 75
-            ? "bg-green-500/15 text-green-400"
-            : "bg-red-500/15 text-red-400"
-        }`}
-      >
-        {pct >= 75 ? "✓ On Track" : "⚠ Below 75%"}
-      </span>
+      <Badge variant={pct >= 75 ? "success" : "destructive"} className="gap-1.5">
+        <StatusDot tone={pct >= 75 ? "success" : "danger"} />
+        {pct >= 75 ? "On track" : "Below 75%"}
+      </Badge>
     </div>
   );
 }
@@ -88,6 +105,7 @@ export default function StudentAttendancePage() {
 
   const [filter, setFilter] = useState<FilterStatus>("ALL");
   const [sortDesc, setSortDesc] = useState(true);
+  const reduce = useReducedMotion();
 
   const records = attendanceData?.records ?? [];
   const profile = profileData?.user ?? null;
@@ -112,47 +130,42 @@ export default function StudentAttendancePage() {
 
   const stats = [
     {
-      label: "Total Sessions",
+      label: "Sessions",
       value: total,
-      icon: <LayoutList size={18} />,
-      iconBg: "bg-blue-500/15",
-      iconColor: "text-blue-400",
-      valueColor: "text-[--color-foreground]",
-      border: "border-blue-500/20",
+      hint: "held so far",
+      icon: <LayoutList size={17} />,
+      tone: "neutral" as const,
     },
     {
       label: "Present",
       value: present,
-      icon: <CheckCircle2 size={18} />,
-      iconBg: "bg-green-500/15",
-      iconColor: "text-green-400",
-      valueColor: "text-green-400",
-      border: "border-green-500/20",
+      hint: "on time",
+      icon: <CheckCircle2 size={17} />,
+      tone: "success" as const,
     },
     {
       label: "Late",
       value: late,
-      icon: <Clock size={18} />,
-      iconBg: "bg-yellow-500/15",
-      iconColor: "text-yellow-400",
-      valueColor: "text-yellow-400",
-      border: "border-yellow-500/20",
+      hint: "still counted",
+      icon: <Clock size={17} />,
+      tone: "warning" as const,
     },
     {
       label: "Absent",
       value: absent,
-      icon: <XCircle size={18} />,
-      iconBg: "bg-red-500/15",
-      iconColor: "text-red-400",
-      valueColor: "text-red-400",
-      border: "border-red-500/20",
+      hint: "missed",
+      icon: <XCircle size={17} />,
+      tone: "neutral" as const,
     },
   ];
 
   if (loading)
     return (
-      <div className="max-w-3xl space-y-4 animate-in fade-in duration-300">
-        <div className="h-8 w-48 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+      <div className="max-w-3xl space-y-6 animate-in fade-in duration-300">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-44" />
+          <Skeleton className="h-4 w-56" />
+        </div>
         <StatSkeleton count={4} />
         <TableSkeleton cols={2} rows={6} />
       </div>
@@ -160,175 +173,192 @@ export default function StudentAttendancePage() {
 
   return (
     <ErrorBoundary>
-      <div className="max-w-3xl space-y-5">
+      <div className="max-w-3xl space-y-8">
         {attendanceError ? (
-          <ErrorState error={attendanceError} onRetry={refetchAttendance} type="network" />
+          <>
+            <PageHeader title="My Attendance" />
+            <ErrorState error={attendanceError} onRetry={refetchAttendance} type="network" />
+          </>
         ) : (
           <>
             {/* ── Header ───────────────────────────────────────── */}
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">My Attendance</h1>
-                {profile && (
-                  <p className="text-sm text-[--color-muted-foreground] mt-0.5">
-                    {profile.name}
-                    {profile.roll_number && (
-                      <span className="ml-2 font-medium text-[--color-foreground]">
-                        · Roll No: {profile.roll_number}
-                      </span>
-                    )}
-                  </p>
-                )}
-              </div>
-              {streak > 1 && (
-                <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/20">
-                  <Flame size={13} />
-                  {streak}-session streak
-                </div>
-              )}
-            </div>
+            <PageHeader
+              title="My Attendance"
+              description={
+                profile
+                  ? `${profile.name}${profile.roll_number ? ` · Roll No ${profile.roll_number}` : ""}`
+                  : "Every lab session, and where you stood in it."
+              }
+              actions={
+                streak > 1 ? (
+                  <Badge variant="warning" className="gap-1.5 px-3 py-1">
+                    <Flame size={12} />
+                    {streak}-session streak
+                  </Badge>
+                ) : undefined
+              }
+            />
 
-            {/* ── Stat cards + Ring ────────────────────────────── */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {/* Ring occupies left column */}
+            {/* ── Ring + stats ─────────────────────────────────── */}
+            <motion.div
+              variants={reduce ? undefined : stagger}
+              initial={reduce ? undefined : "hidden"}
+              animate={reduce ? undefined : "show"}
+              className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+            >
               {pct !== null && (
-                <Card className="flex items-center justify-center py-4 border-[--color-border] bg-gradient-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-                  <AttendanceRing pct={pct} />
-                </Card>
+                <motion.div variants={reduce ? undefined : rise}>
+                  <Card className="flex h-full items-center justify-center py-6">
+                    <AttendanceRing pct={pct} />
+                  </Card>
+                </motion.div>
               )}
 
-              {/* 4 stats stacked in 2×2 grid */}
-              <div className={`grid grid-cols-2 gap-3 ${pct !== null ? "sm:col-span-2" : "sm:col-span-3"}`}>
+              <div
+                className={`grid grid-cols-2 gap-3 ${pct !== null ? "sm:col-span-2" : "sm:col-span-3"}`}
+              >
                 {stats.map((s) => (
-                  <Card
-                    key={s.label}
-                    className={`border bg-gradient-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)] ${s.border} transition-all hover:scale-[1.02]`}
-                  >
-                    <CardContent className="pt-4 pb-4 px-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className={`p-1.5 rounded-lg ${s.iconBg}`}>
-                          <span className={s.iconColor}>{s.icon}</span>
-                        </div>
-                      </div>
-                      <p className={`text-2xl font-bold tabular-nums ${s.valueColor}`}>{s.value}</p>
-                      <p className="text-xs text-[--color-muted-foreground] mt-0.5">{s.label}</p>
-                    </CardContent>
-                  </Card>
+                  <motion.div key={s.label} variants={reduce ? undefined : rise}>
+                    <StatCard
+                      icon={s.icon}
+                      label={s.label}
+                      value={s.value}
+                      hint={s.hint}
+                      tone={s.tone}
+                      className="h-full"
+                    />
+                  </motion.div>
                 ))}
               </div>
-            </div>
+            </motion.div>
 
             {/* ── Attendance trend chart ───────────────────────── */}
-            {records.length > 0 && <AttendanceChart records={records} />}
+            {records.length > 0 && (
+              <section className="space-y-3">
+                <SectionHeading>Trend by month</SectionHeading>
+                <AttendanceChart records={records} />
+              </section>
+            )}
 
             {/* ── Session History ──────────────────────────────── */}
-            <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-              <CardHeader className="border-b border-[--color-border]/50 pb-3">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <CalendarDays size={16} className="text-primary" />
-                    Session History
-                    <span className="text-xs font-normal text-[--color-muted-foreground]">
-                      ({filteredRecords.length} shown)
-                    </span>
-                  </CardTitle>
+            <section className="space-y-3">
+              <SectionHeading count={filteredRecords.length}>
+                Session history
+              </SectionHeading>
 
-                  {/* Controls */}
-                  <div className="flex items-center gap-2">
-                    {/* Filter */}
-                    <div className="flex items-center gap-1 bg-[hsl(220_16%_10%)] border border-[--color-border] rounded-lg p-0.5">
-                      {(["ALL", "PRESENT", "LATE", "ABSENT"] as FilterStatus[]).map((f) => (
-                        <button
-                          key={f}
-                          onClick={() => setFilter(f)}
-                          className={`text-[10px] px-2 py-1 rounded-md transition-all font-medium ${
-                            filter === f
-                              ? "bg-primary text-white shadow"
-                              : "text-[--color-muted-foreground] hover:text-[--color-foreground]"
-                          }`}
-                        >
-                          {f === "ALL" ? "All" : f[0] + f.slice(1).toLowerCase()}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Sort toggle */}
+              <Toolbar
+                end={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSortDesc((v) => !v)}
+                    aria-label={sortDesc ? "Sort oldest first" : "Sort newest first"}
+                    className="h-10 gap-1.5 sm:h-8"
+                  >
+                    {sortDesc ? (
+                      <ArrowDownWideNarrow size={13} />
+                    ) : (
+                      <ArrowUpWideNarrow size={13} />
+                    )}
+                    {sortDesc ? "Newest" : "Oldest"}
+                  </Button>
+                }
+              >
+                <div
+                  role="group"
+                  aria-label="Filter sessions by status"
+                  className="flex w-full items-center gap-1 rounded-lg border border-[--color-border] bg-[hsl(var(--surface-1))] p-1 sm:w-auto"
+                >
+                  {(["ALL", "PRESENT", "LATE", "ABSENT"] as FilterStatus[]).map((f) => (
                     <button
-                      onClick={() => setSortDesc((v) => !v)}
-                      title={sortDesc ? "Newest first" : "Oldest first"}
-                      className="flex items-center gap-1 text-xs text-[--color-muted-foreground] hover:text-[--color-foreground] transition-colors p-1.5 rounded-md hover:bg-[hsl(220_16%_18%)] border border-[--color-border]"
+                      key={f}
+                      type="button"
+                      onClick={() => setFilter(f)}
+                      aria-pressed={filter === f}
+                      className={`h-9 flex-1 rounded-md px-3 text-xs font-medium transition-colors sm:flex-none ${
+                        filter === f
+                          ? "bg-[hsl(var(--accent-role))] text-white"
+                          : "text-[--color-muted-foreground] hover:bg-[hsl(var(--surface-2))] hover:text-[--color-foreground]"
+                      }`}
                     >
-                      <SlidersHorizontal size={13} />
-                      {sortDesc ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+                      {f === "ALL" ? "All" : f[0] + f.slice(1).toLowerCase()}
                     </button>
-                  </div>
+                  ))}
                 </div>
-              </CardHeader>
+              </Toolbar>
 
-              <CardContent className="p-0">
-                {filteredRecords.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
-                    <CalendarDays size={32} className="text-[--color-muted-foreground] opacity-40" />
-                    <p className="text-sm text-[--color-muted-foreground]">
-                      {filter === "ALL" ? "No attendance records yet." : `No ${filter.toLowerCase()} records.`}
-                    </p>
-                  </div>
-                ) : (
-                  <ul>
-                    {filteredRecords.map((r, idx) => {
-                      const isPresent = r.status === "PRESENT";
-                      const isLate    = r.status === "LATE";
-                      const isAbsent  = r.status === "ABSENT";
-                      const rowBg     = idx % 2 === 0 ? "" : "bg-[hsl(220_16%_12%/50%)]";
+              {filteredRecords.length === 0 ? (
+                <EmptyState
+                  icon={<CalendarDays size={20} />}
+                  title={
+                    filter === "ALL"
+                      ? "No sessions recorded yet"
+                      : `No ${filter.toLowerCase()} sessions`
+                  }
+                  hint={
+                    filter === "ALL"
+                      ? "Attendance appears here once your class admin marks the first lab session."
+                      : "Nothing matches this filter yet."
+                  }
+                  action={
+                    filter === "ALL" ? undefined : (
+                      <Button variant="outline" onClick={() => setFilter("ALL")}>
+                        Show all sessions
+                      </Button>
+                    )
+                  }
+                />
+              ) : (
+                <Card>
+                  <CardContent className="p-0">
+                    <ul className="divide-y divide-[--color-border]">
+                      {filteredRecords.map((r) => {
+                        const isPresent = r.status === "PRESENT";
+                        const isLate    = r.status === "LATE";
+                        const isAbsent  = r.status === "ABSENT";
 
-                      return (
-                        <li
-                          key={r.id}
-                          className={`flex items-center justify-between px-5 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${rowBg}`}
-                        >
-                          <div className="flex items-center gap-3">
-                            {/* Status dot */}
-                            <div
-                              className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                                isPresent ? "bg-green-400" : isLate ? "bg-yellow-400" : "bg-red-400"
-                              }`}
-                            />
-                            <div>
-                              <p className="text-sm font-medium">
-                                {new Date(r.lab_session.session_date).toLocaleDateString("en-GB", {
-                                  weekday: "short",
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </p>
-                              <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-                                Session {r.lab_session.session_number}
-                                {isAbsent && (
-                                  <span className="ml-1.5 text-red-400">· Missed</span>
-                                )}
-                                {isLate && (
-                                  <span className="ml-1.5 text-yellow-400">· Marked late</span>
-                                )}
-                              </p>
-                            </div>
-                          </div>
-
-                          <Badge
-                            variant={
-                              isPresent ? "success" : isLate ? "secondary" : "destructive"
-                            }
-                            className="shrink-0 text-xs"
+                        return (
+                          <li
+                            key={r.id}
+                            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 transition-colors hover:bg-[hsl(var(--surface-2))] sm:px-5"
                           >
-                            {isPresent ? "Present" : isLate ? "Late" : "Absent"}
-                          </Badge>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <StatusDot
+                                tone={isPresent ? "success" : isLate ? "warning" : "danger"}
+                              />
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-[--color-foreground]">
+                                  {new Date(r.lab_session.session_date).toLocaleDateString("en-GB", {
+                                    weekday: "short",
+                                    day: "numeric",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}
+                                </p>
+                                <p className="t-caption mt-0.5">
+                                  Session {r.lab_session.session_number}
+                                  {isAbsent && " · missed"}
+                                  {isLate && " · marked late"}
+                                </p>
+                              </div>
+                            </div>
+
+                            <Badge
+                              variant={
+                                isPresent ? "success" : isLate ? "warning" : "destructive"
+                              }
+                              className="shrink-0"
+                            >
+                              {isPresent ? "Present" : isLate ? "Late" : "Absent"}
+                            </Badge>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </CardContent>
+                </Card>
+              )}
+            </section>
           </>
         )}
       </div>

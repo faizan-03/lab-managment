@@ -3,29 +3,34 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCountUp } from "@/hooks/useCountUp";
 import type { GradeData } from "@/hooks/useStudentData";
 
+/**
+ * Three rings, one per component of the grade. The colours are the portal
+ * accent and the semantic tokens rather than hand-picked hues, so the ring, its
+ * legend row and its bar always agree — and so the whole chart re-tints with
+ * the role accent instead of staying indigo in an emerald portal.
+ */
 const RINGS = [
     {
         r: 52,
         sw: 7,
         label: "Overall",
-        colorFill: "hsl(221,83%,65%)",
-        colorBg: "hsl(220,16%,18%)",
+        colorFill: "hsl(var(--accent-role))",
     },
     {
         r: 40,
         sw: 6.5,
         label: "Tasks",
-        colorFill: "hsl(152,60%,50%)",
-        colorBg: "hsl(220,16%,18%)",
+        colorFill: "hsl(var(--info))",
     },
     {
         r: 28,
         sw: 6,
         label: "Attendance",
-        colorFill: "hsl(38,92%,55%)",
-        colorBg: "hsl(220,16%,18%)",
+        colorFill: "hsl(var(--warning))",
     },
 ] as const;
+
+const RING_TRACK = "hsl(var(--surface-3))";
 
 type RingGradeProps = {
     g: GradeData;
@@ -50,28 +55,26 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
 
     const letterColor =
         g.letter === "A"
-            ? "hsl(152,60%,60%)"
+            ? "hsl(var(--success))"
             : g.letter === "B"
-                ? "hsl(200,80%,65%)"
-                : g.letter === "C"
-                    ? "hsl(38,92%,68%)"
-                    : g.letter === "D"
-                        ? "hsl(25,85%,65%)"
-                        : "hsl(0,72%,70%)";
+                ? "hsl(var(--info))"
+                : g.letter === "C" || g.letter === "D"
+                    ? "hsl(var(--warning))"
+                    : "hsl(var(--destructive))";
 
     return (
         <Card>
-            <CardHeader className="pb-1 pt-4">
-                <CardTitle className="text-sm text-[--color-muted-foreground] font-medium uppercase tracking-wide">
+            <CardHeader className="pb-1 pt-5">
+                <CardTitle className="text-sm font-medium uppercase tracking-wide text-[--color-muted-foreground]">
                     Lab Grade
                 </CardTitle>
             </CardHeader>
-            <CardContent className="pb-5">
-                <div className="flex flex-col sm:flex-row items-center gap-6">
+            <CardContent className="pb-6">
+                <div className="flex flex-col items-center gap-7 sm:flex-row">
                     {/* SVG rings */}
                     <div className="relative shrink-0">
-                        <svg width="140" height="140" viewBox="0 0 120 120">
-                            {RINGS.map(({ r, sw, colorFill, colorBg }, i) => {
+                        <svg width="140" height="140" viewBox="0 0 120 120" aria-hidden="true">
+                            {RINGS.map(({ r, sw, colorFill }, i) => {
                                 const circ = 2 * Math.PI * r;
                                 const offset = mounted
                                     ? circ * (1 - Math.min(pcts[i]!, 100) / 100)
@@ -83,7 +86,7 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                             cy="60"
                                             r={r}
                                             fill="none"
-                                            stroke={colorBg}
+                                            style={{ stroke: RING_TRACK }}
                                             strokeWidth={sw}
                                         />
                                         <circle
@@ -91,15 +94,15 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                             cy="60"
                                             r={r}
                                             fill="none"
-                                            stroke={colorFill}
                                             strokeWidth={sw}
                                             strokeLinecap="round"
                                             strokeDasharray={circ}
                                             strokeDashoffset={offset}
                                             transform="rotate(-90 60 60)"
                                             style={{
+                                                stroke: colorFill,
                                                 transition:
-                                                    "stroke-dashoffset 1.2s cubic-bezier(0.4,0,0.2,1)",
+                                                    "stroke-dashoffset 1.2s var(--ease-out)",
                                             }}
                                         />
                                     </g>
@@ -110,9 +113,9 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                     <tspan
                                         x="60"
                                         dy={showPercentage ? "-8" : "0"}
-                                        fontSize="20"
+                                        fontSize="22"
                                         fontWeight="700"
-                                        fill={letterColor}
+                                        style={{ fill: letterColor }}
                                     >
                                         {g.letter}
                                     </tspan>
@@ -123,7 +126,7 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                         dy={showLetterGrade ? "16" : "0"}
                                         fontSize={showLetterGrade ? "10" : "16"}
                                         fontWeight="600"
-                                        fill="hsl(215,20%,75%)"
+                                        style={{ fill: "hsl(var(--foreground))" }}
                                     >
                                         {overallCount.toFixed(Math.abs(overallCount - Math.round(overallCount)) < 0.05 ? 0 : 1)}%
                                     </tspan>
@@ -133,11 +136,11 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                     </div>
 
                     {/* Legend */}
-                    <div className="flex-1 w-full space-y-3">
+                    <div className="w-full flex-1 space-y-3.5">
                         {RINGS.map(({ label, colorFill }, i) => (
-                            <div key={i} className="space-y-1">
+                            <div key={i} className="space-y-1.5">
                                 <div className="flex items-center justify-between text-xs">
-                                    <span className="flex items-center gap-1.5 text-[--color-muted-foreground]">
+                                    <span className="flex items-center gap-2 text-[--color-muted-foreground]">
                                         <span
                                             className="inline-block h-2 w-2 rounded-full"
                                             style={{ background: colorFill }}
@@ -151,19 +154,19 @@ export function RingGrade({ g, showPercentage, showLetterGrade }: RingGradeProps
                                         {counts[i]!.toFixed(counts[i]! % 1 === 0 ? 0 : 1)}%
                                     </span>
                                 </div>
-                                <div className="h-1.5 w-full rounded-full bg-[hsl(220_16%_18%)] overflow-hidden">
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
                                     <div
                                         className="h-full rounded-full"
                                         style={{
                                             background: colorFill,
                                             width: `${mounted ? Math.min(pcts[i]!, 100) : 0}%`,
-                                            transition: "width 1.2s cubic-bezier(0.4,0,0.2,1)",
+                                            transition: "width 1.2s var(--ease-out)",
                                         }}
                                     />
                                 </div>
                             </div>
                         ))}
-                        <p className="text-[10px] text-[--color-muted-foreground] pt-1">
+                        <p className="t-caption pt-1">
                             {g.scoredTasks}/{g.totalTasks} tasks scored · {g.totalSessions}{" "}
                             sessions
                         </p>

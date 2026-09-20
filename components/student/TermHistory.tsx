@@ -12,9 +12,13 @@
 
 import { useEffect, useState } from "react";
 import { History, Lock, CheckCircle2 } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { rise, stagger } from "@/lib/ui/motion";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
 type Grade = {
@@ -44,12 +48,13 @@ type Term = {
   grade: Grade | null;
 };
 
+/** Letters carry the same meaning as every other state in the app. */
 const letterColor: Record<string, string> = {
-  A: "text-[hsl(152_60%_65%)]",
-  B: "text-[hsl(200_80%_65%)]",
-  C: "text-[hsl(45_90%_65%)]",
-  D: "text-[hsl(25_85%_65%)]",
-  F: "text-[hsl(0_72%_70%)]",
+  A: "text-[hsl(var(--success))]",
+  B: "text-[hsl(var(--info))]",
+  C: "text-[hsl(var(--warning))]",
+  D: "text-[hsl(var(--warning))]",
+  F: "text-[hsl(var(--destructive))]",
 };
 
 const fmt = (iso: string) =>
@@ -58,31 +63,41 @@ const fmt = (iso: string) =>
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs text-[--color-muted-foreground]">{label}</p>
-      <p className="text-sm font-medium text-[--color-foreground]">{value}</p>
-      {sub && <p className="text-xs text-[--color-muted-foreground]">{sub}</p>}
+      <p className="t-caption">{label}</p>
+      <p className="mt-0.5 text-sm font-semibold tabular-nums text-[--color-foreground]">
+        {value}
+      </p>
+      {sub && <p className="t-caption mt-0.5">{sub}</p>}
     </div>
   );
 }
 
 function TermCard({ t }: { t: Term }) {
   return (
-    <Card className={t.isCurrent ? "border-[hsl(var(--primary)/0.45)]" : undefined}>
-      <CardContent className="space-y-3 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+    <Card
+      className={
+        t.isCurrent
+          ? "overflow-hidden border-[hsl(var(--accent-role)/0.45)]"
+          : "overflow-hidden"
+      }
+    >
+      {t.isCurrent && <div className="h-0.5 bg-[hsl(var(--accent-role))]" />}
+      <CardContent className="space-y-4 py-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-[--color-foreground]">{t.className}</span>
-              <Badge>{t.course.code}</Badge>
-              <Badge variant="secondary">{t.term}</Badge>
+              <span className="t-h2 text-[--color-foreground]">{t.className}</span>
               {t.isCurrent ? (
                 <Badge>Current</Badge>
               ) : (
                 <Badge variant="secondary">Completed</Badge>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-[--color-muted-foreground]">
-              {t.course.name} · {fmt(t.startedAt)}
+            <p className="t-caption mt-1">
+              {t.course.code} · {t.course.name} · {t.term}
+            </p>
+            <p className="t-caption mt-0.5">
+              {fmt(t.startedAt)}
               {t.endedAt ? ` – ${fmt(t.endedAt)}` : t.isCurrent ? " – now" : ""}
               {t.leftAt && ` · left ${fmt(t.leftAt)}`}
             </p>
@@ -90,16 +105,18 @@ function TermCard({ t }: { t: Term }) {
 
           {t.grade && (
             <div className="text-right">
-              <p className={`text-2xl font-semibold ${letterColor[t.grade.letter] ?? ""}`}>
+              <p
+                className={`text-3xl font-bold leading-none ${letterColor[t.grade.letter] ?? "text-[--color-foreground]"}`}
+              >
                 {t.grade.letter}
               </p>
-              <p className="text-xs text-[--color-muted-foreground]">{t.grade.overallPct}%</p>
+              <p className="t-caption mt-1 tabular-nums">{t.grade.overallPct}%</p>
             </div>
           )}
         </div>
 
         {t.grade ? (
-          <div className="grid grid-cols-2 gap-3 border-t border-[--color-border] pt-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-[--color-border] pt-4 sm:grid-cols-4">
             <Stat
               label="Tasks"
               value={`${t.grade.taskPct}%`}
@@ -122,14 +139,14 @@ function TermCard({ t }: { t: Term }) {
             />
           </div>
         ) : (
-          <p className="flex items-center gap-1.5 border-t border-[--color-border] pt-3 text-xs text-[--color-muted-foreground]">
+          <p className="t-caption flex items-center gap-1.5 border-t border-[--color-border] pt-4">
             <Lock size={12} />
             Results for this term were not published.
           </p>
         )}
 
         {!t.isCurrent && (
-          <p className="text-xs text-[--color-muted-foreground]">
+          <p className="t-caption">
             Kept for your reference. This term does not count toward your current grade.
           </p>
         )}
@@ -142,6 +159,7 @@ export function TermHistory() {
   const [terms, setTerms] = useState<Term[] | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     let cancelled = false;
@@ -167,39 +185,56 @@ export function TermHistory() {
   return (
     <ErrorBoundary>
       <div className="max-w-3xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[--color-foreground]">My Record</h1>
-          <p className="mt-1 text-sm text-[--color-muted-foreground]">
-            Every lab class you have taken. {current
-              ? <>Your grade on the dashboard comes from <strong>{current}</strong> only — earlier terms are kept here for your reference and do not affect it.</>
-              : "Earlier terms are kept here for your reference."}
-          </p>
-        </div>
+        <PageHeader
+          title="My Record"
+          description={
+            current ? (
+              <>
+                Every lab class you have taken. Your dashboard grade comes from{" "}
+                <strong className="font-semibold text-[--color-foreground]">{current}</strong>{" "}
+                only — earlier terms are kept here for reference and do not affect it.
+              </>
+            ) : (
+              "Every lab class you have taken. Earlier terms are kept here for your reference."
+            )
+          }
+        />
 
         {error ? (
-          <p className="text-sm text-[--color-destructive]">{error}</p>
+          <EmptyState
+            icon={<History size={20} />}
+            title="Could not load your record"
+            hint={error}
+            tone="blocked"
+          />
         ) : terms === null ? (
           <TableSkeleton />
         ) : terms.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-sm text-[--color-muted-foreground]">
-              <History size={24} className="mx-auto mb-2 opacity-50" />
-              No classes on record yet.
-            </CardContent>
-          </Card>
+          <EmptyState
+            icon={<History size={20} />}
+            title="No classes on record yet"
+            hint="Once you are enrolled in a lab class, that term and its result appear here — including every term after it."
+          />
         ) : (
-          <div className="space-y-3">
+          <motion.div
+            variants={reduce ? undefined : stagger}
+            initial={reduce ? undefined : "hidden"}
+            animate={reduce ? undefined : "show"}
+            className="space-y-4"
+          >
             {terms.map((t) => (
-              <TermCard key={t.offeringId} t={t} />
+              <motion.div key={t.offeringId} variants={reduce ? undefined : rise}>
+                <TermCard t={t} />
+              </motion.div>
             ))}
             {past.length > 0 && (
-              <p className="flex items-center gap-1.5 pt-1 text-xs text-[--color-muted-foreground]">
+              <p className="t-caption flex items-center gap-1.5 pt-1">
                 <CheckCircle2 size={12} />
                 {past.length} completed term{past.length === 1 ? "" : "s"} on record. Nothing is
                 ever removed when a class moves up.
               </p>
             )}
-          </div>
+          </motion.div>
         )}
       </div>
     </ErrorBoundary>

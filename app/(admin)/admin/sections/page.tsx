@@ -18,21 +18,29 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
   Plus, Users, ArrowRight, ArrowUpRight, UserCog,
-  SlidersHorizontal, Archive, Trash2, Pencil, GraduationCap,
+  SlidersHorizontal, Archive, Trash2, Pencil, GraduationCap, AlertTriangle,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select-dark";
 import { Modal } from "@/components/ui/modal";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowActions } from "@/components/ui/toolbar";
+import { Tooltip } from "@/components/ui/tooltip";
+import { StatusDot } from "@/components/ui/status-dot";
 import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { rise, stagger } from "@/lib/ui/motion";
 import { clearApiCache } from "@/hooks/useApi";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -485,25 +493,29 @@ export default function ClassesPage() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
   const assignedCourses = coursesFor(dInstructor);
+  const reduce = useReducedMotion();
 
   return (
     <ErrorBoundary>
       <div className="max-w-5xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[--color-foreground]">Classes</h1>
-          <p className="mt-1 text-sm text-[--color-muted-foreground]">
-            {isAdmin
+        <PageHeader
+          title="Classes"
+          description={
+            isAdmin
               ? "Create a class, add its students, then assign an instructor, a course and a semester. Promoting moves it to the next semester and starts the marks fresh."
-              : "The classes you teach. Anything you create here is yours; an admin can also assign you one, and it arrives with its students already in place."}
-          </p>
-        </div>
+              : "The classes you teach. Anything you create here is yours; an admin can also assign you one, and it arrives with its students already in place."
+          }
+        />
 
         {/* ── Create ─────────────────────────────────────────────────────── */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Plus size={16} className="text-[--color-primary]" /> New Class
+            <CardTitle className="flex items-center gap-2">
+              <Plus size={16} className="text-[hsl(var(--accent-role))]" /> New class
             </CardTitle>
+            <CardDescription>
+              A class needs a name and a batch; the instructor, course and semester can follow.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={createClass} className="grid gap-3 sm:grid-cols-2">
@@ -587,153 +599,198 @@ export default function ClassesPage() {
         {sections === null ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-sm text-[--color-muted-foreground]">
-              <GraduationCap size={24} className="mx-auto mb-2 opacity-50" />
-              {isAdmin ? (
-                "No classes yet."
-              ) : (
-                <>
-                  <p className="font-medium text-[--color-foreground]">No classes yet</p>
-                  <p className="mt-1">One will appear here when an admin assigns you a class, or you can start one above.</p>
-                </>
-              )}
-            </CardContent>
-          </Card>
+          <EmptyState
+            icon={<GraduationCap size={20} />}
+            title="No classes yet"
+            hint={
+              isAdmin
+                ? "Create one with the form above, then add its students and assign an instructor."
+                : "One will appear here when an admin assigns you a class, or you can start one above."
+            }
+          />
         ) : (
-          <div className="space-y-2">
-            {rows.map(({ section, offering }) => (
-              <Card key={section.id}>
-                <CardContent className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-[--color-foreground]">{section.name}</span>
-                      <Badge variant="secondary">{section.batch}</Badge>
-                      {offering ? (
-                        <>
-                          <Badge>{offering.course.code}</Badge>
-                          <Badge variant="secondary">{semesterLabel(offering)}</Badge>
-                        </>
-                      ) : (
-                        <Badge variant="destructive">Not assigned</Badge>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-[--color-muted-foreground]">
-                      {offering ? (
-                        <>
-                          {offering.instructor.name} · {offering.memberCount} student
-                          {offering.memberCount === 1 ? "" : "s"} · {offering.taskCount} task
-                          {offering.taskCount === 1 ? "" : "s"} · {offering.sessionCount} session
-                          {offering.sessionCount === 1 ? "" : "s"}
-                        </>
-                      ) : (
-                        "No instructor, course or semester set — tasks and attendance are unavailable until it is assigned."
-                      )}
-                    </p>
-                  </div>
+          <section className="space-y-2">
+            <SectionHeading count={rows.length}>Classes</SectionHeading>
+            <motion.div
+              className="space-y-2"
+              variants={reduce ? undefined : stagger}
+              initial={reduce ? undefined : "hidden"}
+              animate={reduce ? undefined : "show"}
+            >
+              {rows.map(({ section, offering }) => {
+                /* An unassigned class cannot be taught, so it reads as unfinished
+                 * business rather than as another row: warning edge, and the
+                 * action that fixes it is the one that stays visible. */
+                const unassigned = !offering;
+                const assignIsPrimary = isAdmin && unassigned;
 
-                  <div className="flex shrink-0 flex-wrap gap-1">
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/admin/sections/${section.id}`)}
-                      className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
+                const goToStudents = () => router.push(`/admin/sections/${section.id}`);
+                const openAssignDialog = () => {
+                  openAssign({ section, offering });
+                  if (offering) setDInstructor(offering.instructor.id);
+                };
+
+                return (
+                  <motion.div key={section.id} variants={reduce ? undefined : rise}>
+                    <Card
+                      className={
+                        unassigned
+                          ? "group border-[hsl(var(--warning-border))] bg-[hsl(var(--warning-surface)/0.25)]"
+                          : "group"
+                      }
                     >
-                      <Users size={13} /> Students <ArrowRight size={11} />
-                    </button>
+                      <CardContent className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusDot tone={unassigned ? "warning" : "success"} />
+                            <span className="font-medium text-[--color-foreground]">
+                              {section.name}
+                            </span>
+                            <Badge variant="secondary">{section.batch}</Badge>
+                            {offering ? (
+                              <>
+                                <Badge>{offering.course.code}</Badge>
+                                <Badge variant="secondary">{semesterLabel(offering)}</Badge>
+                              </>
+                            ) : (
+                              <Badge variant="warning">Not assigned</Badge>
+                            )}
+                          </div>
+                          <p className="t-caption mt-1">
+                            {offering ? (
+                              <>
+                                {offering.instructor.name} · {offering.memberCount} student
+                                {offering.memberCount === 1 ? "" : "s"} · {offering.taskCount} task
+                                {offering.taskCount === 1 ? "" : "s"} · {offering.sessionCount} session
+                                {offering.sessionCount === 1 ? "" : "s"}
+                              </>
+                            ) : (
+                              "No instructor, course or semester set — tasks and attendance are unavailable until it is assigned."
+                            )}
+                          </p>
+                        </div>
 
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          openAssign({ section, offering });
-                          if (offering) setDInstructor(offering.instructor.id);
-                        }}
-                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-                      >
-                        <UserCog size={13} /> {offering ? "Change instructor" : "Assign"}
-                      </button>
-                    )}
+                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                          {/* One action stays out in the open; the rest come forward on hover. */}
+                          {assignIsPrimary ? (
+                            <Button size="sm" onClick={openAssignDialog}>
+                              <UserCog size={13} /> Assign
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="outline" onClick={goToStudents}>
+                              <Users size={13} /> Students <ArrowRight size={11} />
+                            </Button>
+                          )}
 
-                    {offering && (
-                      <button
-                        type="button"
-                        onClick={() => void openGrading(offering)}
-                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-                      >
-                        <SlidersHorizontal size={13} /> Grading
-                      </button>
-                    )}
+                          <RowActions>
+                            {assignIsPrimary && (
+                              <Button size="xs" variant="ghost" onClick={goToStudents}>
+                                <Users size={13} /> Students
+                              </Button>
+                            )}
 
-                    {isAdmin && offering && (
-                      <button
-                        type="button"
-                        onClick={() => openPromote({ section, offering })}
-                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-                      >
-                        <ArrowUpRight size={13} /> Promote
-                      </button>
-                    )}
+                            {isAdmin && !assignIsPrimary && (
+                              <Button size="xs" variant="ghost" onClick={openAssignDialog}>
+                                <UserCog size={13} /> Change instructor
+                              </Button>
+                            )}
 
-                    {offering && (
-                      <button
-                        type="button"
-                        onClick={() => setToEnd(offering)}
-                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--color-destructive] hover:bg-[--color-muted]"
-                      >
-                        <Archive size={13} /> End term
-                      </button>
-                    )}
+                            {offering && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() => void openGrading(offering)}
+                              >
+                                <SlidersHorizontal size={13} /> Grading
+                              </Button>
+                            )}
 
-                    {isAdmin && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => { setRename(section); setDName(section.name); setDBatch(section.batch); }}
-                          aria-label={`Rename ${section.name}`}
-                          className="rounded px-2 py-1 text-[--color-muted-foreground] hover:bg-[--color-muted]"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setToDelete(section)}
-                          aria-label={`Delete ${section.name}`}
-                          className="rounded px-2 py-1 text-[--color-destructive] hover:bg-[--color-muted]"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                            {isAdmin && offering && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() => openPromote({ section, offering })}
+                              >
+                                <ArrowUpRight size={13} /> Promote
+                              </Button>
+                            )}
+
+                            {offering && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                className="text-[hsl(var(--destructive))]"
+                                onClick={() => setToEnd(offering)}
+                              >
+                                <Archive size={13} /> End term
+                              </Button>
+                            )}
+
+                            {isAdmin && (
+                              <>
+                                <Tooltip label="Rename">
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7"
+                                    onClick={() => {
+                                      setRename(section);
+                                      setDName(section.name);
+                                      setDBatch(section.batch);
+                                    }}
+                                    aria-label={`Rename ${section.name}`}
+                                  >
+                                    <Pencil size={13} />
+                                  </Button>
+                                </Tooltip>
+                                <Tooltip label="Delete">
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-[hsl(var(--destructive))]"
+                                    onClick={() => setToDelete(section)}
+                                    aria-label={`Delete ${section.name}`}
+                                  >
+                                    <Trash2 size={13} />
+                                  </Button>
+                                </Tooltip>
+                              </>
+                            )}
+                          </RowActions>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </section>
         )}
 
         {/* ── Finished terms ─────────────────────────────────────────────── */}
         {past.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="text-sm font-medium text-[--color-muted-foreground]">
-              Finished terms ({past.length})
-            </h2>
+          <section className="space-y-2">
+            <SectionHeading count={past.length}>Finished terms</SectionHeading>
             {past.map((o) => (
-              <Card key={o.id}>
+              <Card key={o.id} className="bg-transparent">
                 <CardContent className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[--color-foreground]">{o.section_label_snapshot}</span>
+                    <StatusDot tone="neutral" />
+                    <span className="text-[--color-muted-foreground]">
+                      {o.section_label_snapshot}
+                    </span>
                     <Badge variant="secondary">{o.course.code}</Badge>
                     <Badge variant="secondary">{semesterLabel(o)}</Badge>
                     <Badge variant="secondary">ended</Badge>
                   </div>
-                  <p className="mt-0.5 text-xs text-[--color-muted-foreground]">
+                  <p className="t-caption mt-1">
                     {o.instructor.name} · {o.memberCount} student{o.memberCount === 1 ? "" : "s"} ·{" "}
                     kept for the record; students still see it under My Record.
                   </p>
                 </CardContent>
               </Card>
             ))}
-          </div>
+          </section>
         )}
 
         {/* ── Assign / change instructor ─────────────────────────────────── */}
@@ -894,21 +951,24 @@ export default function ClassesPage() {
             <div className="space-y-2">
               <Label>Visible to students</Label>
               <div className="space-y-1.5 text-sm">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={gVisible} onChange={(e) => setGVisible(e.target.checked)} /> Show grades at all
+                <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[hsl(var(--surface-2))]">
+                  <input type="checkbox" className="accent-[hsl(var(--accent-role))]" checked={gVisible} onChange={(e) => setGVisible(e.target.checked)} /> Show grades at all
                 </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={gPct} onChange={(e) => setGPct(e.target.checked)} disabled={!gVisible} /> Show percentage
+                <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[hsl(var(--surface-2))]">
+                  <input type="checkbox" className="accent-[hsl(var(--accent-role))]" checked={gPct} onChange={(e) => setGPct(e.target.checked)} disabled={!gVisible} /> Show percentage
                 </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={gLetter} onChange={(e) => setGLetter(e.target.checked)} disabled={!gVisible} /> Show letter grade
+                <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[hsl(var(--surface-2))]">
+                  <input type="checkbox" className="accent-[hsl(var(--accent-role))]" checked={gLetter} onChange={(e) => setGLetter(e.target.checked)} disabled={!gVisible} /> Show letter grade
                 </label>
               </div>
             </div>
 
-            <p className="rounded-md bg-[--color-muted]/40 p-2 text-xs text-[--color-muted-foreground]">
-              Changing a weight is retroactive — every mark in this class moves as soon as you save.
-              Each change is recorded in the audit log.
+            <p className="flex gap-2 rounded-lg border border-[hsl(var(--warning-border))] bg-[hsl(var(--warning-surface))] p-2.5 text-xs text-[hsl(var(--warning))]">
+              <AlertTriangle size={14} className="mt-px shrink-0" />
+              <span>
+                Changing a weight is retroactive — every mark in this class moves as soon as you
+                save. Each change is recorded in the audit log.
+              </span>
             </p>
 
             <LoadingButton onClick={saveGrading} loading={busy} className="w-full">Save</LoadingButton>

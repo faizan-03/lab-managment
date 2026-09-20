@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton, Skeleton } from "@/components/ui/skeleton";
-import { Users } from "lucide-react";
+import { SearchX, Users } from "lucide-react";
+import { rise, stagger } from "@/lib/ui/motion";
 import type { User, Section } from "@/hooks/useAdminData";
 
 export default function SectionDetailPage() {
@@ -17,6 +24,8 @@ export default function SectionDetailPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     Promise.all([
@@ -41,7 +50,7 @@ export default function SectionDetailPage() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl space-y-6 animate-in fade-in duration-300">
+      <div className="max-w-3xl space-y-6">
         <div className="space-y-2">
           <Skeleton className="h-8 w-52" />
           <Skeleton className="h-4 w-32" />
@@ -54,90 +63,99 @@ export default function SectionDetailPage() {
   if (notFound || !section) {
     return (
       <div className="max-w-3xl">
-        <div className="rounded-xl border border-[hsl(0_72%_58%/0.3)] bg-[hsl(0_72%_58%/0.08)] p-10 text-center">
-          <p className="text-lg font-semibold text-[hsl(0_72%_70%)]">
-            Section not found
-          </p>
-          <p className="text-sm text-[--color-muted-foreground] mt-1">
-            The section ID{" "}
-            <code className="font-mono text-xs">{sectionId}</code> does not
-            exist.
-          </p>
-        </div>
+        <EmptyState
+          tone="blocked"
+          icon={<SearchX size={20} />}
+          title="Section not found"
+          hint={
+            <>
+              The section ID <code className="font-mono text-xs">{sectionId}</code> does not
+              exist. It may have been deleted since this link was made.
+            </>
+          }
+          action={
+            <Button variant="outline" asChild>
+              <Link href="/admin/sections">Back to classes</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
 
   return (
     <div className="max-w-3xl space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[--color-foreground]">
-          {section.name}
-        </h1>
-        <p className="text-sm text-[--color-muted-foreground] mt-1">
-          Batch:{" "}
-          <span className="text-[--color-foreground]">{section.batch}</span>
-        </p>
-      </div>
+      <PageHeader
+        title={section.name}
+        description={
+          <>
+            Batch <span className="text-[--color-foreground]">{section.batch}</span>
+          </>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Users size={16} className="text-[--color-primary]" />
-            Students
-            <Badge variant="secondary" className="ml-auto">
-              {users.length}
-            </Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {users.length === 0 ? (
-            <p className="px-6 py-10 text-center text-sm text-[--color-muted-foreground]">
-              No students in this section yet.
-            </p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[--color-border] text-[--color-muted-foreground] text-xs uppercase tracking-wider">
-                  <th className="text-left px-6 py-3">Name</th>
-                  <th className="text-left px-4 py-3">Roll No</th>
-                  <th className="text-left px-4 py-3">Role</th>
-                  <th className="text-left px-4 py-3">Verified</th>
-                </tr>
-              </thead>
-              <tbody>
+      <section className="space-y-3">
+        <SectionHeading count={users.length}>Students</SectionHeading>
+
+        {users.length === 0 ? (
+          <EmptyState
+            icon={<Users size={20} />}
+            title="No students in this section yet."
+            hint="Add them in bulk from the Students page — one “Name, RollNumber” per line."
+            action={
+              <Button asChild>
+                <Link href="/admin/students">Add students</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              {/* Column labels, desktop only */}
+              <div className="hidden border-b border-[--color-border] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] sm:grid sm:grid-cols-[1fr_8rem_7rem_5rem] sm:gap-3">
+                <span>Name</span>
+                <span>Roll No</span>
+                <span>Role</span>
+                <span>Verified</span>
+              </div>
+
+              <motion.div
+                className="divide-y divide-[--color-border]"
+                variants={reduce ? undefined : stagger}
+                initial={reduce ? undefined : "hidden"}
+                animate={reduce ? undefined : "show"}
+              >
                 {users.map((u) => (
-                  <tr
+                  <motion.div
                     key={u.id}
-                    className="border-b border-[--color-border] last:border-0 hover:bg-[--color-muted]/20 transition-colors"
+                    variants={reduce ? undefined : rise}
+                    className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-[hsl(var(--surface-2))] sm:grid sm:grid-cols-[1fr_8rem_7rem_5rem] sm:items-center sm:gap-3"
                   >
-                    <td className="px-6 py-3">
-                      <p className="font-medium text-[--color-foreground]">
-                        {u.name}
-                      </p>
-                      <p className="text-xs text-[--color-muted-foreground]">
-                        {u.email}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={u.name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[--color-foreground]">{u.name}</p>
+                        <p className="t-caption truncate">{u.email}</p>
+                      </div>
+                    </div>
+
+                    <span className="font-mono text-xs text-[--color-muted-foreground]">
                       {u.roll_number ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
+                    </span>
+
+                    <div className="flex items-center gap-2 sm:contents">
                       <Badge variant="secondary">{u.role}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
                       <Badge variant={u.is_verified ? "success" : "secondary"}>
                         {u.is_verified ? "Yes" : "No"}
                       </Badge>
-                    </td>
-                  </tr>
+                    </div>
+                  </motion.div>
                 ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
+              </motion.div>
+            </CardContent>
+          </Card>
+        )}
+      </section>
     </div>
   );
 }

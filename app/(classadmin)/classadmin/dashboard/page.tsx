@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { motion, useReducedMotion } from "framer-motion";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { StatSkeleton, TableSkeleton } from "@/components/ui/skeleton";
-import { CalendarDays, Bell, Lock, Unlock } from "lucide-react";
+import { rise, stagger } from "@/lib/ui/motion";
+import { CalendarDays, Bell, Lock, Unlock, CheckCheck } from "lucide-react";
 
 type Session = {
   id: string;
@@ -28,6 +35,7 @@ export default function ClassAdminDashboardPage() {
     studentRequests: [],
   });
   const [loading, setLoading] = useState(true);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     Promise.all([
@@ -52,123 +60,143 @@ export default function ClassAdminDashboardPage() {
     (r) => r.status === "PENDING",
   ).length;
   const recent = sessions.slice(0, 5);
+  const locked = sessions.filter((s) => s.is_locked).length;
 
   if (loading)
     return (
-      <div className="space-y-6 max-w-4xl animate-in fade-in duration-300">
-        <div className="h-8 w-56 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
-        <StatSkeleton count={2} />
+      <div className="max-w-4xl space-y-6 animate-in fade-in duration-300">
+        <div className="h-8 w-56 animate-pulse rounded-lg bg-[hsl(var(--surface-3))]" />
+        <StatSkeleton count={3} />
         <TableSkeleton cols={2} rows={5} />
       </div>
     );
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Class Admin Dashboard</h1>
-        <p className="text-sm text-[--color-muted-foreground] mt-1">Section overview</p>
-      </div>
+    <motion.div
+      variants={reduce ? undefined : stagger}
+      initial={reduce ? undefined : "hidden"}
+      animate={reduce ? undefined : "show"}
+      className="max-w-4xl space-y-6"
+    >
+      <motion.div variants={reduce ? undefined : rise}>
+        <PageHeader
+          title="Class admin"
+          description="The duties you carry for your section — sessions, attendance and the requests you send the admin. Your own student record lives under Student View."
+          actions={
+            <Button asChild size="sm">
+              <Link href="/classadmin/attendance/mark">Mark attendance</Link>
+            </Button>
+          }
+        />
+      </motion.div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <motion.div
+        variants={reduce ? undefined : rise}
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+      >
         <StatCard
-          label="Sessions Marked"
+          label="Sessions"
           value={sessions.length}
+          hint="Created for your section"
           icon={<CalendarDays size={18} />}
-          iconBg="bg-blue-500/15"
-          iconColor="text-blue-400"
-          border="border-blue-500/20"
+          tone="accent"
         />
         <StatCard
-          label="Pending Requests"
-          value={pending}
-          icon={<Bell size={18} />}
-          iconBg={pending > 0 ? "bg-orange-500/15" : "bg-[hsl(220_16%_18%)]"}
-          iconColor={pending > 0 ? "text-orange-400" : "text-[--color-muted-foreground]"}
-          border={pending > 0 ? "border-orange-500/30" : "border-[--color-border]"}
-          valueColor={pending > 0 ? "text-orange-400" : undefined}
+          label="Locked"
+          value={locked}
+          hint="Finalised, no longer editable"
+          icon={<CheckCheck size={18} />}
+          tone={locked > 0 ? "success" : "neutral"}
         />
-      </div>
+        <StatCard
+          className="col-span-2 sm:col-span-1"
+          label="Pending requests"
+          value={pending}
+          hint={pending > 0 ? "Waiting on the admin" : "Nothing outstanding"}
+          icon={<Bell size={18} />}
+          tone={pending > 0 ? "warning" : "neutral"}
+        />
+      </motion.div>
 
-      {/* Recent Sessions */}
-      <Card className="border-[--color-border] bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]">
-        <CardHeader className="border-b border-[--color-border]/50 pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CalendarDays size={15} className="text-primary" />
-            Recent Sessions
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {recent.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-2">
-              <CalendarDays size={28} className="opacity-30 text-[--color-muted-foreground]" />
-              <p className="text-sm text-[--color-muted-foreground]">No sessions yet.</p>
-            </div>
-          ) : (
-            <ul>
-              {recent.map((s, idx) => (
-                <li
-                  key={s.id}
-                  className={`flex items-center justify-between px-6 py-3.5 transition-colors hover:bg-[hsl(220_16%_16%)] ${idx % 2 !== 0 ? "bg-[hsl(220_16%_12%/50%)]" : ""}`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-1.5 rounded-md ${s.is_locked ? "bg-green-500/10" : "bg-blue-500/10"}`}>
-                      {s.is_locked
-                        ? <Lock size={13} className="text-green-400" />
-                        : <Unlock size={13} className="text-blue-400" />}
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">
-                        {new Date(s.session_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                        <span className="ml-2 text-[--color-muted-foreground] font-normal">· Session {s.session_number}</span>
-                      </p>
-                      {s.marked_at && (
-                        <p className="text-xs text-[--color-muted-foreground] mt-0.5">
-                          Marked at {new Date(s.marked_at).toLocaleTimeString()}
+      <motion.section variants={reduce ? undefined : rise} className="space-y-3">
+        <SectionHeading
+          count={sessions.length}
+          action={
+            sessions.length > 0 ? (
+              <Button asChild variant="ghost" size="xs">
+                <Link href="/classadmin/attendance/sessions">View all</Link>
+              </Button>
+            ) : undefined
+          }
+        >
+          Recent sessions
+        </SectionHeading>
+
+        {recent.length === 0 ? (
+          <EmptyState
+            icon={<CalendarDays size={20} />}
+            title="No sessions yet"
+            hint="A session is the lab class you mark attendance against. Create one and it will appear here."
+            action={
+              <Button asChild size="sm">
+                <Link href="/classadmin/attendance/sessions">
+                  Create a session
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              <ul className="divide-y divide-[--color-border]">
+                {recent.map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[hsl(var(--surface-2))] sm:px-5"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden
+                        className={
+                          s.is_locked
+                            ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--success-surface))] text-[hsl(var(--success))]"
+                            : "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent-role)/0.12)] text-[hsl(var(--accent-role))]"
+                        }
+                      >
+                        {s.is_locked ? <Lock size={14} /> : <Unlock size={14} />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {new Date(s.session_date).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                          <span className="ml-2 font-normal text-[--color-muted-foreground]">
+                            · Session {s.session_number}
+                          </span>
                         </p>
-                      )}
+                        {s.marked_at && (
+                          <p className="t-caption truncate">
+                            Marked at{" "}
+                            {new Date(s.marked_at).toLocaleTimeString()}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <Badge variant={s.is_locked ? "success" : "default"} className="shrink-0">
-                    {s.is_locked ? "Locked" : "Open"}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon,
-  iconBg,
-  iconColor,
-  border,
-  valueColor,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  iconBg: string;
-  iconColor: string;
-  border: string;
-  valueColor?: string;
-}) {
-  return (
-    <Card className={`border bg-linear-to-br from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)] ${border} transition-all hover:scale-[1.02]`}>
-      <CardContent className="pt-4 pb-4 px-4">
-        <div className={`p-1.5 rounded-lg ${iconBg} w-fit mb-2`}>
-          <span className={iconColor}>{icon}</span>
-        </div>
-        <p className={`text-2xl font-bold tabular-nums ${valueColor ?? ""}`}>{value}</p>
-        <p className="text-xs text-[--color-muted-foreground] mt-0.5">{label}</p>
-      </CardContent>
-    </Card>
+                    <Badge
+                      variant={s.is_locked ? "success" : "info"}
+                      className="shrink-0"
+                    >
+                      {s.is_locked ? "Locked" : "Open"}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+      </motion.section>
+    </motion.div>
   );
 }

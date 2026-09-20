@@ -3,12 +3,21 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Lock } from "lucide-react";
+import { ArrowLeft, Loader2, Lock, Users } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
-import { Select } from "@/components/ui/select-dark";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Toolbar } from "@/components/ui/toolbar";
+import {
+  AttendanceStatusToggle,
+  statusBadgeVariant,
+} from "@/components/classadmin/AttendanceStatusToggle";
+import { AttendanceTally, tallyOf } from "@/components/classadmin/AttendanceTally";
+import { rise, stagger } from "@/lib/ui/motion";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE";
 
@@ -32,6 +41,19 @@ type UserProfile = {
   roll_number: string | null;
 };
 
+const STATUS_LABEL: Record<AttendanceStatus, string> = {
+  PRESENT: "Present",
+  LATE: "Late",
+  ABSENT: "Absent",
+};
+
+/** The exceptions carry a coloured edge; a present roster stays quiet. */
+const ROW_EDGE: Record<AttendanceStatus, string> = {
+  PRESENT: "border-l-transparent",
+  LATE: "border-l-[hsl(var(--warning))]",
+  ABSENT: "border-l-[hsl(var(--destructive))]",
+};
+
 export default function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const router = useRouter();
@@ -40,6 +62,7 @@ export default function SessionDetailPage() {
   const [adminProfile, setAdminProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const reduce = useReducedMotion();
 
   // Editable statuses per student
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>(
@@ -133,7 +156,7 @@ export default function SessionDetailPage() {
   if (loading) {
     return (
       <div className="max-w-3xl space-y-4">
-        <div className="h-8 w-48 rounded-lg bg-[hsl(220_16%_18%)] animate-pulse" />
+        <div className="h-8 w-48 animate-pulse rounded-lg bg-[hsl(var(--surface-3))]" />
         <TableSkeleton cols={3} rows={8} />
       </div>
     );
@@ -141,7 +164,22 @@ export default function SessionDetailPage() {
 
   if (!info) {
     return (
-      <p className="text-[--color-muted-foreground]">Session not found.</p>
+      <div className="max-w-3xl">
+        <EmptyState
+          icon={<Users size={20} />}
+          title="Session not found"
+          hint="It may have been deleted. Go back to the session list and pick another."
+          tone="blocked"
+          action={
+            <Button
+              size="sm"
+              onClick={() => router.push("/classadmin/attendance/sessions")}
+            >
+              Back to sessions
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
@@ -152,154 +190,177 @@ export default function SessionDetailPage() {
     year: "numeric",
   });
 
-  const statusVariant = (s: AttendanceStatus) =>
-    s === "PRESENT" ? "success" : s === "LATE" ? "secondary" : "destructive";
+  const tally = tallyOf(
+    rows.map((r) => statuses[r.studentId] ?? "PRESENT"),
+  );
 
   return (
-    <div className="max-w-4xl space-y-4">
-      {/* Page header */}
-      <div className="flex items-start gap-3">
-        <Button variant="ghost" size="icon" onClick={() => router.back()} className="shrink-0 mt-0.5">
-          <ArrowLeft size={18} />
+    <motion.div
+      variants={reduce ? undefined : stagger}
+      initial={reduce ? undefined : "hidden"}
+      animate={reduce ? undefined : "show"}
+      className="max-w-3xl space-y-4"
+    >
+      <motion.div variants={reduce ? undefined : rise} className="space-y-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => router.back()}
+          className="-ml-2"
+        >
+          <ArrowLeft size={15} aria-hidden /> Back
         </Button>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-semibold leading-snug">
-            Session #{info.session_number} — {dateLabel}
-          </h1>
-          {/* ClassAdmin's own roll number */}
-          {adminProfile && (
-            <p className="text-sm text-[--color-muted-foreground] mt-0.5">
-              Marked by: {adminProfile.name}
-              {adminProfile.roll_number && (
-                <span className="ml-2 font-medium text-[--color-foreground]">
-                  · Roll No: {adminProfile.roll_number}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-        <Badge variant={info.is_locked ? "success" : "secondary"}>
-          {info.is_locked ? "Locked" : "Open"}
-        </Badge>
-      </div>
 
-      {/* Students card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">
-              Students{" "}
-              <span className="font-normal text-sm text-[--color-muted-foreground]">
-                ({rows.length})
+        <PageHeader
+          title={`Session ${info.session_number}`}
+          description={
+            info.is_locked
+              ? `${dateLabel}. This session is finalised — the record below is what the class was marked as.`
+              : `${dateLabel}. A class duty: set each student's status, then finalise. Locking makes the record final, and corrections after that go through the admin.`
+          }
+          actions={
+            <Badge variant={info.is_locked ? "success" : "info"}>
+              {info.is_locked ? "Locked" : "Open"}
+            </Badge>
+          }
+        />
+
+        {adminProfile && (
+          <p className="t-caption">
+            Marked by {adminProfile.name}
+            {adminProfile.roll_number && (
+              <span className="ml-1 font-medium text-[--color-foreground]">
+                · {adminProfile.roll_number}
               </span>
-            </CardTitle>
-            {!info.is_locked && rows.length > 0 && (
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll("PRESENT")}
-                >
-                  All Present
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markAll("ABSENT")}
-                >
-                  All Absent
-                </Button>
-              </div>
             )}
-          </div>
-        </CardHeader>
+          </p>
+        )}
+      </motion.div>
 
-        <CardContent className="p-0">
-          {rows.length === 0 ? (
-            <p className="px-6 py-4 text-sm text-[--color-muted-foreground]">
-              No students found in your section.
-            </p>
-          ) : (
-            <>
-              {/* Column headers */}
-              <div className="overflow-x-auto">
-              <div className="min-w-96">
-              <div className="grid grid-cols-[1fr_130px_160px] gap-3 px-6 py-2 text-xs font-semibold uppercase tracking-wider text-[--color-muted-foreground] border-b border-[--color-border]">
-                <span>Student</span>
-                <span>Roll No.</span>
-                <span>Status</span>
+      <motion.div variants={reduce ? undefined : rise}>
+        <Card>
+          <CardHeader className="pb-3">
+            <Toolbar
+              end={
+                !info.is_locked && rows.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="t-caption hidden sm:inline">Set all</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => markAll("PRESENT")}
+                    >
+                      Present
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => markAll("ABSENT")}
+                    >
+                      Absent
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            >
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-[--color-muted-foreground]">
+                <Users size={14} aria-hidden />
+                Students
+                <span className="rounded-full bg-[hsl(var(--surface-3))] px-1.5 py-0.5 text-[10px] tabular-nums">
+                  {rows.length}
+                </span>
+              </CardTitle>
+            </Toolbar>
+          </CardHeader>
+
+          <CardContent className="p-0">
+            {rows.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  icon={<Users size={20} />}
+                  title="No students in your section"
+                  hint="There is nobody to mark yet. Students are added by the admin — send an add request from Update Student Data."
+                  tone="blocked"
+                />
               </div>
-
+            ) : (
               <ul className="divide-y divide-[--color-border]">
-                {rows.map((row) => (
-                  <li
-                    key={row.studentId}
-                    className="grid grid-cols-[1fr_130px_160px] gap-3 items-center px-6 py-2.5"
-                  >
-                    <span className="text-sm font-medium truncate">
-                      {row.name}
-                    </span>
-                    <span className="text-sm text-[--color-muted-foreground]">
-                      {row.roll_number ?? "—"}
-                    </span>
+                {rows.map((row) => {
+                  const current = statuses[row.studentId] ?? "PRESENT";
+                  return (
+                    <li
+                      key={row.studentId}
+                      className={`flex flex-col gap-2.5 border-l-2 px-4 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 ${
+                        info.is_locked ? "border-l-transparent" : ROW_EDGE[current]
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="truncate text-sm font-medium">
+                          {row.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-xs text-[--color-muted-foreground]">
+                          {row.roll_number ?? "—"}
+                        </span>
+                      </div>
 
-                    {info.is_locked ? (
-                      <Badge
-                        variant={statusVariant(
-                          statuses[row.studentId] ?? "ABSENT",
-                        )}
-                      >
-                        {statuses[row.studentId] ?? row.status ?? "—"}
-                      </Badge>
-                    ) : (
-                      <Select
-                        value={statuses[row.studentId] ?? "PRESENT"}
-                        onChange={(e) =>
-                          updateStatus(
-                            row.studentId,
-                            e.target.value as AttendanceStatus,
-                          )
-                        }
-                      >
-                        <option value="PRESENT">Present</option>
-                        <option value="ABSENT">Absent</option>
-                        <option value="LATE">Late</option>
-                      </Select>
-                    )}
-                  </li>
-                ))}
+                      {info.is_locked ? (
+                        <Badge
+                          variant={statusBadgeVariant(
+                            statuses[row.studentId] ?? "ABSENT",
+                          )}
+                          className="w-fit shrink-0"
+                        >
+                          {statuses[row.studentId]
+                            ? STATUS_LABEL[statuses[row.studentId]]
+                            : row.status
+                              ? STATUS_LABEL[row.status]
+                              : "—"}
+                        </Badge>
+                      ) : (
+                        <AttendanceStatusToggle
+                          label={row.name}
+                          value={current}
+                          onChange={(next) => updateStatus(row.studentId, next)}
+                          className="w-full sm:w-[15.5rem] sm:shrink-0"
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
+            )}
+          </CardContent>
+        </Card>
+      </motion.div>
 
-              {/* Finalise footer */}
-              {!info.is_locked && (
-                <div className="px-6 py-4 border-t border-[--color-border] bg-[hsl(220_16%_12%/0.5)]">
-                  <Button
-                    className="w-full"
-                    disabled={submitting}
-                    onClick={handleFinalise}
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin mr-2" />
-                        Saving…
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={16} className="mr-2" />
-                        Finalise & Lock Session
-                      </>
-                    )}
-                  </Button>
-                </div>
+      {/* Running count and the one action, in reach at the bottom of a long scroll */}
+      {!info.is_locked && rows.length > 0 && (
+        <div className="sticky bottom-0 z-20 rounded-xl border border-[--color-border] elev-3 px-4 py-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <AttendanceTally tally={tally} total={rows.length} />
+            <Button
+              size="lg"
+              className="w-full shrink-0 sm:w-auto"
+              disabled={submitting}
+              onClick={handleFinalise}
+            >
+              {submitting ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <Lock size={16} />
+                  Finalise & lock
+                </>
               )}
-              </div>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+            </Button>
+          </div>
+        </div>
+      )}
+    </motion.div>
   );
 }

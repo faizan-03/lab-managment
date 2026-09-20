@@ -9,17 +9,26 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
-import { Plus, UserPlus, Copy, Check, ShieldOff, BookOpen } from "lucide-react";
+import { Plus, UserPlus, Copy, Check, ShieldOff, BookOpen, Users } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowActions } from "@/components/ui/toolbar";
+import { Tooltip } from "@/components/ui/tooltip";
+import { StatusDot } from "@/components/ui/status-dot";
 import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { rise, stagger } from "@/lib/ui/motion";
 
 type CourseRef = { id: string; code: string; name: string };
 
@@ -166,22 +175,26 @@ export default function AttendantsPage() {
     }
   }
 
+  const reduce = useReducedMotion();
+
   return (
     <ErrorBoundary>
       <div className="max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[--color-foreground]">Instructors</h1>
-          <p className="mt-1 text-sm text-[--color-muted-foreground]">
-            Each attendant manages only the classes assigned to them — their students, tasks,
-            attendance and requests. They cannot see another attendant&apos;s classes. Creating one
-            emails them their sign-in details.
-          </p>
-        </div>
+        <PageHeader
+          title="Instructors"
+          description={
+            <>
+              Each attendant manages only the classes assigned to them — their students, tasks,
+              attendance and requests. They cannot see another attendant&apos;s classes. Creating one
+              emails them their sign-in details.
+            </>
+          }
+        />
 
         {issued && (
-          <Card className="border-[hsl(var(--primary)/0.4)]">
+          <Card className="border-[hsl(var(--accent-role)/0.45)] bg-[hsl(var(--accent-role)/0.06)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">
+              <CardTitle>
                 {issued.emailSent
                   ? `Sign-in details sent to ${issued.email}`
                   : `Account created for ${issued.email}`}
@@ -189,23 +202,29 @@ export default function AttendantsPage() {
             </CardHeader>
             <CardContent className="space-y-2">
               <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-md bg-[--color-muted] px-3 py-2 font-mono text-sm">
+                <code className="flex-1 rounded-lg bg-[hsl(var(--surface-3))] px-3 py-2 font-mono text-sm">
                   {issued.tempPassword}
                 </code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(issued.tempPassword);
-                    setCopied(true);
-                  }}
-                  aria-label="Copy temporary password"
-                  className="rounded-md border border-[--color-border] p-2 hover:bg-[--color-muted]"
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                </button>
+                <Tooltip label={copied ? "Copied" : "Copy password"}>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(issued.tempPassword);
+                      setCopied(true);
+                    }}
+                    aria-label="Copy temporary password"
+                  >
+                    {copied ? (
+                      <Check size={14} className="text-[hsl(var(--success))]" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                  </Button>
+                </Tooltip>
               </div>
               {issued.emailSent ? (
-                <p className="text-xs text-[--color-muted-foreground]">
+                <p className="t-caption">
                   Emailed to them with sign-in instructions. The password is the part of their
                   address before the <code>@</code>, so you can always repeat it — and they are
                   required to change it the first time they sign in.
@@ -216,22 +235,21 @@ export default function AttendantsPage() {
                   yourself. The password is the part of their address before the <code>@</code>.
                 </p>
               )}
-              <button
-                type="button"
-                onClick={() => setIssued(null)}
-                className="text-xs text-[--color-primary] hover:underline"
-              >
+              <Button size="xs" variant="ghost" onClick={() => setIssued(null)}>
                 Dismiss
-              </button>
+              </Button>
             </CardContent>
           </Card>
         )}
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Plus size={16} className="text-[--color-primary]" /> New Attendant
+            <CardTitle className="flex items-center gap-2">
+              <Plus size={16} className="text-[hsl(var(--accent-role))]" /> New instructor
             </CardTitle>
+            <CardDescription>
+              They can sign in straight away; what they can teach is set below.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={create} className="flex flex-col gap-3 sm:flex-row">
@@ -255,7 +273,7 @@ export default function AttendantsPage() {
                   placeholder="22021519-040@uog.edu.pk"
                   maxLength={200}
                 />
-                <p className="text-xs text-[--color-muted-foreground]">
+                <p className="t-caption">
                   {email.includes("@") && email.split("@")[0]
                     ? <>Their password will be <code>{email.split("@")[0]}</code>, emailed to them.</>
                     : "Their password will be the part before the @, emailed to them."}
@@ -277,23 +295,27 @@ export default function AttendantsPage() {
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    {allCourses.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setNewCourseIds((l) => toggle(l, c.id))}
-                        className={`rounded-md border px-2.5 py-1 text-xs transition ${
-                          newCourseIds.includes(c.id)
-                            ? "border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary))]"
-                            : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[--color-muted]"
-                        }`}
-                      >
-                        {c.code}
-                      </button>
-                    ))}
+                    {allCourses.map((c) => {
+                      const on = newCourseIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setNewCourseIds((l) => toggle(l, c.id))}
+                          className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                            on
+                              ? "border-[hsl(var(--accent-role)/0.5)] bg-[hsl(var(--accent-role)/0.15)] text-[hsl(var(--accent-role))]"
+                              : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[hsl(var(--surface-2))]"
+                          }`}
+                        >
+                          {c.code}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
-                <p className="text-xs text-[--color-muted-foreground]">
+                <p className="t-caption">
                   A class can only be set to a course its instructor teaches. Editable later.
                 </p>
               </div>
@@ -304,60 +326,85 @@ export default function AttendantsPage() {
         {attendants === null ? (
           <TableSkeleton />
         ) : attendants.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-sm text-[--color-muted-foreground]">
-              No lab attendants yet.
-            </CardContent>
-          </Card>
+          <EmptyState
+            icon={<Users size={20} />}
+            title="No lab attendants yet."
+            hint="Create one above — they get their sign-in details by email and can then be given classes."
+          />
         ) : (
-          <div className="space-y-2">
-            {attendants.map((a) => (
-              <Card key={a.id}>
-                <CardContent className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-[--color-foreground]">{a.name}</span>
-                      {!a.is_active && <Badge variant="destructive">deactivated</Badge>}
-                    </div>
-                    <p className="truncate text-xs text-[--color-muted-foreground]">
-                      {a.email} · {a.classCount} class{a.classCount === 1 ? "" : "es"} ·{" "}
-                      {a.last_login_at
-                        ? `last seen ${new Date(a.last_login_at).toLocaleDateString()}`
-                        : "never signed in"}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      {a.courses.length === 0 ? (
-                        <span className="text-xs text-[--color-destructive]">
-                          No courses — cannot be given a class yet
-                        </span>
-                      ) : (
-                        a.courses.map((c) => (
-                          <Badge key={c.id} variant="secondary">{c.code}</Badge>
-                        ))
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => { setEditing(a); setEditCourseIds(a.courses.map((c) => c.id)); }}
-                        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-                      >
-                        <BookOpen size={11} /> Edit courses
-                      </button>
-                    </div>
-                  </div>
-                  {a.is_active && (
-                    <button
-                      type="button"
-                      onClick={() => setToDeactivate(a)}
-                      aria-label={`Deactivate ${a.name}`}
-                      className="shrink-0 rounded px-2 py-1 text-[--color-destructive] hover:bg-[--color-muted]"
-                    >
-                      <ShieldOff size={15} />
-                    </button>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <section className="space-y-2">
+            <SectionHeading count={attendants.length}>Instructors</SectionHeading>
+            <motion.div
+              className="space-y-2"
+              variants={reduce ? undefined : stagger}
+              initial={reduce ? undefined : "hidden"}
+              animate={reduce ? undefined : "show"}
+            >
+              {attendants.map((a) => {
+                /* No courses means they cannot be given a class at all, which is a
+                 * state to fix rather than a failure — so it reads as a warning. */
+                const blocked = a.courses.length === 0;
+                return (
+                  <motion.div key={a.id} variants={reduce ? undefined : rise}>
+                    <Card className={blocked && a.is_active ? "group border-[hsl(var(--warning-border))]" : "group"}>
+                      <CardContent className="flex items-start justify-between gap-3 py-3">
+                        <div className="flex min-w-0 gap-3">
+                          <Avatar name={a.name} className={a.is_active ? undefined : "opacity-50"} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusDot tone={a.is_active ? "success" : "neutral"} />
+                              <span className="font-medium text-[--color-foreground]">{a.name}</span>
+                              {!a.is_active && <Badge variant="destructive">deactivated</Badge>}
+                            </div>
+                            <p className="t-caption truncate">
+                              {a.email} · {a.classCount} class{a.classCount === 1 ? "" : "es"} ·{" "}
+                              {a.last_login_at
+                                ? `last seen ${new Date(a.last_login_at).toLocaleDateString()}`
+                                : "never signed in"}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {blocked ? (
+                                <span className="text-xs text-[hsl(var(--warning))]">
+                                  No courses — cannot be given a class yet
+                                </span>
+                              ) : (
+                                a.courses.map((c) => (
+                                  <Badge key={c.id} variant="secondary">{c.code}</Badge>
+                                ))
+                              )}
+                              <Button
+                                size="xs"
+                                variant={blocked ? "outline" : "ghost"}
+                                onClick={() => { setEditing(a); setEditCourseIds(a.courses.map((c) => c.id)); }}
+                                aria-label={`Edit the courses ${a.name} can teach`}
+                              >
+                                <BookOpen size={11} /> Edit courses
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                        {a.is_active && (
+                          <RowActions>
+                            <Tooltip label="Deactivate">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-[hsl(var(--destructive))]"
+                                onClick={() => setToDeactivate(a)}
+                                aria-label={`Deactivate ${a.name}`}
+                              >
+                                <ShieldOff size={15} />
+                              </Button>
+                            </Tooltip>
+                          </RowActions>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </section>
         )}
 
         <Modal
@@ -366,26 +413,30 @@ export default function AttendantsPage() {
           title={`Courses — ${editing?.name ?? ""}`}
         >
           <div className="space-y-3">
-            <p className="text-sm text-[--color-muted-foreground]">
+            <p className="t-body text-[--color-muted-foreground]">
               Only these courses can be assigned to their classes. A course they are currently
               teaching stays selected — removing it would leave that class set to a subject they
               are no longer qualified for.
             </p>
             <div className="flex flex-wrap gap-2">
-              {allCourses.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setEditCourseIds((l) => toggle(l, c.id))}
-                  className={`rounded-md border px-2.5 py-1 text-sm transition ${
-                    editCourseIds.includes(c.id)
-                      ? "border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.15)] text-[hsl(var(--primary))]"
-                      : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[--color-muted]"
-                  }`}
-                >
-                  {c.code} — {c.name}
-                </button>
-              ))}
+              {allCourses.map((c) => {
+                const on = editCourseIds.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setEditCourseIds((l) => toggle(l, c.id))}
+                    className={`rounded-lg border px-2.5 py-1 text-sm transition-colors ${
+                      on
+                        ? "border-[hsl(var(--accent-role)/0.5)] bg-[hsl(var(--accent-role)/0.15)] text-[hsl(var(--accent-role))]"
+                        : "border-[--color-border] text-[--color-muted-foreground] hover:bg-[hsl(var(--surface-2))]"
+                    }`}
+                  >
+                    {c.code} — {c.name}
+                  </button>
+                );
+              })}
             </div>
             <LoadingButton onClick={saveCourses} loading={savingCourses} className="w-full">
               Save courses

@@ -36,14 +36,23 @@ async function main() {
   const writeScope = await resolveWriteScope({ userId: admin.id, role: "ADMIN" });
   check("ADMIN write scope is unfiltered", writeScope.kind === "all");
 
-  // active_key probe returns the right offering for each section
-  const sections = await db.section.findMany({ select: { id: true, name: true } });
-  let probeOk = true;
+  // The active_key probe must resolve a taught section to ITS offering, and an
+  // untaught one to null. Asserting every section has an offering was wrong:
+  // "not assigned" is a state the product supports, so the original check
+  // started failing the moment a class was created without an instructor.
+  const sections = await db.section.findMany({
+    select: { id: true, name: true, offerings: { where: { is_active: true }, select: { id: true } } },
+  });
+  let taughtOk = 0, untaughtOk = 0, wrong = 0;
   for (const s of sections) {
     const off = await activeOfferingForSection(s.id);
-    if (!off || off.section_id !== s.id) probeOk = false;
+    const expected = s.offerings[0]?.id ?? null;
+    if ((off?.id ?? null) !== expected || (off && off.section_id !== s.id)) wrong++;
+    else if (expected) taughtOk++;
+    else untaughtOk++;
   }
-  check("active_key probe resolves every section", probeOk, `${sections.length} sections`);
+  check("active_key probe resolves taught and untaught sections", wrong === 0,
+    `${taughtOk} taught, ${untaughtOk} unassigned, ${wrong} wrong`);
 
   // A real student resolves to their section's offering
   const student = await db.user.findFirst({

@@ -13,16 +13,23 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
-import { Plus, BookOpen, ChevronDown, ChevronRight, Trash2, Save, Loader2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, BookOpen, ChevronDown, ChevronRight, Trash2, Save, Loader2, AlertTriangle } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowActions } from "@/components/ui/toolbar";
+import { Tooltip } from "@/components/ui/tooltip";
 import { LoadingButton } from "@/components/admin/LoadingButton";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { rise, stagger } from "@/lib/ui/motion";
 
 type Course = {
   id: string;
@@ -131,55 +138,55 @@ function RubricPanel({ course, onChanged }: { course: Course; onChanged: () => v
   }
 
   return (
-    <div className="border-t border-[--color-border] px-4 py-4 space-y-4">
+    <div className="space-y-4 border-t border-[--color-border] bg-[hsl(var(--surface-1))] px-4 py-4">
       {rubrics === null ? (
         <div className="flex items-center text-sm text-[--color-muted-foreground]">
           <Loader2 size={14} className="animate-spin mr-2" /> Loading rubrics…
         </div>
       ) : rubrics.length === 0 ? (
-        <p className="text-sm text-[--color-muted-foreground]">
-          No rubrics yet. Until one exists, no task can be created for this course —
-          the marks dropdown is built from this list.
-        </p>
+        <EmptyState
+          tone="blocked"
+          icon={<AlertTriangle size={18} />}
+          title="No rubrics yet"
+          hint="Until one exists, no task can be created for this course — the marks dropdown is built from this list."
+        />
       ) : (
         <div className="space-y-2">
           {rubrics.map((r) => (
             <div
               key={r.id}
-              className="flex items-start justify-between gap-3 rounded-md border border-[--color-border] px-3 py-2"
+              className="group flex items-start justify-between gap-3 rounded-lg border border-[--color-border] bg-[hsl(var(--surface-2))] px-3 py-2"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <Badge>Out of {r.total_marks}</Badge>
                   {!r.is_active && <Badge variant="secondary">inactive</Badge>}
                 </div>
-                <p className="mt-1 truncate text-xs text-[--color-muted-foreground]">
-                  {r.system_prompt.slice(0, 120)}…
-                </p>
+                <p className="t-caption mt-1 truncate">{r.system_prompt.slice(0, 120)}…</p>
               </div>
-              <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  onClick={() => edit(r)}
-                  className="rounded px-2 py-1 text-xs text-[--color-primary] hover:bg-[--color-muted]"
-                >
+              <RowActions>
+                <Button size="xs" variant="ghost" onClick={() => edit(r)}>
                   Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setToDelete(r.total_marks)}
-                  aria-label={`Remove the ${r.total_marks} mark rubric`}
-                  className="rounded px-2 py-1 text-[--color-destructive] hover:bg-[--color-muted]"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
+                </Button>
+                <Tooltip label="Remove rubric">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 text-[hsl(var(--destructive))]"
+                    onClick={() => setToDelete(r.total_marks)}
+                    aria-label={`Remove the ${r.total_marks} mark rubric`}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </Tooltip>
+              </RowActions>
             </div>
           ))}
         </div>
       )}
 
-      <div className="space-y-3 rounded-md bg-[--color-muted]/30 p-3">
+      <div className="space-y-3 rounded-lg border border-[--color-border] bg-[hsl(var(--surface-2))] p-3">
+        <SectionHeading>{rubrics && rubrics.length > 0 ? "Add or replace a rubric" : "Write the first rubric"}</SectionHeading>
         <div className="w-40 space-y-1.5">
           <Label htmlFor={`marks-${course.id}`}>Total marks</Label>
           <Input
@@ -200,9 +207,9 @@ function RubricPanel({ course, onChanged }: { course: Course; onChanged: () => v
             onChange={(e) => setPrompt(e.target.value)}
             maxLength={20000}
             placeholder={"Scoring scale, status rules and edge cases for this marks scheme."}
-            className="flex min-h-[180px] w-full rounded-md border border-[--color-input] bg-[--color-background] px-3 py-2 font-mono text-xs placeholder:text-[--color-muted-foreground] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex min-h-[180px] w-full rounded-lg border border-[--color-input] bg-[hsl(var(--background))] px-3 py-2 font-mono text-xs shadow-[inset_0_1px_2px_hsl(220_20%_4%/0.45)] placeholder:text-[--color-muted-foreground]/70 focus-visible:border-[hsl(var(--accent-role)/0.7)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--accent-role)/0.25)]"
           />
-          <p className="text-xs text-[--color-muted-foreground]">
+          <p className="t-caption">
             Describe the scale, what counts as complete, and the edge cases. The evaluator
             persona, the injection guards and the JSON output contract are handled in code —
             write only the marking criteria here.
@@ -280,22 +287,24 @@ export default function CoursesPage() {
     }
   }
 
+  const reduce = useReducedMotion();
+
   return (
     <ErrorBoundary>
       <div className="max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[--color-foreground]">Courses</h1>
-          <p className="mt-1 text-sm text-[--color-muted-foreground]">
-            Subjects that can be taught, and the rubric the AI grades each marks scheme
-            against. A course with no rubric cannot have tasks.
-          </p>
-        </div>
+        <PageHeader
+          title="Courses"
+          description="Subjects that can be taught, and the rubric the AI grades each marks scheme against. A course with no rubric cannot have tasks."
+        />
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Plus size={16} className="text-[--color-primary]" /> New Course
+            <CardTitle className="flex items-center gap-2">
+              <Plus size={16} className="text-[hsl(var(--accent-role))]" /> New course
             </CardTitle>
+            <CardDescription>
+              The code is what instructors pick from; the rubric comes next.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={create} className="flex flex-col gap-3 sm:flex-row">
@@ -331,55 +340,79 @@ export default function CoursesPage() {
         {courses === null ? (
           <TableSkeleton />
         ) : error ? (
-          <p className="text-sm text-[--color-destructive]">{error}</p>
+          <EmptyState
+            tone="blocked"
+            icon={<AlertTriangle size={20} />}
+            title="Couldn’t load courses"
+            hint={error}
+            action={<Button onClick={() => void load()}>Retry</Button>}
+          />
         ) : courses.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-sm text-[--color-muted-foreground]">
-              <BookOpen size={24} className="mx-auto mb-2 opacity-50" />
-              No courses yet.
-            </CardContent>
-          </Card>
+          <EmptyState
+            icon={<BookOpen size={20} />}
+            title="No courses yet."
+            hint="Create the first one above — a course is what a class studies and what the AI grades against."
+          />
         ) : (
-          <div className="space-y-3">
-            {courses.map((c) => {
-              const open = expanded === c.id;
-              return (
-                <Card key={c.id} className="overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(open ? null : c.id)}
-                    aria-expanded={open}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[--color-muted]/40"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-[--color-foreground]">{c.code}</span>
-                          <span className="truncate text-sm text-[--color-muted-foreground]">
-                            {c.name}
+          <section className="space-y-3">
+            <SectionHeading count={courses.length}>Courses</SectionHeading>
+            <motion.div
+              className="space-y-3"
+              variants={reduce ? undefined : stagger}
+              initial={reduce ? undefined : "hidden"}
+              animate={reduce ? undefined : "show"}
+            >
+              {courses.map((c) => {
+                const open = expanded === c.id;
+                const noRubric = c.marksOptions.length === 0;
+                return (
+                  <motion.div key={c.id} variants={reduce ? undefined : rise}>
+                    <Card
+                      className={
+                        noRubric
+                          ? "overflow-hidden border-[hsl(var(--warning-border))]"
+                          : "overflow-hidden"
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(open ? null : c.id)}
+                        aria-expanded={open}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[hsl(var(--surface-2))]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="text-[--color-muted-foreground]">
+                            {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                           </span>
-                          {!c.is_active && <Badge variant="secondary">inactive</Badge>}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-[--color-foreground]">{c.code}</span>
+                              <span className="truncate text-sm text-[--color-muted-foreground]">
+                                {c.name}
+                              </span>
+                              {!c.is_active && <Badge variant="secondary">inactive</Badge>}
+                            </div>
+                            <p className="t-caption mt-0.5">
+                              {c.offeringCount} class{c.offeringCount === 1 ? "" : "es"} ·{" "}
+                              {c.taskCount} task{c.taskCount === 1 ? "" : "s"}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-0.5 text-xs text-[--color-muted-foreground]">
-                          {c.offeringCount} class{c.offeringCount === 1 ? "" : "es"} · {c.taskCount}{" "}
-                          task{c.taskCount === 1 ? "" : "s"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-1">
-                      {c.marksOptions.length === 0 ? (
-                        <Badge variant="destructive">no rubric</Badge>
-                      ) : (
-                        c.marksOptions.map((m) => <Badge key={m}>/{m}</Badge>)
-                      )}
-                    </div>
-                  </button>
-                  {open && <RubricPanel course={c} onChanged={load} />}
-                </Card>
-              );
-            })}
-          </div>
+                        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                          {noRubric ? (
+                            <Badge variant="warning">no rubric</Badge>
+                          ) : (
+                            c.marksOptions.map((m) => <Badge key={m}>/{m}</Badge>)
+                          )}
+                        </div>
+                      </button>
+                      {open && <RubricPanel course={c} onChanged={load} />}
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </section>
         )}
       </div>
     </ErrorBoundary>

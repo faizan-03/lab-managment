@@ -1,7 +1,9 @@
-import { Users, BookOpen, LayoutDashboard, TrendingUp, TrendingDown, Activity } from "lucide-react";
+import { Users, BookOpen, LayoutDashboard } from "lucide-react";
 import { db } from "@/lib/db/prisma";
 import { requireSession } from "@/lib/auth/session";
 import { resolveScope, rosterWhere, offeringWhere, sectionWhere } from "@/lib/auth/scope";
+import { PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
 import { TaskCompletionChartWrapper } from "@/components/admin/TaskCompletionChartWrapper";
 import { AttendanceChartWrapper } from "@/components/admin/AttendanceChartWrapper";
 import { GradeDistributionChartWrapper } from "@/components/admin/GradeDistributionChartWrapper";
@@ -34,134 +36,62 @@ export default async function AdminDashboardPage() {
   ]);
 
   return (
-    <div className="space-y-8 max-w-[1600px] mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-[--color-foreground] tracking-tight">
-            Dashboard
-          </h1>
-          <p className="text-sm text-[--color-muted-foreground] mt-1.5 flex items-center gap-2">
-            <Activity size={14} className="text-[hsl(var(--primary))]" />
-            {isAdmin ? "Real-time system overview and analytics" : "Overview of the classes you teach"}
-          </p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1600px] space-y-8">
+      <PageHeader
+        title="Dashboard"
+        description={
+          isAdmin
+            ? "Real-time system overview and analytics"
+            : "Overview of the classes you teach"
+        }
+      />
 
-      {/* Stats Grid - Modern Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* The four figures. One tone each, so none of them shouts. */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          icon={<Users size={22} />}
+          icon={<Users size={18} />}
           label={isAdmin ? "Total Users" : "My Students"}
-          value={users}
-          gradient="from-blue-500/10 to-blue-600/5"
-          iconColor="text-blue-500"
+          value={users.toLocaleString()}
+          tone="accent"
         />
         <StatCard
-          icon={<BookOpen size={22} />}
+          icon={<BookOpen size={18} />}
           label={isAdmin ? "Active Tasks" : "My Tasks"}
-          value={tasks}
-          gradient="from-purple-500/10 to-purple-600/5"
-          iconColor="text-purple-500"
+          value={tasks.toLocaleString()}
+          tone="info"
         />
         <StatCard
-          icon={<LayoutDashboard size={22} />}
+          icon={<LayoutDashboard size={18} />}
           label={isAdmin ? "Sections" : "My Classes"}
-          value={sections}
-          gradient="from-green-500/10 to-green-600/5"
-          iconColor="text-green-500"
+          value={sections.toLocaleString()}
+          tone="success"
         />
         <PendingRequestsCard />
       </div>
 
       {/* System Health — ADMIN-only endpoint, so only rendered for admins. */}
-      {isAdmin && <SystemHealthDashboard />}
-
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <TaskCompletionChartWrapper />
-        <AttendanceChartWrapper />
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <GradeDistributionChartWrapper />
-        <DeadlineCalendarWrapper />
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  highlight = false,
-  trend,
-  gradient,
-  iconColor,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  highlight?: boolean;
-  trend?: string;
-  gradient?: string;
-  iconColor?: string;
-}) {
-  return (
-    <div
-      className={`
-        relative overflow-hidden rounded-xl border border-[--color-border] 
-        bg-gradient-to-br ${gradient || "from-[hsl(220_16%_14%)] to-[hsl(220_16%_11%)]"}
-        p-6 transition-all duration-300 hover:shadow-lg hover:shadow-black/20
-        hover:border-[hsl(var(--primary)/0.5)] group
-      `}
-    >
-      {/* Background decoration */}
-      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-white/5 to-transparent rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500" />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-4">
-          <div
-            className={`
-              p-3 rounded-lg bg-gradient-to-br from-white/10 to-white/5
-              backdrop-blur-sm border border-white/10
-              ${iconColor || "text-[hsl(var(--primary))]"}
-              group-hover:scale-110 transition-transform duration-300
-            `}
-          >
-            {icon}
-          </div>
-          {trend && (() => {
-            const isNegative = parseFloat(trend) < 0;
-            return (
-              <div className={`flex items-center gap-1 text-xs font-medium ${isNegative ? "text-red-500" : "text-green-500"}`}>
-                {isNegative ? <TrendingDown size={12} /> : <TrendingUp size={12} />}
-                {trend}
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="space-y-1">
-          <p
-            className={`
-              text-3xl font-bold tracking-tight
-              ${highlight ? "text-amber-400" : "text-[--color-foreground]"}
-            `}
-          >
-            {value.toLocaleString()}
-          </p>
-          <p className="text-sm text-[--color-muted-foreground] font-medium">
-            {label}
-          </p>
-        </div>
-      </div>
-
-      {/* Highlight pulse effect */}
-      {highlight && value > 0 && (
-        <div className="absolute inset-0 bg-amber-500/5 animate-pulse pointer-events-none" />
+      {isAdmin && (
+        <section className="space-y-3">
+          <SectionHeading>System health</SectionHeading>
+          <SystemHealthDashboard />
+        </section>
       )}
+
+      <section className="space-y-3">
+        <SectionHeading>Activity</SectionHeading>
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <TaskCompletionChartWrapper />
+          <AttendanceChartWrapper />
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <SectionHeading>Outcomes &amp; deadlines</SectionHeading>
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <GradeDistributionChartWrapper />
+          <DeadlineCalendarWrapper />
+        </div>
+      </section>
     </div>
   );
 }

@@ -102,6 +102,7 @@ enum AuditAction {
   OFFERING_SETTINGS_UPDATED
   OFFERING_CLOSED
   CLASS_PROMOTED
+  INSTRUCTOR_COURSES_UPDATED
 }
 
 // ============================================================

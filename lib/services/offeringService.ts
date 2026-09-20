@@ -173,7 +173,7 @@ export async function setInstructorCourses(params: {
 
   void writeAuditLog({
     actorId: params.actorId,
-    action: "LAB_ATTENDANT_CREATED",
+    action: "INSTRUCTOR_COURSES_UPDATED",
     entityType: "user",
     entityId: params.instructorId,
     metadata: { coursesAssigned: [...wanted], keptInUse },

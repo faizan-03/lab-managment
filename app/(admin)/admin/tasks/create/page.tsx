@@ -34,6 +34,8 @@ export default function CreateTaskPage() {
   const [selectedSections, setSelectedSections] = useState<string[]>([]);
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [courseId, setCourseId] = useState("");
+  /** Which course each class is currently studying — a task only fits its own. */
+  const [courseBySection, setCourseBySection] = useState<Record<string, string>>({});
   const [totalMarks, setTotalMarks] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const [fetchingSections, setFetchingSections] = useState(true);
@@ -42,6 +44,12 @@ export default function CreateTaskPage() {
   // and clear the loading flag once — one render instead of two.
   useEffect(() => {
     let cancelled = false;
+
+    type OfferingLite = {
+      is_active: boolean;
+      section: { id: string };
+      course: { id: string };
+    };
 
     Promise.all([
       fetch("/api/admin/sections").then(async (r) => {
@@ -52,11 +60,28 @@ export default function CreateTaskPage() {
         if (!r.ok) throw new Error(await r.text());
         return (await r.json()) as { courses?: CourseOption[] };
       }),
+      fetch("/api/admin/offerings?activeOnly=true").then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return (await r.json()) as { offerings?: OfferingLite[] };
+      }),
     ])
-      .then(([sectionsRes, coursesRes]) => {
+      .then(([sectionsRes, coursesRes, offeringsRes]) => {
         if (cancelled) return;
         setSections(sectionsRes.sections ?? []);
-        setCourses(coursesRes.courses ?? []);
+
+        const mine = (offeringsRes.offerings ?? []).filter((o) => o.is_active);
+        setCourseBySection(
+          Object.fromEntries(mine.map((o) => [o.section.id, o.course.id])),
+        );
+
+        // Only courses actually being taught in one of the caller's classes are
+        // offered. For an admin that is still most of them; for an instructor it
+        // is usually exactly one, which is then selected automatically.
+        const taught = new Set(mine.map((o) => o.course.id));
+        const all = coursesRes.courses ?? [];
+        const usable = all.filter((c) => taught.has(c.id));
+        setCourses(usable.length > 0 ? usable : all);
+        if (usable.length === 1) setCourseId(usable[0].id);
       })
       .catch(() => {
         if (!cancelled) toast.error("Failed to load sections and courses");
@@ -91,6 +116,21 @@ export default function CreateTaskPage() {
         : selectedCourse.marksOptions[0] ?? "",
     );
   }, [selectedCourse]);
+
+  /**
+   * A task is graded by its course's rubric, so it can only go to classes
+   * studying that course. Filtering here means the server's matching check
+   * should never actually fire.
+   */
+  const eligibleSections = useMemo(
+    () => (courseId ? sections.filter((s) => courseBySection[s.id] === courseId) : []),
+    [sections, courseBySection, courseId],
+  );
+
+  // Dropping a course deselects any class that no longer qualifies.
+  useEffect(() => {
+    setSelectedSections((prev) => prev.filter((id) => courseBySection[id] === courseId));
+  }, [courseId, courseBySection]);
 
   const toggleSection = (id: string) => {
     setSelectedSections((prev) =>
@@ -231,7 +271,7 @@ export default function CreateTaskPage() {
                   value={courseId}
                   onChange={(e) => setCourseId(e.target.value)}
                   required
-                  disabled={fetchingSections || courses.length === 0}
+                  disabled={fetchingSections || courses.length <= 1}
                   aria-label="Course this task belongs to"
                 >
                   <option value="">
@@ -245,7 +285,13 @@ export default function CreateTaskPage() {
                 </Select>
                 {!fetchingSections && courses.length === 0 && (
                   <p className="text-xs text-[--color-destructive]">
-                    No courses yet. Create one in Courses before adding tasks.
+                    No courses available. You can only set tasks for a course one of your classes
+                    is studying.
+                  </p>
+                )}
+                {!fetchingSections && courses.length === 1 && (
+                  <p className="text-xs text-[--color-muted-foreground]">
+                    Picked automatically — it is the course your class is studying.
                   </p>
                 )}
               </div>
@@ -274,7 +320,8 @@ export default function CreateTaskPage() {
                 )}
                 {selectedCourse && selectedCourse.marksOptions.length > 0 && (
                   <p className="text-xs text-[--color-muted-foreground]">
-                    Loads the {selectedCourse.code} rubric for this scale.
+                    Only marks the admin has written a rubric for are offered. The{" "}
+                    {selectedCourse.code} rubric for this scale is what the AI grades against.
                   </p>
                 )}
               </div>
@@ -318,19 +365,25 @@ export default function CreateTaskPage() {
             </div>
 
             <div className="space-y-3">
-              <Label>Assign to Sections</Label>
+              <Label>Assign to classes</Label>
               {fetchingSections ? (
                 <div className="flex items-center text-sm text-[--color-muted-foreground]">
                   <Loader2 size={14} className="animate-spin mr-2" />
-                  Loading sections...
+                  Loading classes...
                 </div>
-              ) : sections.length === 0 ? (
+              ) : !courseId ? (
+                <p className="text-sm text-[--color-muted-foreground]">
+                  Pick a course first — only classes studying it can be given this task.
+                </p>
+              ) : eligibleSections.length === 0 ? (
                 <p className="text-sm text-[--color-destructive]">
-                  No sections found. Create sections first.
+                  No class is currently studying{" "}
+                  {courses.find((c) => c.id === courseId)?.code ?? "this course"}. Assign the
+                  course to a class before setting tasks for it.
                 </p>
               ) : (
                 <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border border-[--color-border] rounded-md bg-[--color-muted]/10">
-                  {sections.map((s) => (
+                  {eligibleSections.map((s) => (
                     <button
                       key={s.id}
                       type="button"

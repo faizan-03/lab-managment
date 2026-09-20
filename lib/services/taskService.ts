@@ -71,6 +71,8 @@ export interface AssignTaskResult {
   evaluationsCreated: number;
   /** Sections that are not currently being taught, so nothing was assigned. */
   skippedUntaught: string[];
+  /** Sections teaching a different course, so the rubric would not apply. */
+  skippedWrongCourse: string[];
 }
 
 export async function assignTaskToSections(
@@ -79,6 +81,14 @@ export async function assignTaskToSections(
   let assigned            = 0;
   let evaluationsCreated  = 0;
   const skippedUntaught: string[] = [];
+  const skippedWrongCourse: string[] = [];
+
+  // The task's course decides which rubric grades it, so assigning it to a
+  // class studying something else would mark OOP work against an OS scale.
+  const task = await db.task.findUnique({
+    where:  { id: params.taskId },
+    select: { course_id: true },
+  });
 
   for (const sectionId of params.sectionIds) {
     // Every assignment belongs to a term. A section with no active offering is
@@ -87,6 +97,10 @@ export async function assignTaskToSections(
     const offering = await activeOfferingForSection(sectionId);
     if (!offering) {
       skippedUntaught.push(sectionId);
+      continue;
+    }
+    if (task?.course_id && offering.course_id !== task.course_id) {
+      skippedWrongCourse.push(sectionId);
       continue;
     }
 
@@ -135,9 +149,9 @@ export async function assignTaskToSections(
     action:    "TASK_ASSIGNED",
     entityType: "task",
     entityId:  params.taskId,
-    metadata:  { sectionIds: params.sectionIds, evaluationsCreated, skippedUntaught },
+    metadata:  { sectionIds: params.sectionIds, evaluationsCreated, skippedUntaught, skippedWrongCourse },
     ipAddress: params.ipAddress,
   });
 
-  return { assigned, evaluationsCreated, skippedUntaught };
+  return { assigned, evaluationsCreated, skippedUntaught, skippedWrongCourse };
 }
